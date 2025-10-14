@@ -2,6 +2,29 @@
 """
 Apply Layout Script for Hyprland
 Applies a saved window layout by launching applications and arranging them
+
+HOW IT WORKS:
+1. Load layout JSON file (BSP tree structure)
+2. Calculate positions for each window based on monitor size and gaps
+3. For each window in the layout:
+   a. Create window rules for pre-positioning (float, size, move)
+      - Terminals: Use title-based rules (they respect --title flag)
+      - GUI apps: Use class+workspace rules
+   b. Get snapshot of current windows before launching
+   c. Launch app with custom title (terminals) or default (GUI apps)
+   d. Poll for NEW window (compare before/after window lists)
+   e. Tag window with project_{name}_window_{index}
+   f. Window appears at correct position due to pre-positioning rules
+
+WINDOW TAGGING:
+- Tags persist across title changes
+- Format: project_{project_name}_window_{index}
+- Used by snap_to_layout.py to find and reposition windows
+
+USAGE:
+  apply_layout.py <layout_file.json> [workspace] [--reposition-only]
+
+See LAYOUT_SYSTEM.txt for full architecture documentation.
 """
 
 import json
@@ -32,8 +55,56 @@ def get_active_window():
     return run_hyprctl('activewindow')
 
 
-def get_windows_by_project_tag(project_id):
-    """Get all windows tagged with a specific project ID"""
+def get_all_window_addresses():
+    """Get addresses of all current windows"""
+    try:
+        result = subprocess.run(['hyprctl', '-j', 'clients'],
+                               capture_output=True, text=True, check=False)
+        if not result.stdout:
+            return set()
+        clients = json.loads(result.stdout)
+        return {client['address'] for client in clients}
+    except Exception:
+        return set()
+
+
+def wait_for_new_window(previous_addresses, timeout=2.0, poll_interval=0.1):
+    """Wait for a new window to appear and return its address"""
+    start_time = time.time()
+
+    while time.time() - start_time < timeout:
+        current_addresses = get_all_window_addresses()
+        new_addresses = current_addresses - previous_addresses
+
+        if new_addresses:
+            # Return the first new window address
+            return new_addresses.pop()
+
+        time.sleep(poll_interval)
+
+    return None
+
+
+def find_window_by_title(window_title):
+    """Find a window by its initial title (which Hyprland preserves even after title changes)"""
+    try:
+        result = subprocess.run(['hyprctl', '-j', 'clients'],
+                               capture_output=True, text=True, check=False)
+        if not result.stdout:
+            return None
+
+        clients = json.loads(result.stdout)
+        for client in clients:
+            # Check initialTitle which persists even after the window changes its title
+            if client.get('initialTitle') == window_title:
+                return client
+        return None
+    except Exception:
+        return None
+
+
+def get_windows_by_project_tag(project_id, workspace_id=None):
+    """Get all windows tagged with a specific project ID, optionally filtered by workspace"""
     result = subprocess.run(['hyprctl', '-j', 'clients'],
                            capture_output=True, text=True, check=False)
     if not result.stdout:
@@ -43,6 +114,12 @@ def get_windows_by_project_tag(project_id):
     project_windows = {}
 
     for client in clients:
+        # Filter by workspace if specified
+        if workspace_id is not None:
+            client_workspace = client.get('workspace', {}).get('id')
+            if client_workspace != workspace_id:
+                continue
+
         tags = client.get('tags', [])
         # Look for tags in format: project_<name>_window_<index>
         for tag in tags:
@@ -66,35 +143,67 @@ def move_cursor_to(x, y):
     time.sleep(0.05)
 
 
-def position_floating_window(address, x, y, width, height, project_id, window_index, app_name):
-    """Position window with no delays for instant placement"""
+def create_window_rule(window_title, x, y, width, height, app_class=None, workspace_id=None, is_terminal=False):
+    """Create dynamic window rules for pre-positioning before window spawns"""
     try:
-        # Tag the window
-        tag = f'project_{project_id}_window_{window_index}'
+        rules = []
 
-        # Execute all positioning commands in one batch (using &&)
-        batch_cmd = (
-            f'hyprctl dispatch togglefloating address:{address} && '
-            f'hyprctl dispatch tagwindow +{tag} address:{address} && '
-            f'hyprctl dispatch resizewindowpixel exact {int(width)} {int(height)},address:{address} && '
-            f'hyprctl dispatch movewindowpixel exact {int(x)} {int(y)},address:{address}'
-        )
-        subprocess.run(batch_cmd, shell=True, capture_output=True, check=False)
+        if is_terminal:
+            # For terminals: use title-based rules (they respect --title flag)
+            rules = [
+                f'float,title:^{window_title}$',
+                f'size {int(width)} {int(height)},title:^{window_title}$',
+                f'move {int(x)} {int(y)},title:^{window_title}$'
+            ]
+        else:
+            # For GUI apps: use class+workspace rules (they don't respect --title)
+            if app_class and workspace_id:
+                rules = [
+                    f'float,class:({app_class}),workspace:{workspace_id}',
+                    f'size {int(width)} {int(height)},class:({app_class}),workspace:{workspace_id}',
+                    f'move {int(x)} {int(y)},class:({app_class}),workspace:{workspace_id}'
+                ]
 
-    except Exception as e:
+        for rule in rules:
+            subprocess.run(
+                ['hyprctl', 'keyword', 'windowrulev2', rule],
+                capture_output=True,
+                check=False
+            )
+    except Exception:
         pass
 
 
-def launch_app(app_command, terminal_command=None, working_dir=None):
-    """Launch an application, with optional terminal command and working directory"""
+def tag_window(address, project_id, window_index):
+    """Tag a window for future snapping"""
+    try:
+        tag = f'project_{project_id}_window_{window_index}'
+        subprocess.run(
+            ['hyprctl', 'dispatch', 'tagwindow', f'+{tag}', f'address:{address}'],
+            capture_output=True,
+            check=False
+        )
+    except Exception:
+        pass
+
+
+def launch_app(app_command, terminal_command=None, working_dir=None, window_title=None):
+    """Launch an application, with optional terminal command, working directory, and window title"""
     try:
         # Determine if this is a terminal app
         terminal_apps = ['foot', 'kitty', 'alacritty', 'wezterm', 'terminator', 'gnome-terminal', 'konsole']
         is_terminal = any(term in app_command.lower() for term in terminal_apps)
 
-        if is_terminal and (terminal_command or working_dir):
+        if is_terminal:
             # Build terminal command as a list (don't use shell=True)
             cmd_parts = [app_command]
+
+            # Add window title if specified (for pre-positioning via window rules)
+            if window_title:
+                if 'foot' in app_command or 'kitty' in app_command or 'alacritty' in app_command:
+                    cmd_parts.extend(['--title', window_title])
+                elif 'wezterm' in app_command:
+                    cmd_parts.extend(['--class', window_title])
 
             # Add working directory if specified
             if working_dir:
@@ -131,12 +240,12 @@ def launch_app(app_command, terminal_command=None, working_dir=None):
                 stderr=subprocess.DEVNULL
             )
 
-        time.sleep(0.5)  # Wait for window to appear
+        time.sleep(0.3)  # Shorter wait since window will be pre-positioned
     except Exception as e:
         print(f"Error launching app {app_command}: {e}", file=sys.stderr)
 
 
-def apply_node(node, x, y, width, height, monitor_info, gaps_in=4, windows_list=None, existing_windows=None, window_counter=None, project_id=None):
+def apply_node(node, x, y, width, height, monitor_info, gaps_in=4, windows_list=None, existing_windows=None, window_counter=None, project_id=None, reposition_only=False, workspace_id=None):
     """Recursively apply a layout node"""
     if node['type'] == 'window':
         # Launch the application
@@ -149,31 +258,51 @@ def apply_node(node, x, y, width, height, monitor_info, gaps_in=4, windows_list=
             existing_address = None
             if existing_windows and current_index in existing_windows:
                 existing_address = existing_windows[current_index]['address']
+                # Re-tag and re-position the existing window (don't toggle float - already floating)
+                tag_window(existing_address, project_id, current_index)
+                batch_cmd = (
+                    f'hyprctl dispatch resizewindowpixel exact {int(width)} {int(height)},address:{existing_address} && '
+                    f'hyprctl dispatch movewindowpixel exact {int(x)} {int(y)},address:{existing_address}'
+                )
+                subprocess.run(batch_cmd, shell=True, capture_output=True, check=False)
 
-            # If window doesn't exist, launch it
-            if not existing_address:
+            # If window doesn't exist, launch it with pre-positioning (unless reposition_only mode)
+            if not existing_address and not reposition_only:
+                # Generate descriptive window title: "project - Window 1 - app"
+                window_title = f'{project_id} - Window {current_index + 1} - {app}'
+
+                # Detect if this is a terminal app
+                terminal_apps = ['foot', 'kitty', 'alacritty', 'wezterm', 'terminator', 'gnome-terminal', 'konsole']
+                is_terminal = any(term in app.lower() for term in terminal_apps)
+
+                # Create window rules to pre-position before window fully renders
+                # Also add rule to spawn on specific workspace
+                create_window_rule(window_title, x, y, width, height, app, workspace_id, is_terminal)
+                if workspace_id and is_terminal:
+                    subprocess.run(
+                        ['hyprctl', 'keyword', 'windowrulev2', f'workspace {workspace_id},title:^{window_title}$'],
+                        capture_output=True, check=False
+                    )
+
+                # Get current windows before launching
+                previous_addresses = get_all_window_addresses()
+
+                # Launch with descriptive title
                 terminal_command = node.get('terminal_command')
                 working_dir = node.get('working_dir')
-                launch_app(app, terminal_command, working_dir)
-                time.sleep(0.2)  # Minimal wait for window to appear
-                window = get_active_window()
-                if window and 'address' in window:
-                    existing_address = window['address']
+                launch_app(app, terminal_command, working_dir, window_title)
 
-            # Tag window with project info
+                # Wait for NEW window to appear
+                new_address = wait_for_new_window(previous_addresses, timeout=2.0)
+                if new_address:
+                    existing_address = new_address
+                    # Tag the window for snap functionality
+                    tag_window(existing_address, project_id, current_index)
+                    # Brief pause before spawning next window
+                    time.sleep(0.2)
+
+            # Collect for mapping
             if existing_address:
-                position_floating_window(
-                    existing_address,
-                    int(x),
-                    int(y),
-                    int(width),
-                    int(height),
-                    project_id,
-                    current_index,
-                    app
-                )
-
-                # Collect for mapping
                 windows_list.append({
                     'address': existing_address,
                     'index': current_index,
@@ -191,19 +320,19 @@ def apply_node(node, x, y, width, height, monitor_info, gaps_in=4, windows_list=
                 split_w2 = (width - gaps_in) * (1 - ratio)
                 split_x = x + split_w1 + gaps_in
 
-                apply_node(children[0], x, y, split_w1, height, monitor_info, gaps_in, windows_list, existing_windows, window_counter, project_id)
-                apply_node(children[1], split_x, y, split_w2, height, monitor_info, gaps_in, windows_list, existing_windows, window_counter, project_id)
+                apply_node(children[0], x, y, split_w1, height, monitor_info, gaps_in, windows_list, existing_windows, window_counter, project_id, reposition_only, workspace_id)
+                apply_node(children[1], split_x, y, split_w2, height, monitor_info, gaps_in, windows_list, existing_windows, window_counter, project_id, reposition_only, workspace_id)
             else:  # vertical
                 # Account for gap between windows
                 split_h1 = (height - gaps_in) * ratio
                 split_h2 = (height - gaps_in) * (1 - ratio)
                 split_y = y + split_h1 + gaps_in
 
-                apply_node(children[0], x, y, width, split_h1, monitor_info, gaps_in, windows_list, existing_windows, window_counter, project_id)
-                apply_node(children[1], x, split_y, width, split_h2, monitor_info, gaps_in, windows_list, existing_windows, window_counter, project_id)
+                apply_node(children[0], x, y, width, split_h1, monitor_info, gaps_in, windows_list, existing_windows, window_counter, project_id, reposition_only, workspace_id)
+                apply_node(children[1], x, split_y, width, split_h2, monitor_info, gaps_in, windows_list, existing_windows, window_counter, project_id, reposition_only, workspace_id)
 
 
-def apply_layout(layout_file, workspace=None):
+def apply_layout(layout_file, workspace=None, reposition_only=False):
     """Apply a layout file to the current or specified workspace"""
     try:
         # Load layout
@@ -265,30 +394,13 @@ def apply_layout(layout_file, workspace=None):
         # Generate project ID from layout filename
         project_id = os.path.splitext(os.path.basename(layout_file))[0]
 
-        # Get existing windows tagged with this project
-        existing_windows = get_windows_by_project_tag(project_id)
+        # Get existing windows tagged with this project on this workspace
+        existing_windows = get_windows_by_project_tag(project_id, workspace_id)
 
         # Spawn and position windows immediately (no two-pass system)
         windows_list = []
         window_counter = [0]  # Use list for mutability in recursion
-        apply_node(layout, usable_x, usable_y, usable_width, usable_height, monitor, gaps_in, windows_list, existing_windows, window_counter, project_id)
-
-        # Build mapping
-        window_mapping = {}
-        for window_info in windows_list:
-            window_mapping[window_info['index']] = {
-                'address': window_info['address'],
-                'app': window_info['app']
-            }
-
-        # Save layout file and mapping for snap functionality
-        state_file = f'/tmp/hypr_layout_{workspace_id}'
-        with open(state_file, 'w') as f:
-            f.write(os.path.abspath(layout_file))
-
-        mapping_file = f'/tmp/hypr_layout_{workspace_id}_mapping.json'
-        with open(mapping_file, 'w') as f:
-            json.dump(window_mapping, f)
+        apply_node(layout, usable_x, usable_y, usable_width, usable_height, monitor, gaps_in, windows_list, existing_windows, window_counter, project_id, reposition_only, workspace_id)
 
         print(f"Layout from {layout_file} applied successfully")
         return True
@@ -306,13 +418,22 @@ def apply_layout(layout_file, workspace=None):
 
 def main():
     if len(sys.argv) < 2:
-        print("Usage: apply_layout.py <layout_file> [workspace]", file=sys.stderr)
+        print("Usage: apply_layout.py <layout_file> [workspace] [--reposition-only]", file=sys.stderr)
         sys.exit(1)
 
+    # Parse arguments
     layout_file = sys.argv[1]
-    workspace = sys.argv[2] if len(sys.argv) > 2 else None
+    workspace = None
+    reposition_only = False
 
-    success = apply_layout(layout_file, workspace)
+    # Check for optional arguments
+    for arg in sys.argv[2:]:
+        if arg == '--reposition-only':
+            reposition_only = True
+        elif not workspace:
+            workspace = arg
+
+    success = apply_layout(layout_file, workspace, reposition_only)
     sys.exit(0 if success else 1)
 
 
