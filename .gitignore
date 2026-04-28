@@ -25,6 +25,9 @@ __pycache__/
 *.pyc
 
 
+# Study cleanup list (local-only)
+to-be-deleted.txt
+
 # General
 *.swp
 *.swo
