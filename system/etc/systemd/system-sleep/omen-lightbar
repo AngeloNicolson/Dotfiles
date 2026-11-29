@@ -1,0 +1,5 @@
+#!/bin/sh
+# systemd-sleep hook: the firmware may relight the Omen Max 16 front light bar
+# on resume; re-apply the saved state (off unless switched on in Settings).
+[ "$1" = post ] && exec /usr/local/bin/omen-lightbar apply
+exit 0

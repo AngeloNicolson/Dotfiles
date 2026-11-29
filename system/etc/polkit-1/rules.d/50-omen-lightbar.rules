@@ -1,0 +1,15 @@
+// Front light bar switch for AGS Settings → Power → Front light.
+//
+// Lets the user at the machine (an active, local session, in group wheel) start
+// omen-lightbar-on.service and omen-lightbar-off.service without a password.
+// Nothing else: no other unit, no other verb, and not for remote (ssh) or
+// inactive sessions.
+polkit.addRule(function (action, subject) {
+    if (action.id == "org.freedesktop.systemd1.manage-units" &&
+        (action.lookup("unit") == "omen-lightbar-on.service" ||
+         action.lookup("unit") == "omen-lightbar-off.service") &&
+        action.lookup("verb") == "start" &&
+        subject.local && subject.active && subject.isInGroup("wheel")) {
+        return polkit.Result.YES;
+    }
+});

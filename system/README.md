@@ -77,8 +77,20 @@ the `locked` submap so Space is swallowed, not typed; kitt resets it once entry
 mode starts so later Spaces type, and re-enters it when the scanner resumes) stops the scanner and
 lights the keypad digits for password entry (Escape or 30 s idle resumes the
 scanner; $XDG_RUNTIME_DIR/kitt.entry flags entry mode for the hyprlock label)
-and lock.sh runs it while locked. The bottom light bar needs the patched hp-wmi
-driver from omen-fan-control plus acpi_call; not set up.
+and lock.sh runs it while locked. 
+
+### The front light bar
+
+Off by default. `system/usr/local/bin/omen-lightbar off | on [RRGGBB] | apply | status`
+sends HP's light bar WMI command (`\_SB.WMID.WMAA`, command `0x20009`, type 11,
+128-byte payload) through acpi_call — the stock hp-wmi driver has no light bar
+support, and the patched one from omen-fan-control is not needed for off / one
+static colour. The choice is saved in `/var/lib/omen-lightbar/`;
+`omen-lightbar.service` re-applies it at boot and the systemd-sleep hook after
+resume (the firmware lights the bar by itself). AGS Settings → Power → FRONT
+LIGHT starts `omen-lightbar-on.service` / `omen-lightbar-off.service`, which
+`50-omen-lightbar.rules` (polkit) allows for the local wheel session without a
+password. Change the "on" colour with `sudo omen-lightbar on 4cc810`.
 
 ### The backlight power switch (dark after boot / lid open)
 
@@ -108,3 +120,45 @@ sudo systemctl daemon-reload && sudo systemctl enable --now omen-kbd-backlight.s
 (`post`) switches it on as the machine wakes, before logind announces the wake,
 so hypridle's after_sleep_cmd fade-in lands on a lit board. `sudo
 omen-kbd-backlight status` reads the EC state. Fn+F4 still toggles by hand.
+
+## Wi-Fi dead after suspend (wifi-resume-fix)
+
+On 2026-11-28 the Intel Wi-Fi card did not survive an s2idle suspend: the PCIe
+link stayed down (`pcieport 0000:00:06.1: Data Link Layer Link Active not set`),
+iwlwifi read `0xFFFFFFFF` from every register, and NetworkManager logged
+`Couldn't initialize supplicant interface` until the reboot. Restarting
+NetworkManager does nothing in that state.
+
+`wifi-resume-fix.service` runs `usr/local/bin/wifi-resume-fix` after every wake.
+It waits up to 20 s for the card to look healthy (PCI config readable, a
+wireless interface exists, NetworkManager does not call it `unavailable`) and
+exits if it does. Otherwise it tries 8 times: attempts 1-2 reload the driver
+(`iwlmld`/`iwlwifi`), attempts 3-8 also remove the card from the PCI bus and
+rescan. If all 8 fail it sends a critical desktop notification. It does nothing
+when the Wi-Fi radio is switched off or NetworkManager is not running.
+
+```sh
+sudo install -m755 system/usr/local/bin/wifi-resume-fix /usr/local/bin/
+sudo install -m644 system/etc/systemd/system/wifi-resume-fix.service /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable wifi-resume-fix.service
+```
+
+`./install.sh omen` installs it too. Check: `wifi-resume-fix check` (no root)
+prints the health checks; `wifi-resume-fix notify-test` shows the failure
+notification; `journalctl -u wifi-resume-fix` shows what each wake did.
+
+## GPU Dynamic Boost switch without a password (polkit)
+
+`etc/polkit-1/rules.d/50-nvidia-powerd.rules` lets the person at the machine
+(active local session, group `wheel`) start and stop `nvidia-powerd.service`,
+and nothing else. AGS Settings → Power → GPU uses it to switch Dynamic Boost
+(BOOST = service running, ECO = stopped) with no sudo and no password prompt.
+Remote (ssh) sessions, other units and enable/disable still need root.
+
+```sh
+sudo install -Dm644 system/etc/polkit-1/rules.d/50-nvidia-powerd.rules /etc/polkit-1/rules.d/50-nvidia-powerd.rules
+```
+
+polkit loads it immediately. `./install.sh omen` installs it too. Check: the
+switch in Settings → Power → GPU works; without the rule it says how to install it.
+Revert: `sudo rm /etc/polkit-1/rules.d/50-nvidia-powerd.rules`.

@@ -1,0 +1,16 @@
+// NVIDIA Dynamic Boost switch for AGS Settings → Power → GPU.
+//
+// Lets the user at the machine (an active, local session, in group wheel) start
+// and stop nvidia-powerd.service without a password. Nothing else: no other
+// unit, no enable/disable, and not for remote (ssh) or inactive sessions.
+// Everything else still goes through the normal polkit / sudo prompts.
+//
+// polkit picks this file up as soon as it lands; no restart needed.
+polkit.addRule(function (action, subject) {
+    if (action.id == "org.freedesktop.systemd1.manage-units" &&
+        action.lookup("unit") == "nvidia-powerd.service" &&
+        (action.lookup("verb") == "start" || action.lookup("verb") == "stop") &&
+        subject.local && subject.active && subject.isInGroup("wheel")) {
+        return polkit.Result.YES;
+    }
+});
