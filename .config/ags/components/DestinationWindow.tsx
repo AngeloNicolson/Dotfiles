@@ -2,7 +2,6 @@ import app from "ags/gtk3/app"
 import { Astal } from "ags/gtk3"
 import { destinationVisible, setDestinationVisible } from "../state"
 import DestinationMenu from "./DestinationMenu"
-import Gdk from "gi://Gdk?version=3.0"
 import AstalHyprland from "gi://AstalHyprland"
 
 // gdkMonitor may be a literal index or a reactive accessor so the overlay can
@@ -10,6 +9,7 @@ import AstalHyprland from "gi://AstalHyprland"
 export default function DestinationWindow(gdkMonitor: number | any) {
   const { TOP, LEFT, BOTTOM, RIGHT } = Astal.WindowAnchor
   const hyprland = AstalHyprland.get_default()
+  const menu = DestinationMenu()
 
   // Close on workspace change
   hyprland.connect("notify::focused-workspace", () => {
@@ -27,23 +27,13 @@ export default function DestinationWindow(gdkMonitor: number | any) {
       keymode={Astal.Keymode.EXCLUSIVE}
       application={app}
       layer={Astal.Layer.OVERLAY}
-      onKeyPressEvent={(_, event) => {
-        const keyval = event.get_keyval()[1]
-        // Close on Escape
-        if (keyval === Gdk.KEY_Escape) {
-          setDestinationVisible(false)
-          return true
-        }
-        return false
-      }}
-      // onFocusOutEvent={() => {
-      //   // Close when focus leaves the window
-      //   setDestinationVisible(false)
-      //   return false
-      // }}
+      // Arrows/Tab move, Enter selects, Escape/Backspace go one step back
+      // (Escape on the main page closes) — see DestinationMenu.onKey.
+      onKeyPressEvent={(_, event) => menu.onKey(event.get_keyval()[1])}
+      onKeyReleaseEvent={(_, event) => menu.onKeyRelease(event.get_keyval()[1])}
     >
       <box name="destination-menu-window" expand hexpand vexpand>
-        <DestinationMenu />
+        {menu.widget}
       </box>
     </window>
   )
