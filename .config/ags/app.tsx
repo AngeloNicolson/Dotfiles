@@ -5,7 +5,7 @@ import {
   toggleBar, cyclePage, cyclePageBack,
   toggleDestination, toggleGalaxy, togglePeriodicTable, toggleDisplays, toggleBluetoothWindow, toggleWallpapers, toggleSettings, getSidebarStacks,
   barStyle, setBarStyle, BAR_STYLES, frameConfig, type BarStyle,
-  shieldPanel, setShieldPanel, getEdgePageState,
+  shieldPanel, setShieldPanel, getEdgePageState, galaxyVisible,
 } from "./state"
 import { initTheme, applyTheme, reapplyCss } from "./theme"
 import { execAsync } from "ags/process"
@@ -17,6 +17,8 @@ import ShieldBar from "./components/ShieldBar"
 import EdgeTab, { EDGE_PAGES, DEFAULT_EDGE_PAGE } from "./components/EdgeTab"
 import DestinationWindow from "./components/DestinationWindow"
 import GalaxyWindow from "./components/GalaxyWindow"
+import { galaxyFocus } from "./components/GalaxyOverlay"
+import { startPowerAuto } from "./powerAuto"
 import PeriodicTableWindow from "./components/PeriodicTableWindow"
 import BreakPopupWindow from "./components/BreakPopupWindow"
 import WorkspaceOsdWindow from "./components/WorkspaceOsd"
@@ -103,6 +105,16 @@ const commands: Record<string, (args: string[]) => string> = {
     setEdgePage(next)
     return next ? `edge page: ${next}` : "edge page closed"
   },
+  "galaxy-focus": ([planet, moon]) => {
+    if (!planet) return "usage: galaxy-focus <planet> [moon]"
+    if (!galaxyVisible.get()) toggleGalaxy()
+    // Opening resets the overlay to the system view, so focus once it is up.
+    GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
+      galaxyFocus(planet.toLowerCase(), moon?.toLowerCase())
+      return GLib.SOURCE_REMOVE
+    })
+    return `galaxy focus: ${planet}${moon ? ` / ${moon}` : ""}`
+  },
   "debug-stacks": () =>
     `Registered stacks: ${JSON.stringify(Array.from(getSidebarStacks().keys()))}`,
   "theme": ([themeName]) => {
@@ -135,6 +147,7 @@ app.start({
   },
   main() {
     initTheme()
+    startPowerAuto()   // unplugged → Power Saver + GPU ECO, plugged in → restore
 
     // GDK index of the focused monitor — overlays bind to this so they always
     // appear on the screen the user is looking at, not a hardcoded monitor 0.
@@ -201,11 +214,25 @@ app.start({
       if (barStyle.get() === "frame") syncBars()
     })
 
-    compositor.onMonitorsChanged(() => {
+    // Windows are matched to GDK monitors by origin, and GDK's geometry lags
+    // the compositor event (and no event fires at all when a screen only
+    // moves, e.g. leaving mirror mode). A second pass once things settle stops
+    // windows keeping another screen's size class.
+    let settleTimer = 0
+    const monitorsChanged = () => {
       console.log("Monitor layout changed")
       syncBars()
       updateScale()
       updateOverlayMonitor()
+    }
+    compositor.onMonitorsChanged(() => {
+      monitorsChanged()
+      if (settleTimer) GLib.source_remove(settleTimer)
+      settleTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 1500, () => {
+        settleTimer = 0
+        monitorsChanged()
+        return GLib.SOURCE_REMOVE
+      })
     })
 
     compositor.onFocusChanged(() => updateOverlayMonitor())

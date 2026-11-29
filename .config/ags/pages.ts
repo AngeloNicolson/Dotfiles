@@ -16,7 +16,6 @@ export const PAGES: PageDef[] = [
   { id: "pomodoro", icon: "", label: "POMO" },
   { id: "core", icon: "", label: "CORE" },
   { id: "settings", icon: "", label: "SET" },
-  { id: "power", icon: "", label: "PWR" },
 ]
 
 export const pageIds = PAGES.map((p) => p.id)
@@ -28,5 +27,5 @@ export const LEGACY_PAGE_IDS: Record<string, string> = {
   page3: "pomodoro",
   page4: "home",  // was the APPS page (removed: SUPER+Space opens Rofi)
   page5: "core",
-  page6: "power",
+  page6: "home",  // was POWER (moved to Settings → Power)
 }

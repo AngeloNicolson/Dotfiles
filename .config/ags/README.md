@@ -101,12 +101,10 @@ ags run ~/.config/ags/app.tsx
 ```
 
 ## Keybinds (in ~/.config/hypr/keybindings.lua)
-- `Super+Q` - Toggle bar visibility
-- `Super+Tab` / `Super+Shift+Tab` - Cycle sidebar pages forward / back
 - `Super+A` / `Super+Shift+A` - Destination menu / Galaxy overlay
 - `Super+P` - Planner / pomodoro edge panel on the focused screen
 - `Super+W` - Wallpaper carousel + themes
-- `Super+,` - Settings window
+- `Super+,` - Settings window (keyboard: `j`/`k` move, `l`/`Enter` into a page, `h` back, `h`/`l` on a slider adjust, `gg`/`G`, `Ctrl+d`/`Ctrl+u`, `q`/`Esc` close)
 - `Super+Shift+P` - Display arranger
 - `Super+T` - Periodic table
 

@@ -58,7 +58,7 @@ export interface ThemeLook {
   dimInactive?: number      // 0 = off
   blur?: { size: number, passes: number, vibrancy: number }
   shadow?: { range: number, renderPower: number }
-  panelAlpha?: number       // edge sidebar panel + handle background alpha (1 = opaque)
+  panelAlpha?: number       // edge sidebar panel + handle + FRAME bar alpha; defaults to terminalAlpha*opacity
 }
 
 const DEFAULT_LOOK: Required<ThemeLook> = {
@@ -1625,10 +1625,10 @@ const STATIC_CSS = `
     #destination-window {
       background: radial-gradient(ellipse at center, alpha(@bg_dark, 0.95) 0%, alpha(@bg_dark, 0.98) 100%);
     }
+    /* Galaxy overlay: draws its own full-screen backdrop, so no padding. */
     #destination-overlay {
       background: transparent;
-      border-radius: 20px;
-      padding: 40px;
+      padding: 0;
     }
     #destination-center {
       background: radial-gradient(circle at 30% 30%, @accent, @bg_lighter);
@@ -1890,198 +1890,6 @@ const STATIC_CSS = `
     }
     #battery-level-bar block.empty {
       background: transparent;
-    }
-
-    /* Power Indicator Page - Holographic Style (matches Home) */
-    #power-page {
-      padding: 12px;
-      min-width: 260px;
-      background: @bg_dark;
-    }
-    #power-panel {
-      background: @bg;
-      border: 1px solid @bg_lighter;
-      border-radius: 4px;
-      padding: 12px;
-    }
-    #power-panel-header {
-      margin-bottom: 10px;
-      padding-bottom: 8px;
-      border-bottom: 1px solid @bg_lighter;
-    }
-    #power-panel-title {
-      font-size: 10px;
-      font-weight: 700;
-      letter-spacing: 2px;
-      color: @cyan;
-    }
-    #power-panel-data {
-      font-size: 9px;
-      font-weight: 600;
-      letter-spacing: 1px;
-      color: @cyan_bright;
-    }
-
-    /* Power bar container */
-    #power-bar-container {
-      margin: 10px 0;
-    }
-
-    /* Scale on left side */
-    #power-scale {
-      min-width: 40px;
-      margin-right: 8px;
-      padding: 4px 0;
-    }
-    #power-scale-mark {
-      font-size: 9px;
-      font-weight: 600;
-      color: @fg_dim;
-      letter-spacing: 1px;
-    }
-
-    /* The bar frame */
-    #power-bar-frame {
-      border: 2px solid @accent;
-      min-width: 150px;
-      min-height: 200px;
-      padding: 4px;
-      background: alpha(@bg_dark, 0.5);
-    }
-    #power-segments {
-      background: transparent;
-    }
-    #power-segment {
-      margin: 2px 0;
-      min-height: 16px;
-      border-radius: 12px;
-    }
-    #power-segment.unlit {
-      background: alpha(@bg_lighter, 0.5);
-    }
-    #power-segment.lit {
-      background: @accent;
-    }
-    #power-segment.discharge {
-      background: mix(@bg_dark, @red, 0.3);
-      border: 1px solid mix(@bg_dark, @red, 0.6);
-      margin: 2px 0;
-      min-height: 16px;
-    }
-
-    /* Header stats + badge */
-    #power-header-stat {
-      font-size: 9px;
-      font-weight: 600;
-      letter-spacing: 1px;
-      color: @cyan_bright;
-      margin: 0 6px;
-    }
-    #power-status-badge {
-      font-size: 9px;
-      font-weight: 700;
-      letter-spacing: 1px;
-      border-radius: 12px;
-      padding: 3px 16px;
-      margin-left: 6px;
-      border: 1px solid transparent;
-    }
-    #power-status-badge.charging {
-      background: mix(@bg, @green, 0.25);
-      border-color: @green;
-      color: @green_bright;
-    }
-    #power-status-badge.discharging {
-      background: mix(@bg, @red, 0.25);
-      border-color: @red;
-      color: @red_bright;
-    }
-    #power-status-badge.idle {
-      background: @bg_lighter;
-      border-color: @gray;
-      color: @fg_dim;
-    }
-
-    /* Right side indicators */
-    #power-indicators {
-      min-width: 40px;
-      margin-left: 8px;
-      padding: 4px 0;
-    }
-    #power-indicator {
-      font-size: 9px;
-      font-weight: 700;
-      color: @fg_dim;
-      letter-spacing: 1px;
-    }
-
-    /* Big percentage display */
-    #power-big-percent {
-      font-size: 56px;
-      font-weight: 700;
-      color: @fg_bright;
-      letter-spacing: 4px;
-      margin-top: 10px;
-      margin-bottom: 6px;
-    }
-
-    /* Footer data row */
-    #power-panel-footer {
-      padding-top: 8px;
-      border-top: 1px solid @bg_lighter;
-    }
-    #power-footer-data {
-      font-size: 9px;
-      font-weight: 600;
-      color: @fg_dim;
-      letter-spacing: 2px;
-    }
-
-    /* GPU Power Panel */
-    #gpu-panel {
-      background: @bg;
-      border: 1px solid @bg_lighter;
-      border-radius: 4px;
-      padding: 12px;
-      margin-top: 10px;
-    }
-    #gpu-panel-header {
-      margin-bottom: 10px;
-      padding-bottom: 8px;
-      border-bottom: 1px solid @bg_lighter;
-    }
-    #gpu-mode-buttons {
-      margin-top: 6px;
-    }
-    #gpu-mode-btn {
-      background: @bg_dark;
-      border: 1px solid @bg_lighter;
-      border-radius: 4px;
-      padding: 10px 6px;
-      margin: 0 3px;
-    }
-    #gpu-mode-btn.active {
-      background: alpha(@accent, 0.15);
-      border-color: @accent;
-    }
-    #gpu-mode-label {
-      font-size: 11px;
-      font-weight: 700;
-      letter-spacing: 2px;
-      color: @fg_dim;
-    }
-    #gpu-mode-btn.active #gpu-mode-label {
-      color: @fg_bright;
-    }
-    #gpu-mode-watts {
-      font-size: 13px;
-      font-weight: 600;
-      color: mix(@gray, @fg_dim, 0.5);
-      letter-spacing: 0;
-      margin-top: 2px;
-    }
-    #gpu-mode-btn.active #gpu-mode-watts {
-      color: @cyan_bright;
     }
 
     /* ============ POMODORO PAGE - Holographic Style ============ */
@@ -3218,6 +3026,11 @@ const STATIC_CSS = `
     #st-nav-btn.active #st-nav-icon, #st-nav-btn.active #st-nav-label {
       color: @fg_bright;
     }
+    /* Keyboard focus (hjkl navigation): solid accent outline, shown only once a key is used */
+    #st-frame button:focus, #st-frame scale:focus, #st-frame switch:focus, #st-frame combobox:focus {
+      outline: 2px solid @accent;
+      outline-offset: -2px;
+    }
     #st-content scrolledwindow, #st-content viewport {
       background: transparent;
       border: none;
@@ -3455,6 +3268,44 @@ const STATIC_CSS = `
       letter-spacing: 1px;
       color: @fg_dim;
       margin-top: 4px;
+    }
+    /* Settings → Power */
+    #st-power-hero {
+      margin-top: 4px;
+    }
+    #st-power-pct {
+      font-size: 34px;
+      letter-spacing: 2px;
+      color: @fg_bright;
+      margin-left: 20px;
+      min-width: 110px;
+    }
+    #st-power-state {
+      font-size: 11px;
+      letter-spacing: 3px;
+      color: @fg_dim;
+      margin: 8px 0 16px 0;
+    }
+    #st-power-use {
+      margin-bottom: 8px;
+    }
+    #st-power-total {
+      font-size: 28px;
+      letter-spacing: 1px;
+      color: @fg_bright;
+      min-width: 120px;
+    }
+    #st-power-split {
+      font-size: 11px;
+      letter-spacing: 2px;
+      color: @fg_dim;
+      margin-left: 16px;
+    }
+    #st-power-card-name {
+      font-size: 12px;
+      letter-spacing: 4px;
+      color: @fg_bright;
+      margin-left: 12px;
     }
     #st-screens #displays-ws-header {
       margin-top: 22px;
@@ -4139,16 +3990,27 @@ function buildCss(t: Theme): string {
   return [scaleCss(generateCSS(t.colors) + lookCss(t)), ...extraFactors().map((u) => scopedCss(STATIC_CSS, u))].join("\n")
 }
 
+// Alpha for the shell's panels (edge sidebar, handle, FRAME band). The theme may
+// set panelAlpha outright; otherwise match what the terminal *looks* like on
+// screen, which is foot's own alpha multiplied by the Hyprland window-opacity
+// rule (layer surfaces get no such rule, so the product has to be baked in).
+function lookPanelAlpha(look: Theme["look"] | undefined): number {
+  if (look?.panelAlpha !== undefined) return look.panelAlpha
+  const term = look?.terminalAlpha ?? DEFAULT_LOOK.terminalAlpha
+  const win = look?.opacity ?? DEFAULT_LOOK.opacity
+  return term * win
+}
+
 // Per-theme look overrides on top of STATIC_CSS (what a palette alone can't say).
 function lookCss(t: Theme): string {
-  const a = t.look?.panelAlpha ?? DEFAULT_LOOK.panelAlpha
+  const a = lookPanelAlpha(t.look)
   if (a >= 1) return ""
   return `\n#sidebar-bg.edge-panel, #sidebar-bg.edge-panel #page-box, #sidebar-bg.edge-panel #tab-bar, #edge-handle { background: alpha(@bg_dark, ${a}); }\n`
 }
 
 // Current theme's panel alpha, for cairo-drawn parts of the edge panel (EdgeTab fillets).
 export function panelAlpha(): number {
-  return loadTheme(getCurrentThemeName())?.look?.panelAlpha ?? DEFAULT_LOOK.panelAlpha
+  return lookPanelAlpha(loadTheme(getCurrentThemeName())?.look)
 }
 
 function generateCSS(c: ThemeColors): string {
@@ -4262,6 +4124,11 @@ export async function applyTheme(themeName: string) {
   print(`Applying theme: ${themeName}`)
   const c = theme.colors
 
+  // Record the new theme first: the cairo widgets (frame band, edge panel)
+  // read panelAlpha() from the *current* theme inside their draw callbacks,
+  // so writing .current after redrawAll() left them painted with the old alpha.
+  writeFile(`${THEME_DIR}/.current`, themeName)
+
   // Update AGS CSS (this will smoothly transition)
   app.apply_css(buildCss(theme), true)
   redrawAll()
@@ -4333,7 +4200,5 @@ export async function applyTheme(themeName: string) {
 
   writeFirefoxTheme(theme)
 
-  // Save current theme name
-  writeFile(`${THEME_DIR}/.current`, themeName)
   print(`Theme applied: ${themeName}`)
 }
