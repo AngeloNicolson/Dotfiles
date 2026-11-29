@@ -1,12 +1,5 @@
 return {
 	-- System theme sync
-	-- Gruvbox Material theme (backup fallback)
-	{
-		"sainnhe/gruvbox-material",
-		lazy = true,
-		priority = 999,
-	},
-
 	-- System-synced colorscheme loader.
 	-- The active theme is ~/.config/themes/.current (written by AGS when you
 	-- pick a theme). Themes with a hand-made scheme use it; everything else
@@ -55,39 +48,7 @@ return {
 				end
 			end
 
-			local function neutralize_semantic_tokens()
-				if vim.g.colors_name ~= "monochrome" then return end
-				local off_white = "#f0f0f0"
-				for _, group in ipairs({
-					"@lsp.type.variable", "@lsp.type.parameter",
-					"@lsp.type.property", "@lsp.type.member",
-					"@lsp.type.enumMember", "@lsp.type.namespace",
-					"@lsp.type.field", "@lsp.type.class",
-					"@lsp.type.struct", "@lsp.type.enum",
-					"@lsp.type.type", "@lsp.type.interface",
-					"@lsp.type.typeParameter", "@lsp.type.macro",
-					"@lsp.typemod.variable.readonly",
-					"@lsp.typemod.parameter.readonly",
-					"@variable", "@variable.parameter", "@variable.member",
-					"@parameter", "@property", "@field",
-					"@type", "@type.builtin", "@type.qualifier",
-					"@namespace", "@module",
-					"Identifier", "Type", "Structure",
-					"Function", "@function", "@function.call",
-					"@function.method", "@function.method.call",
-					"@function.builtin", "@method", "@method.call",
-					"TSFunction", "TSMethod",
-					"DiagnosticHint", "DiagnosticInfo",
-				}) do
-					vim.api.nvim_set_hl(0, group, { fg = off_white })
-				end
-			end
-
 			local function load_scheme(scheme)
-				if scheme == "monochrome" then
-					vim.g.monochrome_style = "custom"
-					vim.g.monochrome_custom_style = { "#f5f5f5", "#5a5a5a" }
-				end
 				local ok = pcall(vim.cmd, "colorscheme " .. scheme)
 				if not ok then
 					vim.cmd("colorscheme system")
@@ -95,7 +56,6 @@ return {
 				vim.cmd("highlight Comment cterm=italic gui=italic")
 				vim.cmd("highlight Function cterm=bold gui=bold")
 				apply_transparency()
-				neutralize_semantic_tokens()
 				vim.api.nvim_set_hl(0, "CursorLine", { bg = "#000000" })
 				vim.api.nvim_set_hl(0, "CursorLineNr", { bg = "#000000", bold = true })
 			end
@@ -116,14 +76,9 @@ return {
 			vim.api.nvim_create_autocmd("ColorScheme", {
 				callback = function()
 					apply_transparency()
-					neutralize_semantic_tokens()
 					vim.api.nvim_set_hl(0, "CursorLine", { bg = "#000000" })
 					vim.api.nvim_set_hl(0, "CursorLineNr", { bg = "#000000", bold = true })
 				end,
-			})
-
-			vim.api.nvim_create_autocmd("LspAttach", {
-				callback = neutralize_semantic_tokens,
 			})
 
 			vim.api.nvim_create_user_command("ReloadSystemTheme", function()

@@ -32,7 +32,7 @@ Optional: `lazygit`, `yazi`, `ollama` (AI), `monolith` (model select + `/expert`
 (`glslc`), `clang-tidy`, Vulkan validation layers.
 
 Mason installs the LSP servers listed in `lua/plugins/lsp.lua` plus `stylua`
-and `eslint_d`; `codelldb` comes from mason-nvim-dap.
+and `mdformat`; `codelldb` comes from mason-nvim-dap.
 
 ### Ollama models
 
@@ -73,7 +73,7 @@ environment variable even for a keyless local server.
 | Key | Action |
 | --- | --- |
 | `<leader>bb` / `br` / `bd` / `bt` | CMake build / run / debug / test |
-| `<leader>bcg` / `bcb` / `bcr` / `bcd` / `bct` | CMake generate / build / run / debug / test picker |
+| `<leader>bcg` | CMake generate |
 | `<leader>bcy` / `bcp` / `bcT` / `bcl` | Select build type / configure preset / build target / launch target |
 | `<leader>bco` / `bcc` / `bcx` | Open / close Overseer output, stop |
 | `<leader>boo` / `bor` / `bob` / `boq` / `boa` | Overseer toggle / run template / build task / quick action / task action |
@@ -138,21 +138,22 @@ Conjure never starts a JVM on its own (`auto_repl` disabled).
 `gd` / `gr` / `gI` / `gD` definitions, references, implementations, declaration;
 `K` hover; `<leader>ld` / `ls` / `lS` type definition, document / workspace
 symbols; `<leader>lr` rename; `<leader>la` code action; `<leader>li` inlay
-hints; `<leader>lf` format (conform, not the server); `<leader>lch` switch
+hints; `<leader>lf` format (conform; the server only where conform has no formatter); `<leader>lch` switch
 source/header, `lca` AST, `lct` type hierarchy, `lcs` symbol info, `lcm` memory
 usage (clangd); `<leader>lgd` Doxygen comment.
 
 ## Other keys
 
 - Search: `<leader>sf` files, `<C-p>` git files, `<leader>sg` grep prompt,
-  `<leader>sl` live grep, `<leader>sm` media, `<leader>sr` / `sw` / `sp` Spectre.
-- Files: `<leader>fe` / `fE` yazi, `<leader>fx` netrw, `<leader>fja` / `fjm` +
-  `<C-e>` / `<C-j>` / `<C-k>` Harpoon, `<leader>oo` / `oh` / `ov` other file.
+  `<leader>sl` live grep, `<leader><leader>` open buffers, `<leader>so` recent files,
+  `<leader>s.` resume last picker, `<leader>sr` / `sw` / `sp` Spectre.
+- Files: `<leader>fe` / `fE` yazi. Harpoon: `<leader>fa` add, `<C-e>` menu,
+  `<leader>1`–`4` jump to slot, `<C-j>` / `<C-k>` cycle; `<leader>oo` / `oh` / `ov` other file.
 - Git: `<leader>gs` fugitive, `<leader>gg` / `gf` / `gc` lazygit.
 - Diagnostics: `<leader>xx` / `xX` / `xl` / `xq` / `xs` Trouble, `<leader>xt` / `xT` todos.
 - Help: `<leader>hk` / `hc` / `hh` keymaps / commands / help, `<leader>he` / `hm`
   Noice errors / history, `<leader>hb` buffer keymaps.
-- Windows/tools: `<leader>wp` colour picker, `<leader>wh` colour highlight,
+- Tools: `<leader>wp` colour picker, `<leader>wh` colour highlight,
   `<leader>wu` undotree. Native `<C-w>` is the window prefix.
 - Clipboard: `<leader>cy` / `cY` / `cp` / `cP`.
 - Notes (`<leader>n…`): Obsidian.

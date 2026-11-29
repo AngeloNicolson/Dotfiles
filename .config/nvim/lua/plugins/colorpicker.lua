@@ -1,12 +1,12 @@
 return {
 	{
 		"uga-rosa/ccc.nvim",
-		-- Prefix ownership: <leader>w (Windows/appearance utility)
+		-- Prefix ownership: <leader>w (Tools)
 		event = { "BufReadPost", "BufNewFile" }, -- inline colour highlighter wants real buffers
 		cmd = { "CccPick", "CccHighlighterToggle", "CccHighlighterEnable", "CccConvert" },
 		keys = {
-			{ "<leader>wp", "<cmd>CccPick<cr>", desc = "Window color picker" },
-			{ "<leader>wh", "<cmd>CccHighlighterToggle<cr>", desc = "Window color highlight" },
+			{ "<leader>wp", "<cmd>CccPick<cr>", desc = "Tools color picker" },
+			{ "<leader>wh", "<cmd>CccHighlighterToggle<cr>", desc = "Tools color highlight" },
 		},
 		config = function()
 			local ccc = require("ccc")

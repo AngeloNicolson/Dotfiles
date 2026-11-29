@@ -22,7 +22,7 @@ M.groups = {
 	{ "<leader>o", group = "Open" },
 	{ "<leader>r", group = "Refactor" },
 	{ "<leader>s", group = "Search" },
-	{ "<leader>w", group = "Windows" },
+	{ "<leader>w", group = "Tools" },
 	{ "<leader>x", group = "Diagnostics" },
 }
 

@@ -27,9 +27,21 @@ return {
 			date_format = "%Y-%m-%d",
 		},
 
+		-- New notes (<leader>nn) are created in the folder you are in, named by
+		-- their title (no timestamp ids), and linked as plain [[Title]] — the
+		-- vault's rules (Study-Vault/Notes Rules.md) rely on unique note titles.
+		new_notes_location = "current_dir",
+		note_id_func = function(title)
+			if title and title ~= "" then
+				return (title:gsub('[/\\:*?"<>|]', "-"))
+			end
+			return os.date("%Y-%m-%d %H%M")
+		end,
+		wiki_link_func = "use_alias_only",
+
 		-- Templates
 		templates = {
-			folder = "Templates",
+			folder = "templates",
 			date_format = "%Y-%m-%d",
 			time_format = "%H:%M",
 		},

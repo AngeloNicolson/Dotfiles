@@ -39,7 +39,9 @@ BreakBeforeBinaryOperators: None
 BreakBeforeTernaryOperators: true
 
 # Column limit
-ColumnLimit: 100
+ColumnLimit: 140
+# Never re-wrap comments to the column limit; code still breaks at 140
+ReflowComments: false
 
 # Pointers and references
 DerivePointerAlignment: false

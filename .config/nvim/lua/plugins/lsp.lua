@@ -33,9 +33,15 @@ return {
 				if not client then
 					return
 				end
-				-- Formatting is conform's job (clang-format/stylua/...), never the server's.
-				client.server_capabilities.documentFormattingProvider = false
-				client.server_capabilities.documentRangeFormattingProvider = false
+				-- Formatting is conform's job wherever it has a formatter
+				-- (clang-format/stylua/...). Filetypes it can't format (rust, clojure,
+				-- bash, ...) keep the server's, which <leader>lf reaches through
+				-- conform's lsp_format = "fallback".
+				local ok_conform, conform = pcall(require, "conform")
+				if ok_conform and #conform.list_formatters(event.buf) > 0 then
+					client.server_capabilities.documentFormattingProvider = false
+					client.server_capabilities.documentRangeFormattingProvider = false
+				end
 
 				local map = function(keys, func, desc, mode)
 					vim.keymap.set(mode or "n", keys, func, { buffer = event.buf, desc = "LSP: " .. desc })
@@ -51,9 +57,9 @@ return {
 				map("<leader>ld", tb("lsp_type_definitions"), "Type [D]efinition")
 				map("<leader>ls", tb("lsp_document_symbols"), "[D]ocument [S]ymbols")
 				map("<leader>lS", tb("lsp_dynamic_workspace_symbols"), "[W]orkspace [S]ymbols")
-				-- Signature help on demand (noice no longer auto-opens it). Insert-mode
-				-- only on <C-k>: in normal mode <C-k>/<C-j> belong to harpoon.
-				map("<C-k>", vim.lsp.buf.signature_help, "Signature help", "i")
+				-- Signature help: lsp_signature.nvim auto-opens it above the line while
+				-- typing arguments and owns <C-k> in insert mode (plugins/lsp_signature.lua).
+				-- Normal-mode fallback only; <C-k>/<C-j> in normal mode belong to harpoon.
 				map("<leader>lk", vim.lsp.buf.signature_help, "Signature help")
 				map("<leader>lr", vim.lsp.buf.rename, "[R]ename")
 				map("<leader>la", vim.lsp.buf.code_action, "Code [A]ction", { "n", "v" })
@@ -194,7 +200,7 @@ return {
 		-- Mason only installs; enabling is ours (automatic_enable would also call
 		-- vim.lsp.enable, which is harmless since vim.lsp.config above is what it reads).
 		require("mason").setup()
-		require("mason-tool-installer").setup({ ensure_installed = { "stylua", "eslint_d" } })
+		require("mason-tool-installer").setup({ ensure_installed = { "stylua", "mdformat" } })
 		require("mason-lspconfig").setup({
 			ensure_installed = vim.tbl_keys(servers),
 			automatic_enable = false,

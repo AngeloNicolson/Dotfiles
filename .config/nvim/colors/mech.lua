@@ -77,6 +77,7 @@ hi("PmenuThumb", { bg = colors.gray })
 
 -- Syntax highlights
 hi("Comment", { fg = colors.gray, gui = "italic" })
+hi("MinuetVirtualText", { fg = colors.gray, gui = "italic" }) -- survives highlight clear on theme reload
 hi("Constant", { fg = colors.magenta })
 hi("String", { fg = colors.green })
 hi("Character", { fg = colors.green_bright })

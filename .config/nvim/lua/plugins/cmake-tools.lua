@@ -42,10 +42,6 @@ return {
 
 		-- Target and preset selection
 		vim.keymap.set("n", "<leader>bcg", "<cmd>CMakeGenerate<cr>", { desc = "CMake generate" })
-		vim.keymap.set("n", "<leader>bcb", "<cmd>CMakeBuild<cr>", { desc = "CMake build" })
-		vim.keymap.set("n", "<leader>bcr", "<cmd>CMakeRun<cr>", { desc = "CMake run" })
-		vim.keymap.set("n", "<leader>bcd", "<cmd>CMakeDebug<cr>", { desc = "CMake debug" })
-		vim.keymap.set("n", "<leader>bct", "<cmd>CMakeRunTest<cr>", { desc = "CMake test picker" })
 		vim.keymap.set("n", "<leader>bcy", "<cmd>CMakeSelectBuildType<cr>", { desc = "CMake build type" })
 		vim.keymap.set("n", "<leader>bcp", "<cmd>CMakeSelectConfigurePreset<cr>", { desc = "CMake configure preset" })
 		vim.keymap.set("n", "<leader>bcT", "<cmd>CMakeSelectBuildTarget<cr>", { desc = "CMake build target" })
