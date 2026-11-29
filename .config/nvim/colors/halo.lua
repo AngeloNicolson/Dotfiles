@@ -1,34 +1,35 @@
--- Halo colorscheme for Neovim (hand-made; palette = ~/.config/themes/halo.json)
--- OG Green translucent Xbox shell (olive to lime); lime keywords, Cortana blue types, visor gold
--- strings, UNSC red errors. Same group coverage as colors/mech.lua plus the
--- treesitter/LSP-semantic/plugin groups this config uses.
+-- Halo colorscheme for Neovim (hand-made; theme = ~/.config/themes/halo.json)
+-- Old phosphor terminal / Matrix greens, tuned for the halo desktop's OLIVE
+-- terminal background (#2B5810 + blur), not black: every tone sits at or
+-- above ~4:1 against that olive, so nothing "dim" is allowed to go dark.
+-- Tiers: white-hot bloom (functions) > phosphor (text, keywords) > lime
+-- (numbers) > mint (types, properties) > muted pale green (comments).
+-- The lone red is the warning lamp, errors only.
 
 local c = {
 	bg = "#2B5810",
 	bg_dark = "#1E4209",
 	bg_light = "#367016",
 	bg_lighter = "#468C1C",
-	fg = "#F3FAE4",
-	fg_dim = "#C8E6A0",
-	fg_bright = "#FFFFFF",
-	accent = "#C6F53A",
-	red = "#FF8A78",
-	red_bright = "#FFB0A2",
-	green = "#A8E850",
-	green_bright = "#D2FF78",
-	yellow = "#FFE05A",
-	yellow_bright = "#FFF0A0",
-	blue = "#96CCFF",
-	blue_bright = "#BFE0FF",
-	magenta = "#DCB8FF",
-	magenta_bright = "#EBD4FF",
-	cyan = "#96F0DC",
-	cyan_bright = "#C2FAEE",
-	gray = "#78A850",
-	-- scheme-only shades: keyword = a slightly deeper jewel green than the accent;
-	-- comment = pale olive, dimmer than fg, on the lime plastic bg.
-	keyword = "#E2FF5A",
-	comment = "#B4D48C",
+	fg = "#3cff5a", -- phosphor body text
+	fg_dim = "#8ee08e", -- operators, delimiters, dim chrome: still ~4.3:1 on olive
+	fg_bright = "#e8ffe8", -- functions: white-hot bloom
+	accent = "#00ff41", -- Matrix green
+	red = "#ff6b5a", -- warning lamp
+	red_bright = "#ff8a7a",
+	green = "#5cf58c",
+	green_bright = "#00ff41",
+	yellow = "#5cf58c", -- strings: lighter phosphor
+	yellow_bright = "#f0ff70", -- warnings, escapes: pale lime
+	blue = "#9affc0", -- types: pale mint, italic
+	blue_bright = "#c0ffd8",
+	magenta = "#c8ff5a", -- constants: lime
+	magenta_bright = "#d8ff7a", -- numbers
+	cyan = "#7affc9", -- properties, members: mint
+	cyan_bright = "#a8ffd8",
+	gray = "#6fcf7a", -- borders, line numbers
+	keyword = "#00ff41",
+	comment = "#c4e8b4", -- muted pale green: light enough for olive, low saturation so it reads as a comment
 	selection = "#4A8C20",
 	search = "#6AA828",
 }
@@ -116,7 +117,7 @@ hi("Number", { fg = c.magenta_bright })
 hi("Boolean", { fg = c.magenta, bold = true })
 hi("Float", { fg = c.magenta_bright })
 hi("Identifier", { fg = c.fg })
-hi("Function", { fg = c.green_bright, bold = true })
+hi("Function", { fg = c.fg_bright, bold = true })
 hi("Statement", { fg = c.keyword, bold = true })
 hi("Conditional", { fg = c.keyword, bold = true })
 hi("Repeat", { fg = c.keyword, bold = true })
@@ -129,7 +130,7 @@ hi("Include", { fg = c.cyan })
 hi("Define", { fg = c.cyan_bright })
 hi("Macro", { fg = c.cyan_bright })
 hi("PreCondit", { fg = c.cyan })
-hi("Type", { fg = c.blue })
+hi("Type", { fg = c.blue, italic = true })
 hi("StorageClass", { fg = c.blue, italic = true })
 hi("Structure", { fg = c.blue_bright })
 hi("Typedef", { fg = c.blue })
@@ -148,9 +149,9 @@ hi("Changed", { fg = c.yellow })
 hi("Removed", { fg = c.red })
 
 -- Diff ---------------------------------------------------------------------------
-hi("DiffAdd", { fg = c.green_bright, bg = "#122612" })
+hi("DiffAdd", { fg = c.green_bright, bg = "#1E4209" })
 hi("DiffChange", { fg = c.yellow, bg = "#4A6E18" })
-hi("DiffDelete", { fg = c.red, bg = "#5A4018" })
+hi("DiffDelete", { fg = c.red, bg = "#5A3018" })
 hi("DiffText", { fg = c.yellow_bright, bg = "#5A6A18", bold = true })
 hi("diffAdded", { fg = c.green_bright })
 hi("diffRemoved", { fg = c.red })
@@ -197,12 +198,12 @@ hi("@type.qualifier", { fg = c.keyword, italic = true })
 hi("@attribute", { fg = c.cyan })
 hi("@attribute.builtin", { fg = c.cyan })
 hi("@property", { fg = c.cyan })
-hi("@function", { fg = c.green_bright, bold = true })
-hi("@function.builtin", { fg = c.green_bright })
-hi("@function.call", { fg = c.green_bright })
+hi("@function", { fg = c.fg_bright, bold = true })
+hi("@function.builtin", { fg = c.fg_bright })
+hi("@function.call", { fg = c.fg_bright })
 hi("@function.macro", { fg = c.cyan_bright })
-hi("@function.method", { fg = c.green_bright, bold = true })
-hi("@function.method.call", { fg = c.green_bright })
+hi("@function.method", { fg = c.fg_bright, bold = true })
+hi("@function.method.call", { fg = c.fg_bright })
 hi("@constructor", { fg = c.blue_bright, bold = true })
 hi("@operator", { fg = c.fg_dim })
 hi("@keyword", { fg = c.keyword, bold = true })
@@ -278,8 +279,8 @@ hi("@lsp.type.modifier", { link = "@keyword.modifier" })
 hi("@lsp.typemod.variable.readonly", { fg = c.magenta })
 hi("@lsp.typemod.variable.globalScope", { fg = c.magenta_bright })
 hi("@lsp.typemod.variable.defaultLibrary", { fg = c.magenta, italic = true })
-hi("@lsp.typemod.function.defaultLibrary", { fg = c.green_bright })
-hi("@lsp.typemod.method.defaultLibrary", { fg = c.green_bright })
+hi("@lsp.typemod.function.defaultLibrary", { fg = c.fg_bright })
+hi("@lsp.typemod.method.defaultLibrary", { fg = c.fg_bright })
 hi("@lsp.typemod.variable.static", { fg = c.magenta_bright, italic = true })
 hi("@lsp.typemod.deprecated", { strikethrough = true })
 hi("@lsp.mod.deprecated", { strikethrough = true })
@@ -318,8 +319,8 @@ hi("CmpItemAbbrMatch", { fg = c.accent, bold = true })
 hi("CmpItemAbbrMatchFuzzy", { fg = c.accent })
 hi("CmpItemMenu", { fg = c.fg_dim, italic = true })
 hi("CmpItemKind", { fg = c.blue })
-hi("CmpItemKindFunction", { fg = c.green_bright })
-hi("CmpItemKindMethod", { fg = c.green_bright })
+hi("CmpItemKindFunction", { fg = c.fg_bright })
+hi("CmpItemKindMethod", { fg = c.fg_bright })
 hi("CmpItemKindConstructor", { fg = c.blue_bright })
 hi("CmpItemKindClass", { fg = c.blue })
 hi("CmpItemKindStruct", { fg = c.blue })

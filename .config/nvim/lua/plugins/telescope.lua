@@ -7,7 +7,6 @@ return {
 		dependencies = {
 			"nvim-lua/plenary.nvim",
 			"nvim-telescope/telescope-ui-select.nvim",
-			"nvim-telescope/telescope-media-files.nvim",
 		},
 		keys = {
 			{ "<leader>sf", function() require("telescope.builtin").find_files() end, desc = "Search files" },
@@ -16,11 +15,9 @@ return {
 				require("telescope.builtin").grep_string({ search = vim.fn.input("Grep > ") })
 			end, desc = "Search grep" },
 			{ "<leader>sl", function() require("telescope.builtin").live_grep() end, desc = "Search live grep" },
-			{ "<leader>sm", function()
-				require("telescope").extensions.media_files.media_files({
-					search_dirs = { "~/personal/Media", "~/study/massey_mainframe" },
-				})
-			end, desc = "Search media" },
+			{ "<leader><leader>", function() require("telescope.builtin").buffers({ sort_mru = true, ignore_current_buffer = true }) end, desc = "Open buffers" },
+			{ "<leader>so", function() require("telescope.builtin").oldfiles() end, desc = "Search old (recent) files" },
+			{ "<leader>s.", function() require("telescope.builtin").resume() end, desc = "Search resume last picker" },
 		},
 		init = function()
 			-- Route vim.ui.select through telescope even before the first picker:
@@ -42,14 +39,9 @@ return {
 			telescope.setup({
 				extensions = {
 					["ui-select"] = { require("telescope.themes").get_dropdown({}) },
-					media_files = {
-						filetypes = { "png", "jpg", "jpeg", "mp4", "webm", "mkv", "pdf" },
-						find_cmd = "rg",
-					},
 				},
 			})
 			telescope.load_extension("ui-select")
-			telescope.load_extension("media_files")
 		end,
 	},
 }

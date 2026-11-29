@@ -40,6 +40,40 @@ local fallback = {
 local name = current_theme()
 local c = setmetatable(palette(name) or {}, { __index = fallback })
 
+-- Some palettes (kit: gray #4a4a4a on black) make "muted" text unreadable,
+-- and the terminal's transparency + blur lightens the background further.
+-- Lift the muted tone toward fg until it clears a WCAG 7:1 (AAA) contrast vs bg.
+local function rgb(hex)
+	return tonumber(hex:sub(2, 3), 16), tonumber(hex:sub(4, 5), 16), tonumber(hex:sub(6, 7), 16)
+end
+local function luminance(hex)
+	local function lin(v)
+		v = v / 255
+		return v <= 0.03928 and v / 12.92 or ((v + 0.055) / 1.055) ^ 2.4
+	end
+	local r, g, b = rgb(hex)
+	return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
+end
+local function contrast(a, b)
+	local la, lb = luminance(a), luminance(b)
+	if la < lb then la, lb = lb, la end
+	return (la + 0.05) / (lb + 0.05)
+end
+local function blend(a, b, t)
+	local ar, ag, ab = rgb(a)
+	local br, bg_, bb = rgb(b)
+	return string.format("#%02x%02x%02x", ar + (br - ar) * t, ag + (bg_ - ag) * t, ab + (bb - ab) * t)
+end
+local function readable(hex, against, min)
+	local out = hex
+	for t = 0.05, 1, 0.05 do
+		if contrast(out, against) >= min then break end
+		out = blend(hex, c.fg, t)
+	end
+	return out
+end
+c.muted = readable(c.gray, c.bg, 7)
+
 vim.cmd("highlight clear")
 if vim.fn.exists("syntax_on") then
 	vim.cmd("syntax reset")
@@ -56,7 +90,7 @@ end
 hi("Normal", { fg = c.fg, bg = c.bg })
 hi("NormalFloat", { fg = c.fg, bg = c.bg_light })
 hi("FloatBorder", { fg = c.gray, bg = c.bg_light })
-hi("LineNr", { fg = c.gray })
+hi("LineNr", { fg = c.muted })
 hi("Cursor", { fg = c.bg, bg = c.accent })
 hi("KondorLogo", { fg = c.fg_dim })
 hi("KondorBars", { fg = c.red })
@@ -95,7 +129,12 @@ hi("SpellBad", { sp = c.red, undercurl = true })
 hi("SpellCap", { sp = c.yellow, undercurl = true })
 
 -- Syntax
-hi("Comment", { fg = c.gray, italic = true })
+hi("Comment", { fg = c.muted, italic = true })
+-- Inlay hints default-link to NonText (near-invisible); ghost text follows Comment.
+hi("LspInlayHint", { fg = c.muted, italic = true })
+-- Minuet links its group to Comment only once at load; `highlight clear` on a
+-- theme reload wipes it and the ghost text then renders as plain code.
+hi("MinuetVirtualText", { fg = c.muted, italic = true })
 hi("Constant", { fg = c.magenta })
 hi("String", { fg = c.green })
 hi("Character", { fg = c.green_bright })
@@ -124,7 +163,7 @@ hi("Special", { fg = c.accent })
 hi("SpecialChar", { fg = c.magenta_bright })
 hi("Tag", { fg = c.blue })
 hi("Delimiter", { fg = c.fg_dim })
-hi("SpecialComment", { fg = c.gray, bold = true })
+hi("SpecialComment", { fg = c.muted, bold = true })
 hi("Debug", { fg = c.red_bright })
 hi("Underlined", { fg = c.blue, underline = true })
 hi("Error", { fg = c.red_bright, bg = c.bg_dark })

@@ -2,23 +2,6 @@ return {
 	-- Popup UI/Floating Window
 	"MunifTanjim/nui.nvim",
 
-	-- Fidget for inline notifications
-	{
-		"j-hui/fidget.nvim",
-		event = "LspAttach",
-		config = function()
-			require("fidget").setup({
-				notification = {
-					override_vim_notify = false,
-					window = {
-						winblend = 0,
-						align = "bottom",
-					},
-				},
-			})
-		end,
-	},
-
 	-- Noice for enhanced UI
 	{
 		"folke/noice.nvim",
@@ -41,14 +24,10 @@ return {
 					view = "notify",
 				},
 				lsp = {
-					-- noice auto-opens signature help on every "(" and ","; with clangd
-					-- that is a full doc comment fighting the completion menu. Manual
-					-- only: <C-k> (insert or normal) shows it, capped in height.
-					signature = {
-						enabled = true,
-						auto_open = { enabled = false },
-						opts = { size = { max_height = 12, max_width = 100 } },
-					},
+					-- Signature help is lsp_signature.nvim's job (plugins/lsp_signature.lua):
+					-- noice's version sat on top of the completion menu with clangd's
+					-- whole doc comment attached.
+					signature = { enabled = false },
 					hover = { opts = { size = { max_height = 20, max_width = 100 } } },
 				},
 				-- Views for cmdline popup and popup menu

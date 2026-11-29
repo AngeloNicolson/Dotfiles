@@ -12,8 +12,6 @@ return {
 					python = { "black" },
 					c = { "clang_format" },
 					cpp = { "clang_format" },
-					h = { "clang_format" },
-					hpp = { "clang_format" },
 					java = { "astyle" },
 					markdown = { "mdformat" },
 					css = { "prettierd" },

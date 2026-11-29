@@ -3,9 +3,6 @@ vim.g.maplocalleader = ","
 
 -- Global/editor mappings only. Plugin-specific mappings live with plugin configs.
 
--- File/open mappings
-vim.keymap.set("n", "<leader>fx", vim.cmd.Ex, { desc = "Files netrw explorer" })
-
 -- Allows moving of highlighted text up and down
 vim.keymap.set("v", "J", ":m '>+1<CR>gv=gv")
 vim.keymap.set("v", "K", ":m '<-2<CR>gv=gv")
@@ -56,7 +53,7 @@ vim.keymap.set("n", "<leader>bx", function()
 	vim.keymap.set("n", "q", "<cmd>bd!<CR>", { buffer = true, desc = "Close build output" })
 end, { desc = "Build/run current C/C++ file" })
 
--- <leader>w is the Windows/appearance group (ccc colour picker, undotree);
+-- <leader>w is the Tools group (ccc colour picker, undotree);
 -- native <C-w> stays the window-command prefix.
 
 vim.keymap.set("n", "<leader>hk", "<cmd>Telescope keymaps<CR>", { desc = "Help keymaps" })
