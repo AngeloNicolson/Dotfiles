@@ -1,7 +1,7 @@
 import app from "ags/gtk3/app"
 import { Astal } from "ags/gtk3"
 import { galaxyVisible, setGalaxyVisible } from "../state"
-import GalaxyOverlay from "./GalaxyOverlay"
+import GalaxyOverlay, { galaxyBack, galaxyKey } from "./GalaxyOverlay"
 import Gdk from "gi://Gdk?version=3.0"
 import AstalHyprland from "gi://AstalHyprland"
 
@@ -30,10 +30,11 @@ export default function GalaxyWindow(gdkMonitor: number | any) {
       onKeyPressEvent={(_, event) => {
         const keyval = event.get_keyval()[1]
         if (keyval === Gdk.KEY_Escape) {
-          setGalaxyVisible(false)
+          // Step out of a focused moon/planet first; close from the system view.
+          if (!galaxyBack()) setGalaxyVisible(false)
           return true
         }
-        return false
+        return galaxyKey(keyval)
       }}
       onFocusOutEvent={() => {
         setGalaxyVisible(false)
