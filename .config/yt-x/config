@@ -19,7 +19,7 @@
 # ===================================================================================
 
 # List of extensions to load automatically on startup
-CONFIG_AUTOLOADED_EXTENSIONS=""
+CONFIG_AUTOLOADED_EXTENSIONS="ui/local-account.ui"
 
 # Enable or disable colored/formatted output
 # Options: true, false (Default: true)

@@ -1,0 +1,915 @@
+#!/usr/bin/env sh
+# shellcheck disable=SC1090,SC2034,SC2059,SC3043
+# ==============================================================================
+# local-account.ui: a YouTube "account" that lives in local files, no login.
+#
+# Replaces the main menu entries that normally need browser cookies:
+#   Subscriptions Feed  built from the public RSS feed of every channel in
+#                       my/subscriptions.json
+#   Playlists           your own playlists: create, rename, delete, add any video
+#   Watch Later, Liked Videos, Watch History
+#                       plain local lists
+# and adds to the media actions menu: Add To Playlist, Remove From Playlist,
+# Toggle Watch Later, Toggle Like, Unsubscribe From Channel. "Subscribe To
+# Channel" works from any video. "Play All" and "Download All" work on local lists.
+#
+# Miscellaneous gains a one-time "Import From YouTube Account" (the only thing
+# here that reads browser cookies) and "Refresh Subscriptions Feed".
+#
+# Enable with:  CONFIG_AUTOLOADED_EXTENSIONS="ui/local-account.ui"
+# Data lives in $CLI_MY_DIR/local (~/.config/yt-x/my/local).
+# ==============================================================================
+
+# ==============================================================================
+# config
+# ==============================================================================
+# minutes before the subscriptions feed is fetched again
+: "${CONFIG_LOCAL_FEED_TTL_MINUTES:=15}"
+# newest videos kept in the subscriptions feed
+: "${CONFIG_LOCAL_FEED_MAX_ITEMS:=300}"
+# drop shorts from the subscriptions feed
+: "${CONFIG_LOCAL_FEED_HIDE_SHORTS:=false}"
+# videos kept in the watch history
+: "${CONFIG_LOCAL_HISTORY_LIMIT:=5000}"
+# hide the main menu entries that only work with a logged in browser
+: "${CONFIG_LOCAL_HIDE_LOGIN_MENUS:=true}"
+
+# ==============================================================================
+# lang defs
+# ==============================================================================
+: "${TXT_LA_ADD_TO_PLAYLIST:=Add To Playlist}"
+: "${TXT_LA_REMOVE_FROM_PLAYLIST:=Remove From Playlist}"
+: "${TXT_LA_TOGGLE_WATCH_LATER:=Toggle Watch Later}"
+: "${TXT_LA_TOGGLE_LIKE:=Toggle Like}"
+: "${TXT_LA_UNSUBSCRIBE:=Unsubscribe From Channel}"
+: "${TXT_LA_CHANNEL_UNSUBSCRIBE:=Unsubscribe}"
+: "${TXT_LA_IMPORT:=Import From YouTube Account}"
+: "${TXT_LA_REFRESH_FEED:=Refresh Subscriptions Feed}"
+: "${TXT_LA_NEW_PLAYLIST:=+ New Playlist}"
+: "${TXT_LA_RENAME_PLAYLIST:=Rename A Playlist}"
+: "${TXT_LA_DELETE_PLAYLIST:=Delete A Playlist}"
+: "${TXT_LA_PROMPT_PLAYLIST:=Select playlist}"
+: "${TXT_LA_PROMPT_PLAYLIST_NAME:=Playlist name}"
+: "${TXT_LA_EMPTY:=Nothing here yet}"
+: "${TXT_LA_NO_SUBS:=No subscriptions yet: use 'Subscribe To Channel' on a video, or 'Subscribe' on a channel}"
+: "${TXT_LA_FEED_LOADING:=Fetching subscriptions feed...}"
+: "${TXT_LA_FEED_FAILED:=Could not fetch any channel feed (offline?)}"
+: "${TXT_LA_NO_CHANNEL:=This entry has no channel information}"
+
+# ==============================================================================
+# paths
+# ==============================================================================
+LA_DIR="$CLI_MY_DIR/local"
+LA_PLAYLISTS_DIR="$LA_DIR/playlists"
+LA_WATCH_LATER_FILE="$LA_DIR/watch-later.json"
+LA_LIKED_FILE="$LA_DIR/liked.json"
+LA_HISTORY_FILE="$LA_DIR/history.json"
+LA_CACHE_DIR="$CLI_CACHE_DIR/local-account"
+LA_FEED_FILE="$LA_CACHE_DIR/subscriptions-feed.json"
+# marks a "playlist url" that is really a local list: <prefix><order>:<file>
+LA_URL_PREFIX="ytx-local:"
+
+mkdir -p "$LA_PLAYLISTS_DIR" "$LA_CACHE_DIR" "$CLI_MY_DIR"
+
+# ==============================================================================
+# helpers
+# ==============================================================================
+_la_say() {
+  if $CLI_IS_TERMINAL; then
+    printf '%s\n' "$1" >&2
+    sleep 1
+  else
+    ui_notify "$1"
+  fi
+}
+
+# replace a file with stdin, but only if stdin produced something
+_la_write() {
+  local tmp
+  tmp="$1.tmp.$$"
+
+  if cat >"$tmp" && [ -s "$tmp" ]; then
+    mv "$tmp" "$1"
+  else
+    rm -f "$tmp"
+    return 1
+  fi
+}
+
+_la_list_init() {
+  [ -s "$1" ] && return 0
+  jq -n --arg title "$2" '{title: $title, entries: []}' >"$1"
+}
+
+_la_is_local_url() {
+  case "$1" in
+  "$LA_URL_PREFIX"*) return 0 ;;
+  *) return 1 ;;
+  esac
+}
+
+_la_url_order() {
+  local rest
+  rest="${1#"$LA_URL_PREFIX"}"
+  printf '%s' "${rest%%:*}"
+}
+
+_la_url_file() {
+  local rest
+  rest="${1#"$LA_URL_PREFIX"}"
+  printf '%s' "${rest#*:}"
+}
+
+# the selected video without the "NN " prefix the explorers put on titles
+_la_current_video() {
+  [ -z "$STATE_CURRENT_VIDEO" ] && return 1
+  printf '%s' "$STATE_CURRENT_VIDEO" |
+    jq -c --arg title "$STATE_CURRENT_VIDEO_TITLE" '
+      select(type == "object" and .id != null)
+      | if $title != "" then .title = $title else . end'
+}
+
+_la_list_has() {
+  [ -s "$1" ] && jq -e --arg id "$2" 'any(.entries[]; .id == $id)' "$1" >/dev/null 2>&1
+}
+
+# _la_list_add <file> <title> [timestamp field] [max entries]
+_la_list_add() {
+  local file
+  local video
+  local stamp
+  local limit
+
+  file="$1"
+  stamp="${3:-added_at}"
+  limit="${4:-0}"
+  video="$(_la_current_video)" || return 1
+  [ -z "$video" ] && return 1
+
+  _la_list_init "$file" "$2"
+  jq --argjson v "$video" --arg stamp "$stamp" --argjson limit "$limit" '
+    .entries = ([.entries[] | select(.id != $v.id)] + [$v + {($stamp): (now | floor)}])
+    | if $limit > 0 then .entries |= .[-$limit:] else . end' "$file" | _la_write "$file"
+}
+
+_la_list_remove() {
+  [ -s "$1" ] || return 1
+  jq --arg id "$2" '.entries |= map(select(.id != $id))' "$1" | _la_write "$1"
+}
+
+_la_list_toggle() {
+  local id
+  id="$(printf '%s' "$STATE_CURRENT_VIDEO" | jq -r '.id // empty')"
+  [ -z "$id" ] && return 1
+
+  if _la_list_has "$1" "$id"; then
+    _la_list_remove "$1" "$id" && _la_say "Removed from $2: $STATE_CURRENT_VIDEO_TITLE"
+  else
+    _la_list_add "$1" "$2" && _la_say "Added to $2: $STATE_CURRENT_VIDEO_TITLE"
+  fi
+}
+
+_la_safe_name() {
+  printf '%s' "$1" | tr '/\n\t' '-  ' | sed 's/^[ .]*//; s/ *$//'
+}
+
+# ==============================================================================
+# playlists
+# ==============================================================================
+_la_playlist_names() {
+  local f
+
+  for f in "$LA_PLAYLISTS_DIR"/*.json; do
+    [ -e "$f" ] || continue
+    f="${f##*/}"
+    printf '%s\n' "${f%.json}"
+  done
+}
+
+# prints the file of the playlist that was created
+_la_playlist_new() {
+  local name
+
+  name="$(ui_prompt "$TXT_LA_PROMPT_PLAYLIST_NAME" "$TXT_LA_NEW_PLAYLIST")"
+  name="$(_la_safe_name "$name")"
+  [ -z "$name" ] && return 1
+
+  _la_list_init "$LA_PLAYLISTS_DIR/$name.json" "$name"
+  printf '%s' "$LA_PLAYLISTS_DIR/$name.json"
+}
+
+# _la_playlist_pick [new]: prints the file of the chosen playlist
+_la_playlist_pick() {
+  local choice
+  local extra
+
+  [ "$1" = "new" ] && extra="$TXT_LA_NEW_PLAYLIST"
+
+  choice="$(
+    printf '%s\n%s\n%s\n' "$(_la_playlist_names)" "$extra" "$TXT_MENU_BACK" |
+      sed '/^$/d' | ui_launcher "$TXT_LA_PROMPT_PLAYLIST"
+  )"
+
+  case "$choice" in
+  "$TXT_MENU_BACK" | "") return 1 ;;
+  "$TXT_LA_NEW_PLAYLIST") _la_playlist_new ;;
+  *) printf '%s' "$LA_PLAYLISTS_DIR/$choice.json" ;;
+  esac
+}
+
+_la_playlist_rename() {
+  local file
+  local old
+  local new
+
+  file="$(_la_playlist_pick)" || return
+  old="${file##*/}"
+  old="${old%.json}"
+
+  new="$(ui_prompt "$TXT_LA_PROMPT_PLAYLIST_NAME" "$old")"
+  new="$(_la_safe_name "$new")"
+  [ -z "$new" ] && return
+  [ "$new" = "$old" ] && return
+
+  if [ -e "$LA_PLAYLISTS_DIR/$new.json" ]; then
+    ui_notify_error "A playlist called '$new' already exists"
+    return
+  fi
+
+  jq --arg title "$new" '.title = $title' "$file" >"$LA_PLAYLISTS_DIR/$new.json" && rm -f "$file"
+}
+
+_la_playlist_delete() {
+  local file
+  local name
+
+  file="$(_la_playlist_pick)" || return
+  name="${file##*/}"
+  name="${name%.json}"
+
+  if ui_confirm "Delete playlist '$name'? Downloaded files are kept"; then
+    rm -f "$file"
+  fi
+}
+
+_la_menu_playlists() {
+  local choice
+
+  while true; do
+    choice="$(
+      printf '%s\n%s\n%s\n%s\n%s\n%s\n' \
+        "$(_la_playlist_names)" \
+        "$TXT_LA_NEW_PLAYLIST" "$TXT_LA_RENAME_PLAYLIST" "$TXT_LA_DELETE_PLAYLIST" \
+        "$TXT_MENU_BACK" "$TXT_MENU_EXIT" |
+        sed '/^$/d' | ui_launcher "$TXT_LA_PROMPT_PLAYLIST"
+    )"
+
+    case "$choice" in
+    "$TXT_MENU_BACK" | "") break ;;
+    "$TXT_MENU_EXIT") _util_byebye ;;
+    "$TXT_LA_NEW_PLAYLIST") _la_playlist_new >/dev/null ;;
+    "$TXT_LA_RENAME_PLAYLIST") _la_playlist_rename ;;
+    "$TXT_LA_DELETE_PLAYLIST") _la_playlist_delete ;;
+    *) _la_explore "$LA_PLAYLISTS_DIR/$choice.json" "$choice" stored ;;
+    esac
+  done
+}
+
+# ==============================================================================
+# local list explorer
+# ==============================================================================
+# _la_explore <file> <title> <stored|newest>
+# newest shows the list back to front (history, watch later, liked)
+_la_explore() {
+  local file
+  local title
+  local order
+  local per
+  local start
+  local total
+  local page
+  local nav
+  local choice
+  local idx
+
+  file="$1"
+  title="$2"
+  order="${3:-stored}"
+  per="${CONFIG_PER_PAGE:-30}"
+  start=0
+
+  while true; do
+    total=0
+    [ -s "$file" ] && total="$(jq '.entries | length' "$file" 2>/dev/null)"
+    if [ "${total:-0}" -le 0 ]; then
+      _la_say "$title: $TXT_LA_EMPTY"
+      break
+    fi
+    # entries may have been removed since the last pass
+    [ "$start" -ge "$total" ] && start="$(((total - 1) / per * per))"
+
+    page="$(
+      jq --argjson s "$start" --argjson n "$per" --arg order "$order" --arg title "$title" '
+        (if $order == "newest" then .entries | reverse else .entries end) as $all
+        | {
+            title: $title,
+            entries: (
+              $all[$s:$s + $n]
+              | to_entries
+              | map(.value.title = ((.key + 1 | tostring | if length < 2 then "0" + . else . end) + " " + (.value.title // "untitled")))
+              | map(.value)
+            )
+          }' "$file"
+    )"
+
+    STATE_CURRENT_PLAYLIST_RESULTS="$page"
+    STATE_CURRENT_PLAYLIST_URL="${LA_URL_PREFIX}${order}:${file}"
+    STATE_CURRENT_PLAYLIST_TITLE="$title"
+
+    nav=""
+    [ "$((start + per))" -lt "$total" ] && nav="$TXT_MENU_NEXT"
+    [ "$start" -gt 0 ] && nav="$(printf '%s\n%s' "$nav" "$TXT_MENU_PREVIOUS")"
+    nav="$(printf '%s\n%s\n%s' "$nav" "$TXT_MENU_BACK" "$TXT_MENU_EXIT" | sed '/^$/d')"
+
+    choice="$(
+      printf '%s\n%s' "$(printf '%s' "$page" | jq -r '.entries[].title')" "$nav" |
+        preview "$page" |
+        ui_launcher_with_preview "$title"
+    )"
+
+    case "$choice" in
+    "$TXT_MENU_NEXT") start="$((start + per))" ;;
+    "$TXT_MENU_PREVIOUS") start="$((start - per))" && [ "$start" -lt 0 ] && start=0 ;;
+    "$TXT_MENU_BACK" | "") break ;;
+    "$TXT_MENU_EXIT") _util_byebye ;;
+    *)
+      idx="$(printf '%s' "$choice" | sed -E 's/^0*([0-9]+) .*/\1/')"
+      case "$idx" in
+      '' | *[!0-9]*) continue ;;
+      esac
+
+      STATE_CURRENT_VIDEO="$(printf '%s' "$page" | jq --argjson i "$((idx - 1))" '.entries[$i]')"
+      STATE_CURRENT_VIDEO_URL="$(printf '%s' "$STATE_CURRENT_VIDEO" | jq -r '.url')"
+      STATE_CURRENT_VIDEO_TITLE="$(printf '%s' "$choice" | sed -E 's/^[0-9]+ //')"
+      _state_push
+
+      menu_media_actions
+      ;;
+    esac
+  done
+}
+
+# video urls of the local list behind a ytx-local: url, in display order
+_la_local_entries_tsv() {
+  local order
+  local file
+
+  order="$(_la_url_order "$1")"
+  file="$(_la_url_file "$1")"
+  [ -s "$file" ] || return 1
+
+  jq -r --arg order "$order" '
+    (if $order == "newest" then .entries | reverse else .entries end)[]
+    | select(.url != null)
+    | [.url, (.title // "" | gsub("[\t\n\r]"; " "))]
+    | @tsv' "$file"
+}
+
+_la_play_all() {
+  local m3u
+  local url
+  local title
+
+  m3u="$CLI_AUTO_GEN_PLAYLISTS/local-$(_util_generate_hash "$STATE_CURRENT_PLAYLIST_URL").m3u"
+  mkdir -p "$CLI_AUTO_GEN_PLAYLISTS"
+
+  {
+    printf '#EXTM3U\n'
+    _la_local_entries_tsv "$STATE_CURRENT_PLAYLIST_URL" | while IFS="$(printf '\t')" read -r url title; do
+      printf '#EXTINF:-1,%s\n%s\n' "$title" "$url"
+    done
+  } >"$m3u"
+
+  play "$m3u" "$1"
+}
+
+# _la_download_all <video|audio>
+_la_download_all() {
+  local batch
+  local name
+  local cookies
+  local enumerate
+  local archive
+
+  name="$(_la_safe_name "$STATE_CURRENT_PLAYLIST_TITLE")"
+  [ -z "$name" ] && name="playlist"
+  batch="$LA_CACHE_DIR/batch-$$.txt"
+  _la_local_entries_tsv "$STATE_CURRENT_PLAYLIST_URL" | cut -f1 >"$batch"
+
+  [ -n "$CONFIG_BROWSER" ] && cookies="--cookies-from-browser $CONFIG_BROWSER"
+  [ "$CONFIG_DOWNLOADS_ENUMERATE" = "true" ] && enumerate="%(autonumber)s - "
+  archive="$CLI_DOWNLOAD_ARCHIVE_DIR/$(_util_generate_hash "$1 - local - $name")"
+
+  case "$1" in
+  audio)
+    # shellcheck disable=SC2086
+    yt-dlp --batch-file "$batch" $cookies \
+      --extract-audio --audio-format mp3 \
+      --output "$CONFIG_DOWNLOAD_DIR/audio/$name/%(channel)s/$enumerate%(title)s.%(ext)s" \
+      --download-archive "$archive"
+    ;;
+  *)
+    # shellcheck disable=SC2086
+    yt-dlp --batch-file "$batch" $cookies \
+      --output "$CONFIG_DOWNLOAD_DIR/video/$name/%(channel)s/$enumerate%(title)s.%(ext)s" \
+      --download-archive "$archive"
+    ;;
+  esac
+
+  rm -f "$batch"
+}
+
+# ==============================================================================
+# subscriptions
+# ==============================================================================
+_la_subs_init() {
+  [ -s "$CLI_MY_SUBSCRIPTIONS_FILE" ] && return 0
+  printf '%s' '{"entries":[]}' >"$CLI_MY_SUBSCRIPTIONS_FILE"
+}
+
+_la_subscribe_current_video() {
+  local channel
+
+  channel="$(
+    printf '%s' "$STATE_CURRENT_VIDEO" | jq -c '
+      {
+        _type: "url",
+        ie_key: "YoutubeTab",
+        id: (.channel_id // null),
+        channel_id: (.channel_id // null),
+        title: (.channel // .uploader // null),
+        channel: (.channel // .uploader // null),
+        url: (
+          .channel_url // .uploader_url
+          // (if .channel_id then "https://www.youtube.com/channel/" + .channel_id else null end)
+        ),
+        thumbnails: []
+      }
+      | select(.title != null and .url != null)' 2>/dev/null
+  )"
+
+  if [ -z "$channel" ]; then
+    ui_notify_error "$TXT_LA_NO_CHANNEL"
+    return 1
+  fi
+
+  _la_subs_init
+  jq --argjson c "$channel" '
+    .entries = (
+      [.entries[] | select(.title != $c.title and ((.channel_id // .id // "") != ($c.id // "-")))]
+      + [$c]
+    )' "$CLI_MY_SUBSCRIPTIONS_FILE" | _la_write "$CLI_MY_SUBSCRIPTIONS_FILE" &&
+    _la_say "Subscribed to $(printf '%s' "$channel" | jq -r '.title')"
+}
+
+# _la_unsubscribe <channel title> [channel id]
+_la_unsubscribe() {
+  [ -s "$CLI_MY_SUBSCRIPTIONS_FILE" ] || return 1
+  [ -z "$1" ] && [ -z "$2" ] && return 1
+
+  jq --arg title "$1" --arg id "${2:--}" '
+    .entries |= map(select(.title != $title and ((.channel_id // .id // "") != $id)))
+    ' "$CLI_MY_SUBSCRIPTIONS_FILE" | _la_write "$CLI_MY_SUBSCRIPTIONS_FILE" &&
+    _la_say "Unsubscribed from ${1:-$2}"
+}
+
+# channel ids (UC...) of every subscription; ids that are not in the file are
+# resolved once with yt-dlp and written back
+_la_subs_channel_ids() {
+  local list
+  local id
+  local url
+  local tab
+
+  tab="$(printf '\t')"
+  list="$LA_CACHE_DIR/subs-$$.tsv"
+
+  jq -r '
+    .entries[]
+    | [
+        (
+          [(.channel_id // ""), (.id // ""), ((.url // "") | capture("/channel/(?<id>UC[A-Za-z0-9_-]+)").id? // "")]
+          | map(select(startswith("UC"))) | .[0] // "-"
+        ),
+        (.url // "-")
+      ]
+    | @tsv' "$CLI_MY_SUBSCRIPTIONS_FILE" >"$list"
+
+  while IFS="$tab" read -r id url; do
+    if [ "$id" = "-" ] && [ "$url" != "-" ]; then
+      id="$(yt-dlp --flat-playlist --playlist-items 1 --print channel_id "$url" 2>/dev/null </dev/null | head -n 1)"
+      case "$id" in
+      UC*)
+        jq --arg url "$url" --arg id "$id" '
+          .entries |= map(if .url == $url then .channel_id = $id else . end)
+          ' "$CLI_MY_SUBSCRIPTIONS_FILE" | _la_write "$CLI_MY_SUBSCRIPTIONS_FILE"
+        ;;
+      *) id="-" ;;
+      esac
+    fi
+    [ "$id" != "-" ] && printf '%s\n' "$id"
+  done <"$list"
+
+  rm -f "$list"
+}
+
+# one channel feed (atom xml) -> one tab separated line per video
+_la_feed_parse() {
+  awk '
+    function tag(line, name,    n) {
+      n = length(name) + 2
+      if (match(line, "<" name ">[^<]*")) return substr(line, RSTART + n, RLENGTH - n)
+      return ""
+    }
+    /<entry>/ { e = 1; id = ch = title = author = pub = ""; views = 0; short = 0 }
+    !e { next }
+    /<yt:videoId>/ { id = tag($0, "yt:videoId") }
+    /<yt:channelId>/ { ch = tag($0, "yt:channelId") }
+    /<title>/ && title == "" { title = tag($0, "title") }
+    /<name>/ { author = tag($0, "name") }
+    /<published>/ { pub = tag($0, "published") }
+    /<link rel="alternate"/ { if ($0 ~ /\/shorts\//) short = 1 }
+    /<media:statistics/ { if (match($0, /views="[0-9]+"/)) views = substr($0, RSTART + 7, RLENGTH - 8) }
+    /<\/entry>/ {
+      gsub(/\t/, " ", title); gsub(/\t/, " ", author)
+      if (id != "") printf "%s\t%s\t%s\t%s\t%s\t%s\t%s\n", id, ch, pub, views, short, author, title
+      e = 0
+    }' "$@"
+}
+
+# _la_feed_build [force]: (re)build the cached subscriptions feed
+_la_feed_build() {
+  local ids
+  local xml_dir
+
+  _la_subs_init
+  if [ "$(jq '.entries | length' "$CLI_MY_SUBSCRIPTIONS_FILE" 2>/dev/null)" = "0" ]; then
+    _la_say "$TXT_LA_NO_SUBS"
+    return 1
+  fi
+
+  # fresh enough, and no subscription change since it was built
+  if [ "$1" != "force" ] && [ -s "$LA_FEED_FILE" ] &&
+    [ -n "$(find "$LA_FEED_FILE" -mmin "-$CONFIG_LOCAL_FEED_TTL_MINUTES" 2>/dev/null)" ] &&
+    [ -z "$(find "$CLI_MY_SUBSCRIPTIONS_FILE" -newer "$LA_FEED_FILE" 2>/dev/null)" ]; then
+    return 0
+  fi
+
+  printf '%s\n' "$TXT_LA_FEED_LOADING" >&2
+
+  ids="$(_la_subs_channel_ids | sort -u)"
+  xml_dir="$LA_CACHE_DIR/feeds-$$"
+  mkdir -p "$xml_dir"
+
+  printf '%s\n' "$ids" | sed '/^$/d' |
+    xargs -P 8 -I '{}' curl -sf -m 20 -o "$xml_dir/{}.xml" \
+      "https://www.youtube.com/feeds/videos.xml?channel_id={}" 2>/dev/null
+
+  if ! ls "$xml_dir"/*.xml >/dev/null 2>&1; then
+    rm -rf "$xml_dir"
+    ui_notify_error "$TXT_LA_FEED_FAILED"
+    # keep showing the stale feed if there is one
+    [ -s "$LA_FEED_FILE" ]
+    return
+  fi
+
+  _la_feed_parse "$xml_dir"/*.xml |
+    jq -R -s \
+      --argjson max "$CONFIG_LOCAL_FEED_MAX_ITEMS" \
+      --arg hide_shorts "$CONFIG_LOCAL_FEED_HIDE_SHORTS" \
+      --arg apos "'" '
+      def unxml:
+        gsub("&lt;"; "<") | gsub("&gt;"; ">") | gsub("&quot;"; "\"")
+        | gsub("&#39;"; $apos) | gsub("&apos;"; $apos) | gsub("&amp;"; "&");
+      {
+        title: "Subscriptions Feed",
+        entries: (
+          split("\n")
+          | map(select(length > 0) | split("\t"))
+          | map(select(length >= 7))
+          | map({
+              _type: "url",
+              ie_key: "Youtube",
+              id: .[0],
+              url: ("https://www.youtube.com/watch?v=" + .[0]),
+              title: (.[6:] | join(" ") | unxml),
+              description: "",
+              duration: null,
+              channel_id: .[1],
+              channel: (.[5] | unxml),
+              channel_url: ("https://www.youtube.com/channel/" + .[1]),
+              uploader: (.[5] | unxml),
+              timestamp: (try (.[2][0:19] + "Z" | fromdateiso8601) catch null),
+              view_count: (.[3] | tonumber? // null),
+              is_short: (.[4] == "1"),
+              thumbnails: [{url: ("https://i.ytimg.com/vi/" + .[0] + "/hqdefault.jpg"), height: 360, width: 480}]
+            })
+          | map(select($hide_shorts != "true" or (.is_short | not)))
+          | unique_by(.id)
+          | sort_by(.timestamp) | reverse
+          | .[:$max]
+        )
+      }' | _la_write "$LA_FEED_FILE"
+
+  rm -rf "$xml_dir"
+  [ -s "$LA_FEED_FILE" ]
+}
+
+# ==============================================================================
+# one-time import from a logged in browser
+# ==============================================================================
+# _la_import_list <url> <file> <title> <browser>
+# youtube lists newest first, local lists are stored oldest first
+_la_import_list() {
+  local data
+  local count
+
+  data="$(yt-dlp "$1" --flat-playlist --dump-single-json --cookies-from-browser "$4" 2>/dev/null </dev/null)"
+  if [ -z "$data" ] || ! printf '%s' "$data" | jq -e '.entries | type == "array"' >/dev/null 2>&1; then
+    printf '  %s: failed\n' "$3" >&2
+    return 1
+  fi
+
+  _la_list_init "$2" "$3"
+  printf '%s' "$data" | jq --slurpfile cur "$2" --arg title "$3" '
+    ([.entries[] | select(. != null and .id != null)] | reverse) as $new
+    | ($cur[0].entries // []) as $old
+    | ($old | map(.id)) as $have
+    | {title: $title, entries: ($old + [$new[] | select(.id as $id | $have | index($id) | not)])}
+    ' | _la_write "$2"
+
+  count="$(jq '.entries | length' "$2")"
+  printf '  %s: %s videos\n' "$3" "$count" >&2
+}
+
+_la_import() {
+  local browser
+  local data
+  local list
+  local url
+  local title
+  local name
+  local tab
+
+  tab="$(printf '\t')"
+
+  browser="$(ui_prompt "Browser" "Browser that is logged in to YouTube, as yt-dlp --cookies-from-browser takes it: firefox, chromium, brave, firefox:/path/to/profile ... (default: ${CONFIG_BROWSER:-none})")"
+  [ -z "$browser" ] && browser="$CONFIG_BROWSER"
+  [ -z "$browser" ] && return
+
+  ui_confirm "Copy subscriptions, playlists, liked videos and watch later from the YouTube account in '$browser' into local files?" || return
+
+  printf 'Importing from %s\n' "$browser" >&2
+
+  # subscriptions: keep what is already there, add what is missing
+  _la_subs_init
+  data="$(yt-dlp "https://www.youtube.com/feed/channels" --flat-playlist --dump-single-json --cookies-from-browser "$browser" 2>/dev/null </dev/null)"
+  if [ -n "$data" ] && printf '%s' "$data" | jq -e '.entries | length > 0' >/dev/null 2>&1; then
+    printf '%s' "$data" | jq --slurpfile cur "$CLI_MY_SUBSCRIPTIONS_FILE" '
+      ($cur[0].entries // []) as $old
+      | ($old | map(.title)) as $have
+      | {entries: ($old + [.entries[] | select(. != null and .title != null) | select(.title as $t | $have | index($t) | not)])}
+      ' | _la_write "$CLI_MY_SUBSCRIPTIONS_FILE"
+    printf '  Subscriptions: %s channels\n' "$(jq '.entries | length' "$CLI_MY_SUBSCRIPTIONS_FILE")" >&2
+  else
+    printf '  Subscriptions: failed (is that browser logged in to YouTube?)\n' >&2
+  fi
+
+  _la_import_list "https://www.youtube.com/playlist?list=LL" "$LA_LIKED_FILE" "$TXT_MENU_MAIN_LIKED" "$browser"
+  _la_import_list "https://www.youtube.com/playlist?list=WL" "$LA_WATCH_LATER_FILE" "$TXT_MENU_MAIN_WATCH_LATER" "$browser"
+
+  # every playlist of the account becomes a local playlist of the same name
+  list="$LA_CACHE_DIR/import-$$.tsv"
+  yt-dlp "https://www.youtube.com/feed/playlists" --flat-playlist --dump-single-json --cookies-from-browser "$browser" 2>/dev/null </dev/null |
+    jq -r '.entries[]? | select(. != null and .url != null and .title != null) | [.url, .title] | @tsv' >"$list" 2>/dev/null
+
+  while IFS="$tab" read -r url title; do
+    case "$url" in
+    *list=LL* | *list=WL*) continue ;;
+    esac
+    name="$(_la_safe_name "$title")"
+    [ -z "$name" ] && continue
+    _la_import_list "$url" "$LA_PLAYLISTS_DIR/$name.json" "$name" "$browser"
+  done <"$list"
+  rm -f "$list"
+
+  printf 'Import finished. Press enter to continue ' >&2
+  read -r _ </dev/tty 2>/dev/null || sleep 3
+}
+
+# ==============================================================================
+# overrides: main menu entries that used to need a logged in browser
+# ==============================================================================
+__menu_main_subscriptions_feed() {
+  _la_feed_build || return
+  _la_explore "$LA_FEED_FILE" "$TXT_MENU_MAIN_SUBS_FEED" stored
+}
+
+__menu_main_watch_later() {
+  _la_explore "$LA_WATCH_LATER_FILE" "$TXT_MENU_MAIN_WATCH_LATER" newest
+}
+
+__menu_main_liked_videos() {
+  _la_explore "$LA_LIKED_FILE" "$TXT_MENU_MAIN_LIKED" newest
+}
+
+__menu_main_watch_history() {
+  _la_explore "$LA_HISTORY_FILE" "$TXT_MENU_MAIN_HISTORY" newest
+}
+
+__menu_main_playlists() {
+  _la_menu_playlists
+}
+
+# ==============================================================================
+# overrides: media actions
+# ==============================================================================
+_la_history_add() {
+  _la_list_add "$LA_HISTORY_FILE" "$TXT_MENU_MAIN_HISTORY" watched_at "$CONFIG_LOCAL_HISTORY_LIMIT"
+}
+
+__menu_media_actions_watch() {
+  printf "${THEME_PLAYER_START}$TXT_PLAYER_START_WATCHING:${THEME_RESET} %s\n" "$STATE_CURRENT_VIDEO_TITLE"
+
+  play "$(_cached_mix_path_or_url "$STATE_CURRENT_VIDEO_URL")" "watch"
+  _update_recent
+  _la_history_add
+}
+
+__menu_media_actions_listen() {
+  printf "${THEME_PLAYER_START}$TXT_PLAYER_START_LISTENING:${THEME_RESET} %s\n" "$STATE_CURRENT_VIDEO_TITLE"
+
+  play "$(_cached_mix_path_or_url "$STATE_CURRENT_VIDEO_URL")" "listen"
+  _update_recent
+  _la_history_add
+}
+
+__menu_media_actions_watch_all() {
+  printf "${THEME_PLAYER_START}$TXT_PLAYER_START_WATCHING:${THEME_RESET} %s\n" "$STATE_CURRENT_PLAYLIST_TITLE"
+
+  if _la_is_local_url "$STATE_CURRENT_PLAYLIST_URL"; then
+    _la_play_all "watch"
+  else
+    play "$(_cached_mix_path_or_url "$STATE_CURRENT_PLAYLIST_URL")" "watch"
+  fi
+  _update_recent
+}
+
+__menu_media_actions_listen_all() {
+  printf "${THEME_PLAYER_START}$TXT_PLAYER_START_LISTENING:${THEME_RESET} %s\n" "$STATE_CURRENT_PLAYLIST_TITLE"
+
+  if _la_is_local_url "$STATE_CURRENT_PLAYLIST_URL"; then
+    _la_play_all "listen"
+  else
+    play "$(_cached_mix_path_or_url "$STATE_CURRENT_PLAYLIST_URL")" "listen"
+  fi
+  _update_recent
+}
+
+__menu_media_actions_download_all() {
+  if _la_is_local_url "$STATE_CURRENT_PLAYLIST_URL"; then
+    _la_download_all "video"
+  else
+    download_playlist_video
+  fi
+  ui_notify "$TXT_DOWNLOAD_COMPLETED $STATE_CURRENT_PLAYLIST_TITLE"
+}
+
+__menu_media_actions_download_all_audio() {
+  if _la_is_local_url "$STATE_CURRENT_PLAYLIST_URL"; then
+    _la_download_all "audio"
+  else
+    download_playlist_audio
+  fi
+  ui_notify "$TXT_DOWNLOAD_COMPLETED $STATE_CURRENT_PLAYLIST_TITLE"
+}
+
+__menu_media_actions_subscribe_to_channel() {
+  _la_subscribe_current_video
+}
+
+_la_media_add_to_playlist() {
+  local file
+  local name
+
+  file="$(_la_playlist_pick new)" || return 0
+  [ -z "$file" ] && return 0
+  name="${file##*/}"
+  name="${name%.json}"
+
+  _la_list_add "$file" "$name" && _la_say "Added to $name: $STATE_CURRENT_VIDEO_TITLE"
+}
+
+_la_media_remove_from_playlist() {
+  local file
+  local id
+
+  id="$(printf '%s' "$STATE_CURRENT_VIDEO" | jq -r '.id // empty')"
+  [ -z "$id" ] && return 0
+
+  # inside one of the local lists: remove from that one, otherwise ask
+  file=""
+  if _la_is_local_url "$STATE_CURRENT_PLAYLIST_URL"; then
+    file="$(_la_url_file "$STATE_CURRENT_PLAYLIST_URL")"
+    [ "$file" = "$LA_FEED_FILE" ] && file=""
+  fi
+  if [ -z "$file" ]; then
+    file="$(_la_playlist_pick)" || return 0
+  fi
+
+  _la_list_remove "$file" "$id" && _la_say "Removed: $STATE_CURRENT_VIDEO_TITLE"
+}
+
+_la_media_actions_extra() {
+  case "$1" in
+  "$TXT_LA_ADD_TO_PLAYLIST") _la_media_add_to_playlist ;;
+  "$TXT_LA_REMOVE_FROM_PLAYLIST") _la_media_remove_from_playlist ;;
+  "$TXT_LA_TOGGLE_WATCH_LATER") _la_list_toggle "$LA_WATCH_LATER_FILE" "$TXT_MENU_MAIN_WATCH_LATER" ;;
+  "$TXT_LA_TOGGLE_LIKE") _la_list_toggle "$LA_LIKED_FILE" "$TXT_MENU_MAIN_LIKED" ;;
+  "$TXT_LA_UNSUBSCRIBE")
+    _la_unsubscribe \
+      "$(printf '%s' "$STATE_CURRENT_VIDEO" | jq -r '.channel // .uploader // empty')" \
+      "$(printf '%s' "$STATE_CURRENT_VIDEO" | jq -r '.channel_id // empty')"
+    ;;
+  *) return 1 ;;
+  esac
+  return 0
+}
+
+menu_media_actions() {
+  local extra
+
+  extra="\
+ ${THEME_FZF_ICON_COLOR_PRIMARY}${TXT_ICON_MENU_MEDIA_ACTIONS_SAVE_PLAYLIST}${THEME_RESET}  ${TXT_LA_ADD_TO_PLAYLIST}
+ ${THEME_FZF_ICON_COLOR_PRIMARY}${TXT_ICON_MENU_MEDIA_ACTIONS_UNSAVE}${THEME_RESET}  ${TXT_LA_REMOVE_FROM_PLAYLIST}
+ ${THEME_FZF_ICON_COLOR_PRIMARY}${TXT_ICON_MENU_MAIN_WATCH_LATER}${THEME_RESET}  ${TXT_LA_TOGGLE_WATCH_LATER}
+ ${THEME_FZF_ICON_COLOR_PRIMARY}${TXT_ICON_MENU_MAIN_LIKED}${THEME_RESET}  ${TXT_LA_TOGGLE_LIKE}
+ ${THEME_FZF_ICON_COLOR_PRIMARY}${TXT_ICON_MENU_MEDIA_ACTIONS_SUBSCRIBE}${THEME_RESET}  ${TXT_LA_UNSUBSCRIBE}"
+
+  _menu_media_actions "" "" "$extra" "_la_media_actions_extra"
+}
+
+# ==============================================================================
+# overrides: channel actions, miscellaneous, main
+# ==============================================================================
+_la_channel_actions_extra() {
+  case "$1" in
+  "$TXT_LA_CHANNEL_UNSUBSCRIBE") _la_unsubscribe "$STATE_CURRENT_CHANNEL_TITLE" ;;
+  *) return 1 ;;
+  esac
+  return 0
+}
+
+menu_channel_actions() {
+  local extra
+
+  # the stock Subscribe action offers a cookie sync when this file is missing
+  _la_subs_init
+
+  extra="\
+ ${THEME_FZF_ICON_COLOR_PRIMARY}${TXT_ICON_MENU_CHANNEL_ACTIONS_SUBSCRIBE}${THEME_RESET}  ${TXT_LA_CHANNEL_UNSUBSCRIBE}"
+
+  _menu_channel_actions "" "" "$extra" "_la_channel_actions_extra"
+}
+
+_la_misc_extra() {
+  case "$1" in
+  "$TXT_LA_IMPORT") _la_import ;;
+  "$TXT_LA_REFRESH_FEED") _la_feed_build force && _la_say "Subscriptions feed refreshed" ;;
+  *) return 1 ;;
+  esac
+  return 0
+}
+
+menu_miscellaneous() {
+  local extra
+
+  extra="\
+ ${THEME_FZF_ICON_COLOR_PRIMARY}${TXT_ICON_MENU_MISC_SYNC_SUBS}${THEME_RESET}  ${TXT_LA_IMPORT}
+ ${THEME_FZF_ICON_COLOR_PRIMARY}${TXT_ICON_MENU_MAIN_SUBS_FEED}${THEME_RESET}  ${TXT_LA_REFRESH_FEED}"
+
+  _menu_miscellaneous "" "" "$extra" "_la_misc_extra"
+}
+
+menu_main() {
+  local filter
+
+  # "Your Feed" and "Clips" have no local equivalent
+  filter=""
+  [ "$CONFIG_LOCAL_HIDE_LOGIN_MENUS" = "true" ] &&
+    filter="  ${TXT_MENU_MAIN_FEED}\$\|  ${TXT_MENU_MAIN_CLIPS}\$"
+
+  _state_init
+  _la_subs_init
+  _menu_main "" "$filter" "" ""
+}
