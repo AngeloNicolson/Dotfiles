@@ -19,6 +19,7 @@ import Gtk from "gi://Gtk?version=3.0"
 import cairo from "cairo"
 import { frameConfig } from "../state"
 import { px } from "../scale"
+import { panelAlpha } from "../theme"
 import { Clock, StatusGlyphs } from "./BarWidgets"
 import { passThrough } from "../layer"
 import { WorkspaceCompass } from "./ShieldBar"
@@ -48,14 +49,17 @@ function Backdrop(gdkMonitor: number) {
   da.show()
   da.connect("draw", (_w: any, cr: any) => {
     const W = da.get_allocated_width(), H = da.get_allocated_height()
+    // Bar Studio's opacity, scaled by the theme's panelAlpha so a translucent
+    // theme (halo) gets a frame that matches its terminal instead of a solid band.
+    const a = cfg.opacity * panelAlpha()
     cr.setFillRule(cairo.FillRule.EVEN_ODD)
     cr.rectangle(0, 0, W, H)
     roundedRect(cr, rail, t, W - rail - t, H - 2 * t, r)
-    cr.setSourceRGBA(...colorOf(da, "bg_dark", cfg.opacity))
+    cr.setSourceRGBA(...colorOf(da, "bg_dark", a))
     cr.fill()
     // ink line round the hole
     roundedRect(cr, rail + 0.5, t + 0.5, W - rail - t - 1, H - 2 * t - 1, r)
-    cr.setSourceRGBA(...colorOf(da, "fg_dim", 0.25 * cfg.opacity))
+    cr.setSourceRGBA(...colorOf(da, "fg_dim", 0.25 * a))
     cr.setLineWidth(1)
     cr.stroke()
     return false

@@ -95,5 +95,3 @@ KEYBINDINGS (Hyprland)
 - ALT: App launching (Return=foot, F=firefox, E=nemo, B=blender, K=ttyper)
 - SUPER + SHIFT: Move windows (HJKL=direction, 1-5=to workspace, B/D/M/S=to special)
 - SUPER + CTRL: Window management (HJKL/arrows=resize, X=kill, W=float, P=pin, Return=fullscreen)
-- SUPER + Tab: Cycle sidebar panels
-- SUPER + Q: Toggle bar visibility

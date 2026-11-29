@@ -4,7 +4,7 @@
   "_source": "Xbox Series X 'OG Green' translucent shell: the surfaces ARE the lime-green plastic, pale text on top, desktop showing through.",
   "colors": {
     "bg": "#2B5810",
-    "bg_dark": "#1E4209",
+    "bg_dark": "#2B5810",
     "bg_light": "#367016",
     "bg_lighter": "#468C1C",
     "fg": "#F3FAE4",
@@ -55,6 +55,6 @@
     "keyboardSleepAnimation": "visor",
     "keyboardColor": "#6CB81E",
     "keyboardHighlight": "#FF8C14",
-    "panelAlpha": 0.7
+    "panelAlpha": 0.63
   }
 }

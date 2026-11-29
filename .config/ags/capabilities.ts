@@ -35,11 +35,15 @@ export function readSysfs(p: string): string {
 
 const PSU_DIR = "/sys/class/power_supply"
 
+// The machine's own battery. Peripherals also show up as type=Battery (a phone
+// charging over USB, a Bluetooth mouse or headset), but those say scope=Device;
+// the system battery has no scope or scope=System. BAT* names win ties.
 function findBattery(): string | null {
-  for (const name of listDir(PSU_DIR)) {
-    if (readSysfs(`${PSU_DIR}/${name}/type`) === "Battery") return `${PSU_DIR}/${name}`
-  }
-  return null
+  const own = listDir(PSU_DIR)
+    .filter((name) => readSysfs(`${PSU_DIR}/${name}/type`) === "Battery")
+    .filter((name) => readSysfs(`${PSU_DIR}/${name}/scope`) !== "Device")
+    .sort((a, b) => Number(!a.startsWith("BAT")) - Number(!b.startsWith("BAT")) || a.localeCompare(b))
+  return own.length ? `${PSU_DIR}/${own[0]}` : null
 }
 
 function findMainsAdapter(): string | null {
@@ -84,6 +88,7 @@ export const caps = {
   cpuName: shortCpuName(),
 
   nvidia: hasCmd("nvidia-smi"),
+  lightbar: pathExists("/usr/local/bin/omen-lightbar"),   // Omen front light bar switch
   powerProfiles: hasCmd("powerprofilesctl"),
   dunst: hasCmd("dunstctl"),
   plansync: hasCmd("plansync"),

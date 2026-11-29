@@ -11,6 +11,14 @@
 //   Configs    open config files in nvim
 //
 // Open: SUPER+comma, `ags request toggle-settings`, or the ⚙ button on SET.
+//
+// Keyboard (nvim-style, arrows work too) — see "Keyboard navigation" in Settings():
+//   j/k      page list: previous/next page · inside a page: row up/down
+//   l/Enter  page list: step into the page · inside a page: next control in the row
+//   h        previous control in the row; from the first one, back to the page list
+//   h/l      on a slider: lower/raise it by 5%        H/Backspace  back to the page list
+//   gg/G     first/last · Ctrl+d/Ctrl+u half a page · Enter/Space activate · q/Esc close
+//   Esc in a text field leaves the field (keys type normally while it has focus).
 // Everything polls only while the window is open and the page is showing.
 
 import app from "ags/gtk3/app"
@@ -29,6 +37,7 @@ import { settingsVisible, setSettingsVisible, settingsPage, setSettingsPage } fr
 import { px } from "../scale"
 import caps from "../capabilities"
 import { hyprSetOption } from "../compositor"
+import { onPowerModeChange } from "../powerAuto"
 import { DisplayLayout } from "./DisplayLayout"
 import DisplayEQ from "./DisplayEQ"
 import { BluetoothManager } from "./BluetoothWindow"
@@ -41,6 +50,7 @@ const HOME = GLib.get_home_dir()
 
 const PAGES = [
   { id: "system", icon: "\u{f013}", label: "System" },
+  { id: "power", icon: "\u{f04c5}", label: "Performance" },
   { id: "audio", icon: "\u{f057e}", label: "Audio" },
   { id: "display", icon: "\u{f0379}", label: "Display" },
   { id: "bar", icon: "\u{f0569}", label: "Bar Studio" },
@@ -64,6 +74,9 @@ function colorOf(w: Gtk.Widget, name: string, alpha = 1): [number, number, numbe
 
 // Rebuild a container's children inside a fresh gnim scope (they're rebuilt
 // from signal/timer callbacks, which have no tracking context of their own).
+// `onRebuilt` lets the keyboard navigation put focus back when the rebuild
+// destroyed the focused control.
+let onRebuilt: ((box: Gtk.Box) => void) | null = null
 function rebuilder(box: Gtk.Box, build: () => void) {
   let dispose: (() => void) | null = null
   return () => {
@@ -71,6 +84,7 @@ function rebuilder(box: Gtk.Box, build: () => void) {
     box.get_children().forEach((c) => c.destroy())
     createRoot((d) => { dispose = d; build() })
     box.show_all()
+    onRebuilt?.(box)
   }
 }
 
@@ -148,6 +162,457 @@ function Sparkline(samples: number[]) {
   })
   da.show()
   return da
+}
+
+// ── Performance ──────────────────────────────────────────────────────────────
+// Battery, power use, performance profile and the GPU's Dynamic Boost.
+// Unplugging switches to Power Saver + GPU ECO and plugging in restores the
+// previous setup (powerAuto.ts); this page shows and changes the state.
+// Sysfs is sampled every 2 s for the power graph; nvidia-smi only runs while
+// the page is open and the dGPU is already awake (it would wake a sleeping GPU).
+
+const PROFILES = [
+  { id: "power-saver", label: "POWER SAVER", level: 1 },
+  { id: "balanced", label: "BALANCED", level: 2 },
+  { id: "performance", label: "PERFORMANCE", level: 3 },
+]
+
+const GPU_MODES = [
+  { id: "eco", label: "ECO", level: 1 },
+  { id: "boost", label: "BOOST", level: 3 },
+]
+
+// Rough draw of what RAPL and nvidia-smi can't see (screen, RAM, SSD, fans, board).
+const REST_W = 8
+const GRAPH_SAMPLES = 90   // 3 minutes at 2 s
+
+const LIGHTBAR_MODES = [
+  { id: "off", label: "OFF", level: 0 },
+  { id: "on", label: "ON", level: 3 },
+]
+// Written by /usr/local/bin/omen-lightbar (root); missing = off.
+const LIGHTBAR_STATE_FILE = "/var/lib/omen-lightbar/state"
+
+const GPU_MODE_FILE = HOME + "/.local/state/ags/gpu-mode"
+const POLKIT_HINT = "Needs a one-time permission: ./install.sh omen"
+
+function firstMatch(dirPath: string, test: (name: string) => boolean): string[] {
+  const out: string[] = []
+  try {
+    const dir = GLib.Dir.open(dirPath, 0)
+    let n: string | null
+    while ((n = dir.read_name()) !== null) if (test(n)) out.push(`${dirPath}/${n}`)
+    dir.close()
+  } catch {}
+  return out.sort()
+}
+
+const PKG_ZONE = firstMatch("/sys/class/thermal", (n) => n.startsWith("thermal_zone"))
+  .find((z) => read(`${z}/type`).trim() === "x86_pkg_temp")
+const PKG_TEMP = PKG_ZONE ? `${PKG_ZONE}/temp` : ""
+const CPU_FREQS = firstMatch("/sys/devices/system/cpu", (n) => /^cpu\d+$/.test(n))
+  .map((c) => `${c}/cpufreq/scaling_cur_freq`)
+const NVIDIA_PCI = firstMatch("/sys/bus/pci/devices", () => true)
+  .find((d) => read(`${d}/vendor`).trim() === "0x10de" && read(`${d}/class`).startsWith("0x03"))
+
+const num = (path: string) => { const v = parseFloat(read(path)); return Number.isFinite(v) ? v : NaN }
+
+interface BatteryReading {
+  level: number
+  status: string          // sysfs status
+  plugged: boolean        // mains or USB-C power present
+  source: string
+  watts: number           // battery side; + charging, - draining
+  hours: number           // to full when charging, to empty when draining; NaN if unknown
+  health: number          // % of design capacity; NaN if unknown
+  cycles: number
+}
+
+function readBattery(): BatteryReading | null {
+  const b = caps.battery
+  if (!b) return null
+  const level = num(`${b}/capacity`) || 0
+  const status = read(`${b}/status`).trim() || "Unknown"
+  const mains = caps.mains ? read(`${caps.mains}/online`).trim() === "1" : false
+  const usbc = caps.usbcSources.some((u) => read(`${u}/online`).trim() === "1")
+  const chargeMode = GLib.file_test(`${b}/charge_now`, GLib.FileTest.EXISTS)
+  const now = num(chargeMode ? `${b}/charge_now` : `${b}/energy_now`)
+  const full = num(chargeMode ? `${b}/charge_full` : `${b}/energy_full`)
+  const design = num(chargeMode ? `${b}/charge_full_design` : `${b}/energy_full_design`)
+  const rate = Math.abs(num(chargeMode ? `${b}/current_now` : `${b}/power_now`)) || 0
+  const watts = chargeMode ? (num(`${b}/voltage_now`) || 0) * rate / 1e12 : rate / 1e6
+  let hours = NaN
+  if (rate > 0 && status === "Discharging") hours = now / rate
+  else if (rate > 0 && status === "Charging") hours = (full - now) / rate
+  return {
+    level, status, plugged: mains || usbc,
+    source: usbc ? "USB-C" : mains ? "AC ADAPTER" : "BATTERY",
+    watts: status === "Discharging" ? -watts : watts,
+    hours, health: design > 0 ? (full / design) * 100 : NaN,
+    cycles: num(`${b}/cycle_count`) || 0,
+  }
+}
+
+const fmtHours = (h: number) => {
+  if (!Number.isFinite(h) || h <= 0) return "—"
+  const m = Math.round(h * 60)
+  return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, "0")}m`
+}
+
+// Horizontal battery: 1px outline, terminal nub, 20 solid segments.
+function BatteryGauge(get: () => BatteryReading | null) {
+  const da = new Gtk.DrawingArea()
+  da.set_hexpand(true)
+  da.set_size_request(-1, px(64))
+  da.connect("draw", (_w: any, cr: any) => {
+    const r = get()
+    const W = da.get_allocated_width(), H = da.get_allocated_height()
+    const nub = px(7), body = W - nub
+    cr.rectangle(0.5, 0.5, body - 1, H - 1)
+    cr.setSourceRGBA(...colorOf(da, "fg_dim", 0.7))
+    cr.setLineWidth(1)
+    cr.stroke()
+    cr.rectangle(body, H * 0.32, nub, H * 0.36)
+    cr.setSourceRGBA(...colorOf(da, "fg_dim", 0.7))
+    cr.fill()
+    const n = 20, pad = px(5), gap = px(3)
+    const segW = (body - pad * 2 - gap * (n - 1)) / n
+    const lit = r ? Math.round((r.level / 100) * n) : 0
+    const low = !!r && r.level <= 20 && !r.plugged
+    for (let i = 0; i < n; i++) {
+      cr.rectangle(pad + i * (segW + gap), pad, segW, H - pad * 2)
+      cr.setSourceRGBA(...(i < lit ? colorOf(da, low ? "red" : "fg_bright", 0.9) : colorOf(da, "fg", 0.06)))
+      cr.fill()
+    }
+    return false
+  })
+  da.show()
+  return da
+}
+
+// 1–3 ascending bars for a profile card.
+function LevelGlyph(level: number) {
+  const da = new Gtk.DrawingArea()
+  da.set_size_request(px(34), px(22))
+  da.set_halign(Gtk.Align.START)
+  da.connect("draw", (_w: any, cr: any) => {
+    const W = da.get_allocated_width(), H = da.get_allocated_height()
+    const bw = W / 3 - px(3)
+    for (let i = 0; i < 3; i++) {
+      const h = H * (i + 1) / 3
+      cr.rectangle(i * (bw + px(3)), H - h, bw, h)
+      cr.setSourceRGBA(...colorOf(da, i < level ? "fg_bright" : "fg", i < level ? 0.85 : 0.1))
+      cr.fill()
+    }
+    return false
+  })
+  da.show()
+  return da
+}
+
+// Total draw over time: filled area + line, scale rounds up to 10 W.
+function PowerGraph(samples: number[]) {
+  const da = new Gtk.DrawingArea()
+  da.set_hexpand(true)
+  da.set_size_request(-1, px(56))
+  da.connect("draw", (_w: any, cr: any) => {
+    const W = da.get_allocated_width(), H = da.get_allocated_height()
+    cr.rectangle(0, 0, W, H)
+    cr.setSourceRGBA(...colorOf(da, "fg", 0.04))
+    cr.fill()
+    if (samples.length < 2) return false
+    const max = Math.max(20, Math.ceil(Math.max(...samples) / 10) * 10)
+    const step = W / (GRAPH_SAMPLES - 1)
+    const x0 = W - (samples.length - 1) * step
+    const pts = samples.map((v, i) => [x0 + i * step, H - 2 - (v / max) * (H - 6)])
+    cr.moveTo(pts[0][0], H)
+    for (const [x, y] of pts) cr.lineTo(x, y)
+    cr.lineTo(pts[pts.length - 1][0], H)
+    cr.closePath()
+    cr.setSourceRGBA(...colorOf(da, "fg", 0.12))
+    cr.fill()
+    cr.moveTo(pts[0][0], pts[0][1])
+    for (const [x, y] of pts) cr.lineTo(x, y)
+    cr.setSourceRGBA(...colorOf(da, "fg_bright", 0.9))
+    cr.setLineWidth(1.6)
+    cr.stroke()
+    cr.selectFontFace(FONT, cairo.FontSlant.NORMAL, cairo.FontWeight.NORMAL)
+    cr.setFontSize(px(8))
+    cr.setSourceRGBA(...colorOf(da, "fg_dim", 0.7))
+    cr.moveTo(W - px(30), px(10)); cr.showText(`${max} W`)
+    return false
+  })
+  da.show()
+  return da
+}
+
+export function PowerPage() {
+  let battery = readBattery()
+  let visible = false
+
+  const gauge = BatteryGauge(() => battery)
+  const pct = (<label name="st-power-pct" label="" />) as Gtk.Label
+  const status = (<label name="st-power-state" label="" xalign={0} />) as Gtk.Label
+
+  const total = (<label name="st-power-total" label="—" xalign={0} />) as Gtk.Label
+  const split = (<label name="st-power-split" label="" xalign={0} />) as Gtk.Label
+  const history: number[] = []
+  const graph = PowerGraph(history)
+
+  const profileRow = (<box name="st-layout-row" homogeneous />) as Gtk.Box
+  const profileWarn = (<label name="st-layout-hint" xalign={0} label="" />) as Gtk.Label
+  let profile = ""
+  let profiles = PROFILES.map((p) => p.id)
+
+  const gpuRow = (<box name="st-layout-row" homogeneous />) as Gtk.Box
+  const gpuMsg = (<label name="st-layout-hint" xalign={0} label="" />) as Gtk.Label
+  let gpuMode = ""
+  let gpuBusy = false
+  let gpuWatts = 0
+
+  const barRow = (<box name="st-layout-row" homogeneous />) as Gtk.Box
+  const barMsg = (<label name="st-layout-hint" xalign={0} label="" />) as Gtk.Label
+  let barMode = ""
+  let barBusy = false
+
+  const say = (l: Gtk.Label, text: string) => { l.label = text; l.set_visible(!!text) }
+
+  function card(label: string, level: number, active: boolean, onClick: () => void, sensitive = true) {
+    return (
+      <button name="st-layout-card" class={active ? "active" : ""} sensitive={sensitive} onClicked={onClick}>
+        <box name="st-power-card">
+          {LevelGlyph(level)}
+          <label name="st-power-card-name" label={label} xalign={0} valign={Gtk.Align.CENTER} />
+        </box>
+      </button>
+    ) as Gtk.Widget
+  }
+  const buildProfiles = rebuilder(profileRow, () => {
+    for (const p of PROFILES.filter((p) => profiles.includes(p.id))) {
+      profileRow.add(card(p.label, p.level, p.id === profile, () => setProfile(p.id)))
+    }
+  })
+  const buildGpu = rebuilder(gpuRow, () => {
+    for (const m of GPU_MODES) gpuRow.add(card(m.label, m.level, m.id === gpuMode, () => setGpuMode(m.id), !gpuBusy))
+  })
+
+  const buildBar = rebuilder(barRow, () => {
+    for (const m of LIGHTBAR_MODES) barRow.add(card(m.label, m.level, m.id === barMode, () => setBarMode(m.id), !barBusy))
+  })
+
+  // ── Battery ──
+  function showBattery() {
+    battery = readBattery()
+    gauge.queue_draw()
+    const r = battery
+    if (!r) { pct.label = ""; status.label = "NO BATTERY"; return }
+    pct.label = `${r.level}%`
+    const parts = [r.plugged ? r.source.replace("AC ADAPTER", "AC") : "ON BATTERY"]
+    if (r.status === "Charging") parts.push(`CHARGING ${r.watts.toFixed(0)} W`, `FULL IN ${fmtHours(r.hours)}`)
+    else if (r.status === "Discharging") parts.push(`${fmtHours(r.hours)} LEFT`)
+    else if (r.status === "Not charging" && r.plugged) parts.push(`HELD AT ${r.level}%`)
+    else if (r.status === "Full") parts.push("FULL")
+    if (Number.isFinite(r.health)) parts.push(`HEALTH ${Math.round(r.health)}%`)
+    parts.push(`${r.cycles} CYCLES`)
+    status.label = parts.join("  ·  ")
+  }
+
+  // ── Power use ──
+  let lastRapl: { t: number, uj: number } | null = null
+  function cpuWatts(): number {
+    if (!caps.rapl) return NaN
+    const uj = num(`${caps.rapl}/energy_uj`)
+    const t = GLib.get_monotonic_time()
+    let w = NaN
+    if (lastRapl && Number.isFinite(uj) && uj >= lastRapl.uj) w = (uj - lastRapl.uj) / (t - lastRapl.t)
+    lastRapl = Number.isFinite(uj) ? { t, uj } : null
+    return w
+  }
+
+  let lastGpuPoll = 0
+  async function pollGpu(force = false) {
+    if (!caps.nvidia) return
+    const awake = NVIDIA_PCI ? read(`${NVIDIA_PCI}/power/runtime_status`).trim() === "active" : true
+    if (!awake) { gpuWatts = 0; return }
+    const now = GLib.get_monotonic_time()
+    if (!visible || (!force && now - lastGpuPoll < 10e6)) return
+    lastGpuPoll = now
+    try {
+      const out = await execAsync(["nvidia-smi", "--query-gpu=power.draw", "--format=csv,noheader,nounits"])
+      gpuWatts = parseFloat(out) || 0
+    } catch {}
+  }
+
+  // On battery the battery's discharge rate is the real total; plugged in,
+  // it is CPU + GPU + an allowance for the rest, so it is marked "~".
+  function showPower() {
+    const cpu = cpuWatts()
+    if (!Number.isFinite(cpu)) { total.label = "—"; split.label = ""; return }
+    const gpu = caps.nvidia ? gpuWatts : 0
+    const draining = battery?.status === "Discharging" && battery.watts < 0
+    const sum = draining ? -battery!.watts : cpu + gpu + REST_W
+    const rest = Math.max(0, sum - cpu - gpu)
+    total.label = `${draining ? "" : "~"}${sum.toFixed(0)} W`
+    split.label = [`CPU ${cpu.toFixed(0)} W`, caps.nvidia ? `GPU ${gpu.toFixed(0)} W` : "", `REST ${draining ? "" : "~"}${rest.toFixed(0)} W`]
+      .filter(Boolean).join("  ·  ")
+    history.push(sum)
+    if (history.length > GRAPH_SAMPLES) history.shift()
+    graph.queue_draw()
+  }
+
+  // ── Profile ──
+  function showProfileWarn() {
+    say(profileWarn, profile === "power-saver" && battery?.plugged ? "Power Saver while plugged in: video can stutter." : "")
+  }
+
+  async function loadProfile() {
+    if (!caps.powerProfiles) return
+    const [got, list] = await Promise.all([
+      execAsync(["powerprofilesctl", "get"]).catch(() => ""),
+      execAsync(["powerprofilesctl", "list"]).catch(() => ""),
+    ])
+    profile = got.trim()
+    // execAsync trims, so the first profile line loses its indent.
+    const listed = [...list.matchAll(/^[* ]?\s*([a-z-]+):\s*$/gm)].map((m) => m[1])
+    if (listed.length) profiles = listed
+    buildProfiles()
+    showProfileWarn()
+  }
+
+  async function setProfile(id: string) {
+    profile = id
+    buildProfiles()
+    showProfileWarn()
+    try {
+      await execAsync(["powerprofilesctl", "set", id])
+    } catch (e) {
+      say(profileWarn, `Could not switch: ${e}`)
+    }
+    loadProfile()
+  }
+
+  // ── GPU Dynamic Boost ──
+  async function loadGpuMode() {
+    if (!caps.nvidia) return
+    const active = (await execAsync(["systemctl", "is-active", "nvidia-powerd"]).catch(() => "inactive")).trim()
+    gpuMode = active === "active" ? "boost" : "eco"
+    buildGpu()
+  }
+
+  // --no-ask-password: never prompts and never checks a password, so a missing
+  // permission just fails (no faillock strikes); the polkit rule in
+  // system/etc/polkit-1/rules.d grants exactly this start/stop.
+  async function setGpuMode(id: string) {
+    if (id === gpuMode || gpuBusy) return
+    gpuBusy = true
+    buildGpu()
+    try {
+      await execAsync(["systemctl", "--no-ask-password", id === "boost" ? "start" : "stop", "nvidia-powerd"])
+      writeFile(GPU_MODE_FILE, id)
+      say(gpuMsg, "")
+    } catch (e) {
+      say(gpuMsg, /authenticat|access denied|not authorized/i.test(String(e)) ? POLKIT_HINT : `Could not switch: ${e}`)
+    }
+    gpuBusy = false
+    await loadGpuMode()
+    pollGpu(true)
+  }
+
+  // ── Front light bar ──
+  // The state lives with the root helper (system/usr/local/bin/omen-lightbar),
+  // which re-applies it at boot and after resume; the two oneshot units are
+  // what the polkit rule (50-omen-lightbar.rules) lets this session start.
+  function loadBarMode() {
+    if (!caps.lightbar) return
+    barMode = read(LIGHTBAR_STATE_FILE).trim() === "on" ? "on" : "off"
+    buildBar()
+  }
+
+  async function setBarMode(id: string) {
+    if (id === barMode || barBusy) return
+    barBusy = true
+    buildBar()
+    try {
+      await execAsync(["systemctl", "--no-ask-password", "start", `omen-lightbar-${id}.service`])
+      say(barMsg, "")
+    } catch (e) {
+      say(barMsg, /authenticat|access denied|not authorized|not found/i.test(String(e)) ? POLKIT_HINT : `Could not switch: ${e}`)
+    }
+    barBusy = false
+    loadBarMode()
+  }
+
+  // At login: re-apply a remembered ECO (the service starts enabled at boot).
+  if (caps.nvidia && read(GPU_MODE_FILE).trim() === "eco") {
+    execAsync(["systemctl", "is-active", "nvidia-powerd"])
+      .then((st) => st.trim() === "active"
+        ? execAsync(["systemctl", "--no-ask-password", "stop", "nvidia-powerd"]) : "")
+      .catch(() => {})
+  }
+
+  // Sampled all the time (a few sysfs reads) so the graph is already full when
+  // the page opens.
+  function tick() {
+    showBattery()
+    pollGpu()
+    showPower()
+    if (visible) showProfileWarn()
+    return GLib.SOURCE_CONTINUE
+  }
+  tick()
+  GLib.timeout_add(GLib.PRIORITY_LOW, 2000, tick)
+
+  // An automatic switch (plug/unplug) while the page is open.
+  let unwatch: (() => void) | null = null
+
+  function start() {
+    visible = true
+    unwatch ??= onPowerModeChange(() => { loadProfile(); loadGpuMode() })
+    say(gpuMsg, gpuMsg.label)
+    say(barMsg, barMsg.label)
+    showProfileWarn()
+    pollGpu(true)
+    tick()
+    loadProfile()
+    loadGpuMode()
+    loadBarMode()
+  }
+  function stop() {
+    visible = false
+    unwatch?.()
+    unwatch = null
+  }
+
+  const widget = (
+    <box vertical name="st-page">
+      {caps.battery ? sectionLabel("BATTERY") : <box />}
+      <box name="st-power-hero">
+        {gauge}
+        {pct}
+      </box>
+      {status}
+
+      {sectionLabel("POWER USE")}
+      <box name="st-power-use">
+        {total}
+        {split}
+      </box>
+      {graph}
+
+      {caps.powerProfiles ? sectionLabel("PROFILE") : <box />}
+      {caps.powerProfiles ? profileRow : <box />}
+      {caps.powerProfiles ? profileWarn : <box />}
+
+      {caps.nvidia ? sectionLabel("GPU") : <box />}
+      {caps.nvidia ? gpuRow : <box />}
+      {caps.nvidia ? gpuMsg : <box />}
+
+      {caps.lightbar ? sectionLabel("FRONT LIGHT") : <box />}
+      {caps.lightbar ? barRow : <box />}
+      {caps.lightbar ? barMsg : <box />}
+    </box>
+  ) as Gtk.Widget
+  return { widget, start, stop }
 }
 
 // ── System ───────────────────────────────────────────────────────────────────
@@ -342,7 +807,11 @@ function AudioPage() {
     }
   })
 
+  // The MASTER row follows the device live: the volume keys, the bar and the
+  // headphones' own buttons all change it from outside this page.
+  let masterWatch: { sp: any, ids: number[] } | null = null
   const rebuildMaster = rebuilder(master, () => {
+    if (masterWatch) { for (const id of masterWatch.ids) masterWatch.sp.disconnect(id); masterWatch = null }
     const sp = activeHardwareSink()
     if (!sp) return
     const sinkId = String(sp.id)
@@ -354,9 +823,21 @@ function AudioPage() {
     </button>) as Gtk.Widget
     const row = (<box name="st-slider-row" />) as Gtk.Box
     row.add(<label name="st-slider-label" label="MASTER" xalign={0} /> as Gtk.Widget)
-    row.add(slider(sp.volume, 1.5, (v) => execAsync(["wpctl", "set-volume", sinkId, v.toFixed(2)]).catch(() => {})))
+    let syncing = false
+    const scale = slider(sp.volume, 1.5, (v) => { if (!syncing) execAsync(["wpctl", "set-volume", sinkId, v.toFixed(2)]).catch(() => {}) })
+    row.add(scale)
     row.add(mute)
     master.add(row)
+    masterWatch = {
+      sp,
+      ids: [
+        sp.connect("notify::volume", () => {
+          if (Math.abs(scale.get_value() - sp.volume) < 0.005) return
+          syncing = true; scale.set_value(sp.volume); syncing = false
+        }),
+        sp.connect("notify::mute", () => later(rebuildMaster)),
+      ],
+    }
   })
 
   const rebuildApps = rebuilder(apps, () => {
@@ -801,6 +1282,7 @@ function Settings() {
   const isOn = (id: string) => () => settingsVisible.get() && settingsPage.get() === id
   const pages: Record<string, Page> = {
     system: SystemPage(),
+    power: PowerPage(),
     audio: AudioPage(),
     display: DisplayPage(),
     bar: BarStudioPage(),
@@ -844,11 +1326,173 @@ function Settings() {
   function show() {
     const id = PAGES.some((p) => p.id === settingsPage.get()) ? settingsPage.get() : "system"
     if (current && current !== id) pages[current].stop()
+    if (current !== id) pane = "nav"
     current = id
     stack.set_visible_child_name(id)
     pageTitle.set_label(PAGES.find((p) => p.id === id)!.label.toUpperCase())
     buildNav()
+    if (pane === "nav") focusNav()
     pages[id].start()
+  }
+
+  // ── Keyboard navigation ────────────────────────────────────────────────────
+  // Two panes: the page list ("nav") and the showing page ("content"). Inside a
+  // page the controls are found by walking the live widget tree on every key
+  // press and grouped into rows by where they sit on screen, so pages need no
+  // wiring of their own and rebuilt lists keep working.
+  interface Item { w: Gtk.Widget, x: number, y: number, width: number, height: number }
+  let pane: "nav" | "content" = "nav"
+  let lastPos: { x: number, y: number } | null = null
+  let gAt = 0
+
+  const isTyping = (w: any) => w instanceof Gtk.Entry || w instanceof Gtk.TextView
+  const isControl = (w: any) =>
+    w instanceof Gtk.Button || w instanceof Gtk.Switch || w instanceof Gtk.Range || w instanceof Gtk.ComboBox
+  const pageRoot = () => pages[current]?.widget ?? null
+  const pageScroll = () => stack.get_visible_child() as Gtk.ScrolledWindow | null
+  const focusOf = (): Gtk.Widget | null => {
+    const top = overlay.get_toplevel() as any
+    return top?.get_focus ? top.get_focus() : null
+  }
+
+  function items(): Item[] {
+    const root = pageRoot()
+    const out: Item[] = []
+    if (!root) return out
+    const walk = (w: any) => {
+      if (!w.get_visible() || !w.get_child_visible()) return
+      if (isControl(w)) {
+        if (!w.get_can_focus() || !w.is_sensitive() || !w.get_mapped()) return
+        const [ok, x, y] = w.translate_coordinates(root, 0, 0)
+        if (ok) out.push({ w, x, y, width: w.get_allocated_width(), height: w.get_allocated_height() })
+        return
+      }
+      if (w instanceof Gtk.Stack) { const c = w.get_visible_child(); if (c) walk(c); return }
+      if (w instanceof Gtk.Container) w.get_children().forEach(walk)
+    }
+    walk(root)
+    return out
+  }
+
+  // Top-to-bottom rows, each left-to-right. A control joins a row when its
+  // centre falls inside the vertical span of the row's first control.
+  function rowsOf(list: Item[]): Item[][] {
+    const cy = (i: Item) => i.y + i.height / 2
+    const rows: Item[][] = []
+    for (const it of [...list].sort((a, b) => cy(a) - cy(b))) {
+      const row = rows[rows.length - 1]
+      if (row && cy(it) >= row[0].y && cy(it) <= row[0].y + row[0].height) row.push(it)
+      else rows.push([it])
+    }
+    rows.forEach((r) => r.sort((a, b) => a.x - b.x))
+    return rows
+  }
+
+  function scrollBy(dy: number) {
+    const adj = pageScroll()?.get_vadjustment()
+    if (adj) adj.set_value(adj.get_value() + dy)
+  }
+  const pageStep = () => pageScroll()?.get_vadjustment()?.get_page_size() ?? 0
+
+  function focusItem(it: Item) {
+    pane = "content"
+    it.w.grab_focus()
+    lastPos = { x: it.x + it.width / 2, y: it.y + it.height / 2 }
+    const adj = pageScroll()?.get_vadjustment()
+    if (!adj) return
+    const m = px(24)
+    if (it.y - m < adj.get_value()) adj.set_value(it.y - m)
+    else if (it.y + it.height + m > adj.get_value() + adj.get_page_size()) adj.set_value(it.y + it.height + m - adj.get_page_size())
+  }
+
+  function nearest(list: Item[], pos: { x: number, y: number } | null): Item | null {
+    if (!list.length) return null
+    if (!pos) return rowsOf(list)[0][0]
+    // rows matter more than columns: a control on the same line wins
+    const d = (i: Item) => Math.abs(i.y + i.height / 2 - pos.y) * 4 + Math.abs(i.x + i.width / 2 - pos.x)
+    return list.reduce((a, b) => (d(b) < d(a) ? b : a))
+  }
+
+  function focusNav() {
+    pane = "nav"
+    const i = PAGES.findIndex((p) => p.id === (current || settingsPage.get()))
+    const btn = nav.get_children()[Math.max(0, i)]
+    btn?.grab_focus()
+  }
+
+  // A page rebuilt its list (poll, signal) and the focused control went with
+  // it: land on whatever now sits where the focus was.
+  onRebuilt = (box) => {
+    if (box === nav || pane !== "content" || !settingsVisible.get()) return
+    GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+      const f = focusOf()
+      const root = pageRoot()
+      if (pane === "content" && settingsVisible.get() && root && !(f && f.is_ancestor(root))) {
+        const it = nearest(items(), lastPos)
+        if (it) focusItem(it)
+      }
+      return GLib.SOURCE_REMOVE
+    })
+  }
+
+  function navKey(k: number): boolean {
+    const i = PAGES.findIndex((p) => p.id === current)
+    const go = (n: number) => { setSettingsPage(PAGES[Math.max(0, Math.min(PAGES.length - 1, n))].id); focusNav() }
+    switch (k) {
+      case Gdk.KEY_j: go(i + 1); return true
+      case Gdk.KEY_k: go(i - 1); return true
+      case Gdk.KEY_g: go(0); return true
+      case Gdk.KEY_G: go(PAGES.length - 1); return true
+      case Gdk.KEY_h: case Gdk.KEY_H: case Gdk.KEY_BackSpace: focusNav(); return true
+      case Gdk.KEY_l: case Gdk.KEY_Return: case Gdk.KEY_KP_Enter: case Gdk.KEY_space: {
+        const first = nearest(items(), null)
+        if (first) focusItem(first)
+        return true
+      }
+    }
+    return false
+  }
+
+  function contentKey(k: number, focus: Gtk.Widget | null): boolean {
+    if (k === Gdk.KEY_H || k === Gdk.KEY_BackSpace) { focusNav(); return true }
+    const list = items()
+    const activate = k === Gdk.KEY_Return || k === Gdk.KEY_KP_Enter || k === Gdk.KEY_space
+    const cur = list.find((it) => it.w === focus) ?? null
+    if (!cur) {
+      // Focus was lost (control rebuilt, or the page has none): show where we
+      // are first; never activate something the ring was not on.
+      const it = nearest(list, lastPos)
+      if (it) { focusItem(it); return true }
+      if (k === Gdk.KEY_j) scrollBy(px(80))
+      else if (k === Gdk.KEY_k) scrollBy(-px(80))
+      else if (k === Gdk.KEY_h) focusNav()
+      return true
+    }
+    if (activate) return false   // GTK activates the focused control itself
+    const rows = rowsOf(list)
+    const r = rows.findIndex((row) => row.includes(cur))
+    const c = rows[r].indexOf(cur)
+    const cx = cur.x + cur.width / 2
+    const inRow = (row: Item[]) => row.reduce((a, b) => (Math.abs(b.x + b.width / 2 - cx) < Math.abs(a.x + a.width / 2 - cx) ? b : a))
+    switch (k) {
+      case Gdk.KEY_j: if (r + 1 < rows.length) focusItem(inRow(rows[r + 1])); else scrollBy(px(80)); return true
+      case Gdk.KEY_k: if (r > 0) focusItem(inRow(rows[r - 1])); else scrollBy(-px(80)); return true
+      case Gdk.KEY_g: focusItem(rows[0][0]); return true
+      case Gdk.KEY_G: focusItem(rows[rows.length - 1][0]); return true
+      case Gdk.KEY_h: case Gdk.KEY_l: {
+        const dir = k === Gdk.KEY_l ? 1 : -1
+        if (cur.w instanceof Gtk.Range) {
+          const adj = cur.w.get_adjustment()
+          cur.w.set_value(cur.w.get_value() + dir * (adj.get_upper() - adj.get_lower()) / 20)
+          return true
+        }
+        const next = rows[r][c + dir]
+        if (next) focusItem(next)
+        else if (dir < 0) focusNav()
+        return true
+      }
+    }
+    return false
   }
 
   let clockTimer = 0
@@ -861,6 +1505,8 @@ function Settings() {
     } else {
       if (current) pages[current].stop()
       current = ""
+      pane = "nav"
+      lastPos = null
       if (clockTimer) { GLib.source_remove(clockTimer); clockTimer = 0 }
     }
   })
@@ -894,11 +1540,45 @@ function Settings() {
   overlay.set_vexpand(true)
   overlay.show_all()
 
-  const key = (keyval: number) => {
-    if (keyval !== Gdk.KEY_Escape) return false
-    if (pages[current]?.escape?.(keyval)) return true
-    setSettingsVisible(false)
-    return true
+  const ARROWS: Record<number, number> = {
+    [Gdk.KEY_Down]: Gdk.KEY_j, [Gdk.KEY_Up]: Gdk.KEY_k, [Gdk.KEY_Left]: Gdk.KEY_h, [Gdk.KEY_Right]: Gdk.KEY_l,
+  }
+  const key = (keyval: number, state = 0) => {
+    const focus = focusOf()
+    if (keyval === Gdk.KEY_Escape) {
+      if (pages[current]?.escape?.(keyval)) return true
+      if (focus && isTyping(focus)) {
+        // leave the text field, stay in the window
+        const it = nearest(items(), lastPos)
+        if (it) focusItem(it); else focusNav()
+        return true
+      }
+      setSettingsVisible(false)
+      return true
+    }
+    if (focus && isTyping(focus)) return false
+    const M = Gdk.ModifierType
+    if (state & (M.MOD1_MASK | M.SUPER_MASK | M.MOD4_MASK)) return false
+    if (state & M.CONTROL_MASK) {
+      if (keyval === Gdk.KEY_d) { scrollBy(pageStep() / 2); return true }
+      if (keyval === Gdk.KEY_u) { scrollBy(-pageStep() / 2); return true }
+      return false
+    }
+    let k = ARROWS[keyval] ?? keyval
+    if (k === Gdk.KEY_q) { setSettingsVisible(false); return true }
+    // gg: the second g within 600 ms goes to the top
+    if (k === Gdk.KEY_g) {
+      const now = GLib.get_monotonic_time()
+      if (now - gAt > 600_000) { gAt = now; return true }
+      gAt = 0
+    } else gAt = 0
+
+    const top = overlay.get_toplevel() as any
+    top?.set_focus_visible?.(true)
+    const root = pageRoot()
+    if (focus && focus.is_ancestor(nav)) pane = "nav"
+    else if (focus && root && focus.is_ancestor(root)) pane = "content"
+    return pane === "nav" ? navKey(k) : contentKey(k, focus)
   }
   return { widget: overlay as Gtk.Widget, key }
 }
@@ -917,7 +1597,7 @@ export default function SettingsWindow(gdkMonitor: number | any) {
       keymode={Astal.Keymode.EXCLUSIVE}
       application={app}
       layer={Astal.Layer.OVERLAY}
-      onKeyPressEvent={(_, event) => ui.key(event.get_keyval()[1])}
+      onKeyPressEvent={(_, event) => ui.key(event.get_keyval()[1], event.get_state()[1])}
     >
       <eventbox name="st-overlay" expand hexpand vexpand
         onButtonPressEvent={(self, event) => {

@@ -3,7 +3,6 @@ import { setSidebarStack, getPageState, setPage, focusedPage, toggleFocusedPage 
 import { PAGES } from "../pages"
 import Home from "./Home"
 import Planner from "./Planner"
-import PowerIndicator from "./PowerIndicator"
 import WallpaperSelector from "./WallpaperSelector"
 import Settings from "./Settings"
 import Pomodoro, { secondsRemaining, phase } from "./Pomodoro"
@@ -32,7 +31,6 @@ export function buildPage(id: string): Gtk.Widget {
       scroll.set_name("home-page-scroll")
       return scroll
     }
-    case "power": return <PowerIndicator />
     default: return <box />
   }
 }

@@ -26,12 +26,11 @@ import { buildPage } from "./Sidebar"
 import { panelAlpha } from "../theme"
 
 // Pages the tab offers, in handle order, and the one it opens on.
-export const EDGE_PAGES = ["pomodoro", "planner", "power"]
+export const EDGE_PAGES = ["pomodoro", "planner"]
 export const DEFAULT_EDGE_PAGE = "planner"
 const ICONS: Record<string, string> = {
   pomodoro: "\u{f051b}",  // timer
   planner: "\u{f00c5}",   // calendar-check
-  power: "\u{f0e7}",      // lightning bolt
 }
 
 function colorOf(w: Gtk.Widget, name: string, alpha = 1): [number, number, number, number] {
