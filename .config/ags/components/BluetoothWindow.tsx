@@ -75,7 +75,10 @@ function profileLabel(id: string): string {
 export function BluetoothManager(active?: () => boolean) {
   const shown = () => bluetoothWindowVisible.get() || (active?.() ?? false)
   const bluetooth = Bluetooth.get_default()
-  const adapter = bluetooth?.adapter ?? null
+  // Not const: when bluetoothd restarts, Astal drops the adapter object and
+  // makes a new one. Holding on to the old one left the switches showing stale
+  // state (POWER stayed ON after switching off) — see adoptAdapter() below.
+  let adapter = bluetooth?.adapter ?? null
 
   const adapterRow = (<box name="btw-adapter-row" />) as Gtk.Box
   const listBox = (<box name="btw-list" vertical />) as Gtk.Box
@@ -299,12 +302,28 @@ export function BluetoothManager(active?: () => boolean) {
     bluetooth.connect("device-removed", scheduleRebuild)
     hookDevices()
   }
-  if (adapter) {
-    for (const sig of ["notify::powered", "notify::discoverable", "notify::pairable", "notify::discovering"])
-      adapter.connect(sig, scheduleRebuild)
+  const titleOf = () => adapter ? `${adapter.alias || adapter.name}  ·  ${adapter.address}` : ""
+  const titleLabel = (<label name="btw-adapter" label={titleOf()} xalign={1} hexpand />) as Gtk.Label
+  const hookedAdapters = new WeakSet<Bluetooth.Adapter>()
+  function adoptAdapter() {
+    const now = bluetooth?.adapter ?? null
+    const changed = now !== adapter
+    adapter = now
+    if (adapter && !hookedAdapters.has(adapter)) {
+      hookedAdapters.add(adapter)
+      for (const sig of ["notify::powered", "notify::discoverable", "notify::pairable", "notify::discovering"])
+        adapter.connect(sig, scheduleRebuild)
+    }
+    if (changed) { titleLabel.set_label(titleOf()); scheduleRebuild() }
+  }
+  adoptAdapter()
+  if (bluetooth) {
+    for (const sig of ["adapter-added", "adapter-removed", "notify::adapter"])
+      bluetooth.connect(sig, adoptAdapter)
   }
 
   function show() {
+    adoptAdapter()
     hookDevices()
     refreshCards()
     rebuild()
@@ -315,13 +334,12 @@ export function BluetoothManager(active?: () => boolean) {
   }
   if (!active) bluetoothWindowVisible.subscribe(() => bluetoothWindowVisible.get() ? show() : hide())
 
-  const title = adapter ? `${adapter.alias || adapter.name}  ·  ${adapter.address}` : ""
 
   const widget = (
     <box name="displays-panel" class={active ? "btw-panel embedded" : "btw-panel"} vertical>
       <box>
         <label name="section-header" label="//BLUETOOTH" xalign={0} />
-        <label name="btw-adapter" label={title} xalign={1} hexpand />
+        {titleLabel}
       </box>
       {adapterRow}
       {scroll}
