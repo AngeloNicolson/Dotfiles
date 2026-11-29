@@ -1,0 +1,164 @@
+#!/bin/bash
+# wifi-resume-fix — bring the Wi-Fi card back when it does not survive suspend.
+#
+# Seen 2026-11-28 on the Omen Max 16 (Intel card, iwlwifi/iwlmld): after s2idle
+# the PCIe link to the card stayed down, every register read 0xFFFFFFFF and
+# NetworkManager sat on "Couldn't initialize supplicant interface" until reboot.
+#
+# Run as root by wifi-resume-fix.service after every wake:
+#   wifi-resume-fix              check; if the card is dead, try up to 8 times
+#                                to revive it, then notify the desktop on failure
+#   wifi-resume-fix check        print the health checks and exit 0/1 (no root needed)
+#   wifi-resume-fix notify-test  send the failure notification without doing anything
+#
+# Attempts 1-2 reload the driver; attempts 3-8 also remove the card from the
+# PCI bus and rescan it. See system/README.md.
+
+set -u
+
+ATTEMPTS=8
+SETTLE=20          # seconds to wait for the card to look healthy after a wake / an attempt
+MODULES=(iwlmld iwlmvm iwlwifi)
+
+log() { echo "wifi-resume-fix: $*"; }
+
+# PCI path of the Wi-Fi card (class 0x0280xx = network controller, wireless).
+pci_dev() {
+    local d
+    for d in /sys/bus/pci/devices/*; do
+        [[ "$(cat "$d/class" 2>/dev/null)" == 0x0280* ]] && { echo "$d"; return 0; }
+    done
+    return 1
+}
+
+wifi_iface() {
+    local w
+    for w in /sys/class/net/*/wireless; do
+        [[ -e "$w" ]] && { basename "$(dirname "$w")"; return 0; }
+    done
+    return 1
+}
+
+# A card that fell off the bus answers config reads with all ones.
+pci_alive() {
+    local d id
+    d=$(pci_dev) || return 1
+    id=$(od -An -tx1 -N2 "$d/config" 2>/dev/null | tr -d ' \n')
+    [[ -n "$id" && "$id" != ffff ]]
+}
+
+# NetworkManager's view: "unavailable" is what the dead card looked like.
+nm_state() { nmcli -t -f TYPE,STATE device 2>/dev/null | awk -F: '$1=="wifi"{print $2; exit}'; }
+
+healthy() {
+    local s
+    pci_alive || return 1
+    wifi_iface >/dev/null || return 1
+    s=$(nm_state)
+    [[ -n "$s" && "$s" != unavailable ]]
+}
+
+wait_healthy() {
+    local i
+    for ((i = 0; i < SETTLE; i++)); do
+        healthy && return 0
+        sleep 1
+    done
+    healthy
+}
+
+unload_driver() {
+    local m
+    for m in "${MODULES[@]}"; do
+        [[ -d "/sys/module/$m" ]] && timeout 30 modprobe -r "$m" 2>&1
+    done
+    return 0
+}
+
+pci_cycle() {
+    local d
+    if d=$(pci_dev); then
+        echo 1 > "$d/remove" 2>/dev/null
+        sleep 1
+    fi
+    echo 1 > /sys/bus/pci/rescan 2>/dev/null
+    sleep 1
+}
+
+notify_users() {
+    local urgency=$1 title=$2 body=$3 bus uid user
+    for bus in /run/user/*/bus; do
+        [[ -S "$bus" ]] || continue
+        uid=$(basename "$(dirname "$bus")")
+        [[ "$uid" == 0 ]] && continue
+        user=$(id -nu "$uid" 2>/dev/null) || continue
+        if [[ $EUID -eq 0 ]]; then
+            runuser -u "$user" -- env DBUS_SESSION_BUS_ADDRESS="unix:path=$bus" \
+                notify-send -u "$urgency" -a "Wi-Fi" -i network-wireless-offline "$title" "$body"
+        elif [[ $EUID -eq $uid ]]; then
+            DBUS_SESSION_BUS_ADDRESS="unix:path=$bus" \
+                notify-send -u "$urgency" -a "Wi-Fi" -i network-wireless-offline "$title" "$body"
+        fi
+    done
+}
+
+notify_failure() {
+    notify_users critical "Wi-Fi did not come back after wake" \
+        "Tried $ATTEMPTS times to revive the card. A reboot will fix it. Log: journalctl -u wifi-resume-fix -b"
+}
+
+case "${1:-}" in
+    check)
+        d=$(pci_dev) && echo "pci device : $d" || echo "pci device : NOT FOUND"
+        pci_alive && echo "pci config : ok" || echo "pci config : DEAD (all ones or unreadable)"
+        i=$(wifi_iface) && echo "interface  : $i" || echo "interface  : NONE"
+        echo "nm state   : $(nm_state || true)"
+        healthy && { echo "healthy"; exit 0; } || { echo "NOT healthy"; exit 1; }
+        ;;
+    notify-test)
+        notify_failure
+        exit 0
+        ;;
+    "") ;;
+    *)
+        echo "usage: wifi-resume-fix [check|notify-test]" >&2
+        exit 2
+        ;;
+esac
+
+[[ $EUID -eq 0 ]] || { echo "wifi-resume-fix: must run as root" >&2; exit 1; }
+
+if ! systemctl is-active -q NetworkManager; then
+    log "NetworkManager is not running; nothing to judge the card by, skipping"
+    exit 0
+fi
+if [[ "$(nmcli radio wifi 2>/dev/null)" == disabled ]]; then
+    log "Wi-Fi radio is switched off; skipping"
+    exit 0
+fi
+
+if wait_healthy; then
+    log "card is fine after wake"
+    exit 0
+fi
+
+log "card is not healthy after wake (nm state: '$(nm_state)'); starting recovery"
+for ((n = 1; n <= ATTEMPTS; n++)); do
+    if ((n <= 2)); then
+        log "attempt $n/$ATTEMPTS: driver reload"
+        unload_driver
+    else
+        log "attempt $n/$ATTEMPTS: driver reload + PCI remove/rescan"
+        unload_driver
+        pci_cycle
+    fi
+    timeout 30 modprobe iwlwifi 2>&1
+    if wait_healthy; then
+        log "recovered on attempt $n (nm state: '$(nm_state)')"
+        exit 0
+    fi
+done
+
+log "card still dead after $ATTEMPTS attempts"
+notify_failure
+exit 1

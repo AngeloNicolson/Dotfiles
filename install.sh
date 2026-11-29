@@ -744,10 +744,23 @@ mod_omen() {
     #   50-hp-keyboard-nosuspend.rules  keyboard USB autosuspend off (key drops)
     #   omen-kbd-backlight + sleep hook + service + acpi_call autoload
     #                                   EC backlight switch: on at boot and after resume
+    #   omen-lightbar + units + sleep hook + 50-omen-lightbar.rules
+    #                                   front light bar: off at boot and after resume unless
+    #                                   switched on in Settings → Power (polkit: start the
+    #                                   on/off oneshots without a password)
+    #   50-nvidia-powerd.rules          polkit: Settings → Power can start/stop
+    #                                   nvidia-powerd (GPU Dynamic Boost) without a password
+    #   wifi-resume-fix + service       revive the Wi-Fi card when it does not survive
+    #                                   suspend (8 tries, then a desktop notification)
     local f mode udev_changed=0
     for f in etc/udev/rules.d/70-omen-rgb.rules etc/udev/rules.d/50-hp-keyboard-nosuspend.rules \
              usr/local/bin/omen-kbd-backlight etc/systemd/system-sleep/omen-kbd-backlight \
-             etc/systemd/system/omen-kbd-backlight.service etc/modules-load.d/acpi_call.conf; do
+             etc/systemd/system/omen-kbd-backlight.service etc/modules-load.d/acpi_call.conf \
+             etc/polkit-1/rules.d/50-nvidia-powerd.rules \
+             usr/local/bin/omen-lightbar etc/systemd/system-sleep/omen-lightbar \
+             etc/systemd/system/omen-lightbar.service etc/systemd/system/omen-lightbar-on.service \
+             etc/systemd/system/omen-lightbar-off.service etc/polkit-1/rules.d/50-omen-lightbar.rules \
+             usr/local/bin/wifi-resume-fix etc/systemd/system/wifi-resume-fix.service; do
         case "$f" in usr/local/bin/*|etc/systemd/system-sleep/*) mode=755 ;; *) mode=644 ;; esac
         if cmp -s "$DOTFILES_DIR/system/$f" "/$f"; then
             skip "/$f"
@@ -765,12 +778,17 @@ mod_omen() {
 
     run sudo systemctl daemon-reload
     run sudo systemctl enable omen-kbd-backlight.service
+    run sudo systemctl enable wifi-resume-fix.service
+    run sudo systemctl enable omen-lightbar.service
     if [[ "$DRY_RUN" == "1" ]]; then
         info "(dry-run) would start omen-kbd-backlight.service"
     elif [[ -e /proc/acpi/call ]] || sudo modprobe acpi_call 2>/dev/null; then
         run sudo systemctl start omen-kbd-backlight.service \
             && success "EC backlight switch: on now, at boot and after resume" \
             || error "omen-kbd-backlight.service failed — see: systemctl status omen-kbd-backlight.service"
+        run sudo systemctl start omen-lightbar.service \
+            && success "Front light bar: $(/usr/local/bin/omen-lightbar status) now, at boot and after resume (Settings → Power)" \
+            || error "omen-lightbar.service failed — see: systemctl status omen-lightbar.service"
     else
         warn "acpi_call cannot load into the running kernel (kernel upgraded, reboot pending) — the backlight switch works from the next boot"
     fi
@@ -1087,6 +1105,8 @@ mod_doctor() {
         cmp -s "$DOTFILES_DIR/system/etc/udev/rules.d/50-hp-keyboard-nosuspend.rules" /etc/udev/rules.d/50-hp-keyboard-nosuspend.rules && d_ok "udev rule 50-hp-keyboard-nosuspend" || d_bad "keyboard autosuspend rule missing (key drops) — run: ./install.sh omen"
         [[ -x /usr/local/bin/omen-kbd-backlight && -x /etc/systemd/system-sleep/omen-kbd-backlight ]] && d_ok "EC backlight switch script + resume hook" || d_bad "EC backlight switch not installed (keyboard dark after boot/suspend) — run: ./install.sh omen"
         [[ "$(systemctl is-enabled omen-kbd-backlight.service 2>/dev/null)" == enabled ]] && d_ok "omen-kbd-backlight.service enabled" || d_bad "omen-kbd-backlight.service not enabled — run: ./install.sh omen"
+        [[ -x /usr/local/bin/wifi-resume-fix && "$(systemctl is-enabled wifi-resume-fix.service 2>/dev/null)" == enabled ]] && d_ok "wifi-resume-fix (Wi-Fi recovery after wake)" || d_bad "wifi-resume-fix not installed/enabled (Wi-Fi can stay dead after suspend) — run: ./install.sh omen"
+        [[ -x /usr/local/bin/omen-lightbar && "$(systemctl is-enabled omen-lightbar.service 2>/dev/null)" == enabled ]] && d_ok "omen-lightbar (front light bar: $(/usr/local/bin/omen-lightbar status))" || d_bad "omen-lightbar not installed/enabled (front light bar stays lit) — run: ./install.sh omen"
         [[ -e /proc/acpi/call ]] && d_ok "acpi_call loaded" || d_bad "acpi_call not loaded (package missing, or reboot pending after a kernel upgrade)"
         [[ "$(systemctl --user is-enabled keyboard-reactive.service 2>/dev/null)" == enabled ]] && d_ok "keyboard-reactive.service enabled" || d_bad "keyboard-reactive.service not enabled — run: ./install.sh services"
         [[ "$(systemctl --user is-active keyboard-reactive.service 2>/dev/null)" == active ]] && d_ok "keyboard-reactive.service active" || d_warn "keyboard-reactive.service not active (starts with the graphical session)"

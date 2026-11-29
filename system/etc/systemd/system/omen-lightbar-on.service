@@ -1,0 +1,7 @@
+[Unit]
+Description=Omen Max 16: switch the front light bar on (AGS Settings → Power)
+Documentation=file:///home/Angel/projects/personal/dotfiles/system/README.md
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/omen-lightbar on

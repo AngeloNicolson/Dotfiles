@@ -1,0 +1,12 @@
+[Unit]
+Description=Revive the Wi-Fi card if it did not survive suspend (8 tries, then notify)
+Documentation=file:///home/Angel/projects/personal/dotfiles/system/README.md
+After=suspend.target hibernate.target hybrid-sleep.target suspend-then-hibernate.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/wifi-resume-fix
+TimeoutStartSec=600
+
+[Install]
+WantedBy=suspend.target hibernate.target hybrid-sleep.target suspend-then-hibernate.target

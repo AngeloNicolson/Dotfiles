@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+# Omen Max 16 front light bar (the strip under the front edge). The firmware
+# lights it on every boot; this switches it off (the default here) or to a
+# static colour, and remembers the choice so boot and resume re-apply it.
+#
+#   omen-lightbar off | on [RRGGBB] | apply | status
+#
+#   off / on   switch now and save the choice (on keeps the last colour)
+#   apply      re-send the saved choice (boot service, resume hook); off if none
+#   status     print on|off (no root needed)
+#
+# Needs root and the acpi_call module, like omen-kbd-backlight. Same BIOS
+# method, \_SB.WMID.WMAA(0, 3, buffer):
+#   buffer = "SECU" | command u32 0x20009 | commandtype u32 11 | datasize u32 128 | data[128]
+#   data[1] effect (0 = static)  data[3] brightness 0..100  data[6] zone count (4)
+#   data[7..] one R,G,B triple per zone
+# (wire format from arfelious/omen-rgb-linux, lightbar.py). The stock hp-wmi
+# driver has no light bar support, hence the direct call.
+set -u
+CALL=/proc/acpi/call
+METHOD='\_SB.WMID.WMAA'
+DIR=/var/lib/omen-lightbar
+DEFAULT_COLOR=ff9900
+
+saved_state() { local s; s=$(cat "$DIR/state" 2>/dev/null); [ "$s" = on ] && echo on || echo off; }
+saved_color() {
+    local c; c=$(cat "$DIR/color" 2>/dev/null)
+    [[ "$c" =~ ^[0-9a-fA-F]{6}$ ]] && echo "${c,,}" || echo "$DEFAULT_COLOR"
+}
+
+need_root() { [ "$(id -u)" = 0 ] || { echo "omen-lightbar: run as root" >&2; exit 2; }; }
+need_call() {
+    [ -e "$CALL" ] || modprobe acpi_call 2>/dev/null
+    [ -e "$CALL" ] || { echo "omen-lightbar: $CALL missing (install acpi_call)" >&2; exit 3; }
+}
+
+# send <brightness 0..100> <rrggbb>: all four zones static in one colour
+send() {
+    local bright=$1 rgb=$2 data out pad
+    # the firmware swaps pure white for a purple; ask for fffffe instead
+    [ "$rgb" = ffffff ] && rgb=fffffe
+    data="000000$(printf '%02x' "$bright")000004${rgb}${rgb}${rgb}${rgb}"
+    printf -v pad '%*s' $((256 - ${#data})) ''
+    data+=${pad// /0}
+    printf '%s 0 3 b%s' "$METHOD" "53454355""09000200""0b000000""80000000""$data" > "$CALL" || return 1
+    out=$(tr -d '{} \n' < "$CALL")
+    case "$out" in
+        0x50,0x41,0x53,0x53,0x0,0x0,0x0,0x0*|0x50,0x41,0x53,0x53,0x00,0x00,0x00,0x00*) return 0 ;;
+    esac
+    echo "omen-lightbar: WMI call failed: $out" >&2
+    return 1
+}
+
+show() {   # show on|off  — the EC can lag a moment after resume, so retry
+    local i
+    for i in 1 2 3 4 5 6; do
+        if [ "$1" = on ]; then send 100 "$(saved_color)" && return 0
+        else send 0 000000 && return 0; fi
+        sleep 0.5
+    done 2>/dev/null
+    echo "omen-lightbar: could not switch the light bar $1" >&2
+    return 1
+}
+
+save() { mkdir -p "$DIR" && chmod 755 "$DIR" && printf '%s\n' "$2" > "$DIR/$1" && chmod 644 "$DIR/$1"; }
+
+case "${1:-}" in
+    status) saved_state; exit 0 ;;
+    off)    need_root; need_call; save state off; show off ;;
+    on)     need_root; need_call
+            if [ -n "${2:-}" ]; then
+                c=${2#\#}
+                [[ "$c" =~ ^[0-9a-fA-F]{6}$ ]] || { echo "omen-lightbar: colour must be RRGGBB" >&2; exit 64; }
+                save color "${c,,}"
+            fi
+            save state on; show on ;;
+    apply)  need_root; need_call; show "$(saved_state)" ;;
+    *) echo "usage: omen-lightbar off | on [RRGGBB] | apply | status" >&2; exit 64 ;;
+esac
