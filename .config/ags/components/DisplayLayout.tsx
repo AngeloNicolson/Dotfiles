@@ -45,9 +45,13 @@ interface Mon {
   scale: number
   transform: number   // 0-3 (rotation only; flipped variants not exposed)
   enabled: boolean
+  mirror: string      // name of the monitor this one duplicates, "" = its own screen
 }
 
-interface SavedMon { mode: string, x: number, y: number, scale: number, transform: number, enabled: boolean }
+interface SavedMon { mode: string, x: number, y: number, scale: number, transform: number, enabled: boolean, mirror?: string }
+
+// Takes up space in the layout: on, and not a duplicate of another screen.
+const placed = (m: Mon) => m.enabled && !m.mirror
 interface Saved { monitors: Record<string, SavedMon>, workspaces: Record<string, string> }
 
 // ── Geometry helpers ─────────────────────────────────────────────────────────
@@ -87,7 +91,7 @@ function scalesFor(mode: string, current: number): number[] {
 // overlapping any. Along the shared edge it keeps its position (clamped so the
 // edges actually touch) and magnetises to aligned edges/centres.
 function snapPlace(d: Mon, all: Mon[]) {
-  const others = all.filter((m) => m !== d && m.enabled)
+  const others = all.filter((m) => m !== d && placed(m))
   if (others.length === 0) { d.x = 0; d.y = 0; return }
   const [dw, dh] = logicalSize(d)
   const mag = Math.max(dw, dh) * 0.08
@@ -124,7 +128,7 @@ function snapPlace(d: Mon, all: Mon[]) {
 
 // Shift everything so the layout's top-left is 0,0 (Hyprland prefers it).
 function normalize(mons: Mon[]) {
-  const en = mons.filter((m) => m.enabled)
+  const en = mons.filter(placed)
   if (en.length === 0) return
   const minX = Math.min(...en.map((m) => m.x)), minY = Math.min(...en.map((m) => m.y))
   for (const m of en) { m.x -= minX; m.y -= minY }
@@ -139,8 +143,11 @@ function luaStr(s: string): string {
 function monitorLua(m: Mon): string {
   if (!m.enabled) return `hl.monitor({ output = ${luaStr(m.name)}, disabled = true })`
   const scale = Number(m.scale.toFixed(6))
+  // `mirror` and `disabled` are always written: Hyprland keeps either flag from
+  // an earlier rule unless the new one clears it (a screen stayed off/mirrored).
   return `hl.monitor({ output = ${luaStr(m.name)}, mode = ${luaStr(m.mode)}, ` +
-    `position = "${m.x}x${m.y}", scale = ${scale}, transform = ${m.transform} })`
+    `position = "${m.x}x${m.y}", scale = ${scale}, transform = ${m.transform}, ` +
+    `mirror = ${luaStr(m.mirror ?? "")}, disabled = false })`
 }
 
 // Lowest workspace pinned to a monitor becomes its default (shown on connect).
@@ -170,7 +177,7 @@ function renderLuaFile(mons: Mon[], allSaved: Record<string, SavedMon>, ws: Reco
   for (const m of mons) lines.push(monitorLua(m))
   for (const [name, s] of Object.entries(allSaved)) {
     if (live.has(name)) continue
-    lines.push(monitorLua({ name, desc: "", modes: [], ...s }))
+    lines.push(monitorLua({ name, desc: "", modes: [], ...s, mirror: s.mirror ?? "" }))
   }
   lines.push("", "-- Workspace → monitor pins")
   lines.push(...workspaceRulesLua(ws))
@@ -215,7 +222,11 @@ async function probeMonitors(): Promise<Mon[]> {
       scale: r.scale || 1,
       transform: (r.transform ?? 0) % 4,
       enabled: !r.disabled,
+      // mirrorOf is the source's numeric id ("none" when not mirroring)
+      mirror: raw.find((x) => String(x.id) === String(r.mirrorOf))?.name ?? "",
     }
+    // A mirroring monitor reports 0,0; keep where it sat for when it's split again.
+    if (m.mirror && s) Object.assign(m, { x: s.x, y: s.y })
     // A disabled monitor reports junk geometry; fall back to what we saved.
     if (r.disabled && s) Object.assign(m, { mode: modes.includes(s.mode) ? s.mode : cur, scale: s.scale, transform: s.transform })
     return m
@@ -263,7 +274,7 @@ export function DisplayLayout(embed = false) {
   // Canvas px ↔ logical px transform; frozen while dragging so nothing jumps.
   let view = { ratio: 0.1, ox: 0, oy: 0 }
   function computeView() {
-    const en = mons.filter((m) => m.enabled)
+    const en = mons.filter(placed)
     if (en.length === 0) return
     const rs = en.map(rectOf)
     const minX = Math.min(...rs.map((r) => r.x)), minY = Math.min(...rs.map((r) => r.y))
@@ -303,7 +314,7 @@ export function DisplayLayout(embed = false) {
   canvas.connect("draw", (_w: any, cr: any) => {
     if (!dragging) computeView()
     const { ratio, ox, oy } = view
-    for (const m of mons.filter((m) => m.enabled)) {
+    for (const m of mons.filter(placed)) {
       const r = rectOf(m)
       const x = ox + r.x * ratio, y = oy + r.y * ratio, w = r.w * ratio, h = r.h * ratio
       const tone = MON_COLORS[colorIdx(m.name)]
@@ -330,6 +341,12 @@ export function DisplayLayout(embed = false) {
       cr.showText(`${pw}×${ph} @${Math.round(Number(m.mode.split("@")[1] ?? 60))}Hz  ×${Number(m.scale.toFixed(3))}  ${ROTATIONS[m.transform]}`)
       cr.moveTo(x + px(12), y + h - px(12))
       cr.showText(`${r.w}×${r.h} at ${r.x},${r.y}`)
+      const copies = mons.filter((x) => x.enabled && x.mirror === m.name).map((x) => x.name)
+      if (copies.length) {
+        cr.setSourceRGBA(...color("fg_bright"))
+        cr.moveTo(x + px(12), y + px(54))
+        cr.showText(`MIRRORED ON ${copies.join(", ")}`)
+      }
 
       const wsList = Object.entries(pins)
         .filter(([, mon]) => mon === m.name)
@@ -349,7 +366,7 @@ export function DisplayLayout(embed = false) {
   function hit(ex: number, ey: number): Mon | null {
     const { ratio, ox, oy } = view
     for (const m of [...mons].reverse()) {
-      if (!m.enabled) continue
+      if (!placed(m)) continue
       const r = rectOf(m)
       const x = ox + r.x * ratio, y = oy + r.y * ratio
       if (ex >= x && ex <= x + r.w * ratio && ey >= y && ey <= y + r.h * ratio) return m
@@ -413,7 +430,7 @@ export function DisplayLayout(embed = false) {
   function changed() {
     const m = mons.find((m) => m.name === selected)
     // Size changed → re-seat it against its neighbours.
-    if (m?.enabled) snapPlace(m, mons)
+    if (m && placed(m)) snapPlace(m, mons)
     normalize(mons)
     rebuildPanel()
     canvas.queue_draw()
@@ -443,7 +460,7 @@ export function DisplayLayout(embed = false) {
           hexpand
           onClicked={() => { selected = m.name; rebuildPanel(); canvas.queue_draw() }}
         >
-          <label label={m.enabled ? m.name : `${m.name} (OFF)`} />
+          <label label={!m.enabled ? `${m.name} (OFF)` : m.mirror ? `${m.name} (MIRROR)` : m.name} />
         </button> as Gtk.Widget)
     }
 
@@ -467,7 +484,15 @@ export function DisplayLayout(embed = false) {
         () => { m.transform = (m.transform + 3) % 4; changed() },
         () => { m.transform = (m.transform + 1) % 4; changed() }))
 
-      const lastOn = m.enabled && mons.filter((x) => x.enabled).length === 1
+      // Start just right of the layout; changed() then snaps it into place.
+      const seatRight = (x: Mon) => {
+        x.x = Math.max(0, ...mons.filter((o) => placed(o) && o !== x).map((o) => rectOf(o).x + rectOf(o).w))
+      }
+      // Screens duplicating `src` go back to being their own screen.
+      const releaseCopies = (src: Mon) => {
+        for (const x of mons) if (x.mirror === src.name) { x.mirror = ""; seatRight(x); snapPlace(x, mons) }
+      }
+      const lastOn = placed(m) && mons.filter(placed).length === 1
       settings.add(
         <box name="displays-setting-row">
           <label name="displays-setting-label" label="POWER" xalign={0} />
@@ -478,14 +503,30 @@ export function DisplayLayout(embed = false) {
             sensitive={!lastOn}
             onClicked={() => {
               m.enabled = !m.enabled
-              // Re-enabled screens start just right of the layout, then snap.
-              if (m.enabled) m.x = Math.max(0, ...mons.filter((x) => x.enabled && x !== m).map((x) => rectOf(x).x + rectOf(x).w))
+              m.mirror = ""
+              if (m.enabled) seatRight(m)
+              else releaseCopies(m)
               changed()
             }}
           >
             <label label={lastOn ? "ON (ONLY SCREEN)" : m.enabled ? "ON" : "OFF"} />
           </button>
         </box> as Gtk.Widget)
+
+      // MIRROR: show the same picture as another screen (OFF = its own screen).
+      if (m.enabled) {
+        const targets = ["", ...mons.filter((x) => x !== m && placed(x)).map((x) => x.name)]
+        const ti = Math.max(0, targets.indexOf(m.mirror))
+        const setMirror = (name: string) => {
+          m.mirror = name
+          if (name) releaseCopies(m)
+          else seatRight(m)
+          changed()
+        }
+        settings.add(stepper("MIRROR", m.mirror ? `→ ${m.mirror}` : targets.length > 1 ? "OFF" : "OFF (ONLY SCREEN)",
+          () => setMirror(targets[(ti - 1 + targets.length) % targets.length]),
+          () => setMirror(targets[(ti + 1) % targets.length])))
+      }
     }
 
     for (let i = 1; i <= WORKSPACES; i++) {
@@ -532,12 +573,13 @@ export function DisplayLayout(embed = false) {
   // ── Apply / revert ──
   async function pushLive(target: Mon[], ws: Record<string, string>) {
     // Enable/position first, disable last, so there's never zero outputs.
-    const order = [...target.filter((m) => m.enabled), ...target.filter((m) => !m.enabled)]
+    // Mirrors after the screens they copy.
+    const order = [...target.filter(placed), ...target.filter((m) => m.enabled && m.mirror), ...target.filter((m) => !m.enabled)]
     await hyprEval(order.map(monitorLua).join("\n"))
     await hyprEval(workspaceRulesLua(ws).join("\n") || "do end")
     // Give the outputs a moment to reconfigure, then move existing workspaces.
     await new Promise((r) => GLib.timeout_add(GLib.PRIORITY_DEFAULT, 400, () => { r(null); return GLib.SOURCE_REMOVE }))
-    const live = new Set(target.filter((m) => m.enabled).map((m) => m.name))
+    const live = new Set(target.filter(placed).map((m) => m.name))
     // Only existing workspaces can move; the rules cover ones created later.
     const existing = new Set<string>((await hyprJson("workspaces").catch(() => [])).map((w: any) => String(w.id)))
     const moves = Object.entries(ws)
@@ -571,7 +613,7 @@ export function DisplayLayout(embed = false) {
   function saveFiles(list: Mon[], ws: Record<string, string>) {
     const saved = loadSaved()
     for (const m of list) {
-      saved.monitors[m.name] = { mode: m.mode, x: m.x, y: m.y, scale: m.scale, transform: m.transform, enabled: m.enabled }
+      saved.monitors[m.name] = { mode: m.mode, x: m.x, y: m.y, scale: m.scale, transform: m.transform, enabled: m.enabled, mirror: m.mirror }
     }
     saved.workspaces = { ...ws }
     writeFile(JSON_PATH, JSON.stringify(saved, null, 2))
@@ -640,7 +682,7 @@ export function DisplayLayout(embed = false) {
       const focused = (await hyprJson("monitors").catch(() => [])).find((m: any) => m.focused)
       selected = focused?.name ?? mons[0]?.name ?? ""
     }
-    setStatus(`${mons.filter((m) => m.enabled).length} SCREEN(S) · DRAG TO ARRANGE`)
+    setStatus(`${mons.filter(placed).length} SCREEN(S) · DRAG TO ARRANGE`)
     rebuildPanel()
     canvas.queue_draw()
   }
@@ -783,7 +825,7 @@ export function DisplaysPanel() {
   }
 
   map.connect("draw", (_w: any, cr: any) => {
-    const en = mons.filter((m) => m.enabled)
+    const en = mons.filter(placed)
     if (en.length === 0) return false
     const rs = en.map(rectOf)
     const minX = Math.min(...rs.map((r) => r.x)), minY = Math.min(...rs.map((r) => r.y))
@@ -827,7 +869,7 @@ export function DisplaysPanel() {
           <box name="dsp-row" class={`mon-${mons.indexOf(m) % MON_COLORS.length}`}>
             <label name="dsp-name" label={m.name} xalign={0} />
             <label name="dsp-mode" hexpand xalign={0}
-              label={m.enabled ? `${pw}×${ph} ${hz}Hz ×${Number(m.scale.toFixed(2))}` : "OFF"} />
+              label={!m.enabled ? "OFF" : m.mirror ? `MIRRORS ${m.mirror}` : `${pw}×${ph} ${hz}Hz ×${Number(m.scale.toFixed(2))}`} />
             <label name="dsp-ws" label={ws.length ? `WS ${ws.join(" ")}` : ""} />
           </box> as Gtk.Widget)
       }
