@@ -311,7 +311,8 @@ the terminal-side keys (foot, tmux, fish, Neovim) and `keys <word>` filters.
 | `Super + 1–7` | Go to workspace |
 | `Super + Scroll` | Next / previous workspace |
 | `Super + B / D / M / S` | Toggle the browser / document / media / plain scratchpad |
-| `Super + N` | Neovim workspace (`open_nvim_workspace.sh`) |
+| `Super + N` | Notes: nvim in the Study-Vault, starting in yazi (`open_special_term.sh`) |
+| `Super + C` | Candor planner |
 | `Super + G` | Toggle the Kondor scratchpad |
 | `Super + Shift + H/J/K/L` | Move window |
 | `Super + Shift + 1–7` | Send window to workspace (stay) |
@@ -328,8 +329,6 @@ the terminal-side keys (foot, tmux, fish, Neovim) and `keys <word>` filters.
 
 | Key | Action |
 |-----|--------|
-| `Super + Q` | Show / hide the sidebar |
-| `Super + Tab` / `Super + Shift + Tab` | Next / previous sidebar page |
 | `Super + Space` | App launcher (rofi) |
 | `Super + A` | Destination menu (fullscreen launcher) |
 | `Super + Shift + A` | Galaxy overlay |

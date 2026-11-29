@@ -3,6 +3,17 @@
 # works on any laptop. Optional host overrides (set in custom/env.conf):
 #   LAPTOP_SCALE  laptop panel scale on re-enable (default: auto = DPI-based)
 #   LAPTOP_MODE   laptop panel mode on re-enable  (default: preferred)
+#
+#   lid-switch.sh close   lid shut: with an external screen connected the laptop
+#                         becomes a docked box (its workspaces move to the
+#                         external, the panel is disabled); otherwise the panel
+#                         just blanks.
+#   lid-switch.sh open    panel back on, workspaces restored.
+#   lid-switch.sh sync    re-check after a monitor was plugged/unplugged or the
+#                         config reloaded (hooked up in hyprland.lua), so docked
+#                         mode also kicks in when the screen is connected after
+#                         the lid was shut, and the panel comes back if the
+#                         external is pulled while docked.
 source "$(dirname "$0")/monitor-helpers.sh"
 source "$(dirname "$0")/hypr-compat.sh"   # hypr_monitor / hypr_dispatch: .conf + Lua sessions
 
@@ -14,7 +25,37 @@ LAPTOP_MODE="${LAPTOP_MODE:-preferred}"
 EXTERNAL="$(mon_first_external)"
 STATE_FILE="${XDG_RUNTIME_DIR:-/tmp}/hypr-lid-moved-workspaces"
 
-if [ "$1" = "open" ]; then
+# open | closed. LID_STATE_OVERRIDE is for testing without touching the lid.
+lid_state() {
+    if [ -n "${LID_STATE_OVERRIDE:-}" ]; then echo "$LID_STATE_OVERRIDE"; return; fi
+    if grep -qs closed /proc/acpi/button/lid/*/state; then echo closed; else echo open; fi
+}
+
+ACTION="$1"
+if [ "$ACTION" = "sync" ]; then
+    # One at a time; events arrive in bursts and before the outputs settle.
+    exec 9>"${XDG_RUNTIME_DIR:-/tmp}/hypr-lid-sync.lock"
+    flock -n 9 || exit 0
+    sleep 0.7
+    EXTERNAL="$(mon_first_external)"
+    [ "$(lid_state)" = "closed" ] || exit 0   # lid open: the open bind owns that
+    if mon_connected "$LAPTOP"; then
+        # Panel is live behind a shut lid (external just plugged in, or a config
+        # reload re-enabled it): dock, if there is a screen to dock to.
+        [ -n "$EXTERNAL" ] || exit 0
+        ACTION=close
+    elif [ -z "$EXTERNAL" ]; then
+        # Docked and the external went away: bring the panel back (blanked), so
+        # there is an output again and opening the lid shows a picture.
+        hypr_eval "hl.monitor({ output = $(hypr_lua_str "$LAPTOP"), disabled = false })"
+        hypr_dispatch "dpms off $LAPTOP" "hl.dsp.dpms({ action = \"off\", monitor = $(hypr_lua_str "$LAPTOP") })"
+        exit 0
+    else
+        exit 0   # already docked
+    fi
+fi
+
+if [ "$ACTION" = "open" ]; then
     DISPLAYS_LUA="$HOME/.config/hypr/custom/displays.lua"
     if [ -f "$DISPLAYS_LUA" ] && hypr_is_lua && grep -q "output = \"$LAPTOP\"" "$DISPLAYS_LUA"; then
         # A layout saved by the AGS display arranger wins. Apply it directly —
@@ -29,6 +70,11 @@ if [ "$1" = "open" ]; then
             hypr_monitor "$EXTERNAL,preferred,${x}x0,1"
         fi
     fi
+    # Under Lua, 'close' set disabled = true on the panel's rule, and a later
+    # hl.monitor() that doesn't mention the flag leaves it set, so the panel
+    # stayed off after reopening. Clear it explicitly; mode/position/scale
+    # from the rule above are kept.
+    hypr_eval "hl.monitor({ output = $(hypr_lua_str "$LAPTOP"), disabled = false })"
     hypr_dispatch "dpms on $LAPTOP" "hl.dsp.dpms({ action = \"on\", monitor = $(hypr_lua_str "$LAPTOP") })"
     # Move back exactly the workspaces we relocated when the lid closed.
     if [ -f "$STATE_FILE" ]; then
@@ -42,13 +88,19 @@ else
         # External present: move the laptop's workspaces onto it (recording them
         # so 'open' can restore them), then disable the panel.
         : > "$STATE_FILE"
+        # Numbered workspaces only: special workspaces have no id, and "null"
+        # here turned into "move the focused workspace" on both close and open.
         hyprctl workspaces -j | jq -r --arg m "$LAPTOP" \
-            '.[] | select(.monitor == $m) | .id' | while read -r ws; do
+            '.[] | select(.monitor == $m and (.id | type == "number")) | .id' | while read -r ws; do
             echo "$ws" >> "$STATE_FILE"
             hypr_dispatch "moveworkspacetomonitor $ws $EXTERNAL" "hl.dsp.workspace.move({ workspace = $ws, monitor = $(hypr_lua_str "$EXTERNAL") })"
         done
         hypr_monitor "$LAPTOP,disable"
-        hypr_monitor "$EXTERNAL,preferred,0x0,1"
+        # Keep the external's mode/scale from a saved arranger layout; only fall
+        # back to preferred@0x0 when there is none.
+        if ! grep -qs "output = \"$EXTERNAL\"" "$HOME/.config/hypr/custom/displays.lua"; then
+            hypr_monitor "$EXTERNAL,preferred,0x0,1"
+        fi
     else
         # No external — just blank the panel.
         hypr_dispatch "dpms off $LAPTOP" "hl.dsp.dpms({ action = \"off\", monitor = $(hypr_lua_str "$LAPTOP") })"
