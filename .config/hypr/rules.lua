@@ -21,7 +21,8 @@ hl.workspace_rule({ workspace = "special:browser",  gaps_in = 24, gaps_out = 64 
 hl.workspace_rule({ workspace = "special:document", gaps_in = 24, gaps_out = 64 })
 hl.workspace_rule({ workspace = "special:media",    gaps_in = 24, gaps_out = 64 })
 hl.workspace_rule({ workspace = "special:kondor",   gaps_in = 8,  gaps_out = 16 })
-hl.workspace_rule({ workspace = "special:nvim",     gaps_in = 8,  gaps_out = 16 })
+hl.workspace_rule({ workspace = "special:notes",    gaps_in = 8,  gaps_out = 16 })
+hl.workspace_rule({ workspace = "special:candor",   gaps_in = 8,  gaps_out = 16 })
 
 -- Route apps to special workspaces
 hl.window_rule({ match = { class = "firefox" }, workspace = "special:browser silent" })
@@ -40,7 +41,8 @@ hl.window_rule({ match = { class = "^xdg-desktop-portal-gtk$" }, float = true, w
 hl.window_rule({ match = { class = "org.pwmt.zathura" }, workspace = "special:document silent" })
 hl.window_rule({ match = { class = "mpv" },              workspace = "special:media silent" })
 hl.window_rule({ match = { class = "blender" },          workspace = "special:kondor silent", tile = true, maximize = true })
-hl.window_rule({ match = { class = "^nvim-terminal$" },  workspace = "special:nvim silent",   tile = true, maximize = true })
+hl.window_rule({ match = { class = "^notes-terminal$" }, workspace = "special:notes silent",  tile = true, maximize = true })
+hl.window_rule({ match = { class = "^candor-terminal$" }, workspace = "special:candor silent", tile = true, maximize = true })
 
 -- ╻  ┏━┓╻ ╻┏━╸┏━┓   ┏━┓╻ ╻╻  ┏━╸┏━┓
 -- ┃  ┣━┫┗┳┛┣╸ ┣┳┛   ┣┳┛┃ ┃┃  ┣╸ ┗━┓
@@ -58,6 +60,8 @@ hl.layer_rule({ match = { namespace = "settings" }, blur = true, ignore_alpha = 
 
 -- AGS edge sidebar: blur behind the panel when the theme makes it translucent (look.panelAlpha).
 hl.layer_rule({ match = { namespace = "edge-tab" }, blur = true, ignore_alpha = 0.2 })
+-- AGS FRAME bar: same, the band + rail backdrop blurs like a terminal when translucent.
+hl.layer_rule({ match = { namespace = "frame-backdrop" }, blur = true, ignore_alpha = 0.2 })
 
 -- AGS wallpaper carousel (SUPER+W): the strips appear instantly (no_anim) over
 -- a separate frosted backdrop layer that fades in — blur included — over 1.7s.

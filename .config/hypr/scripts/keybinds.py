@@ -57,7 +57,7 @@ APP_NAMES = {
 }
 
 SCRIPT_NAMES = [
-    ("open_nvim_workspace", "Neovim workspace"), ("rotate_external", "Rotate external monitor"),
+    ("open_special_term.sh candor", "Candor planner"), ("open_special_term.sh notes", "Notes (nvim in the vault)"), ("rotate_external", "Rotate external monitor"),
     ("brightnesscontrol.sh i", "Brightness up"), ("brightnesscontrol.sh d", "Brightness down"),
     ("systemctl suspend", "Suspend"), ("armorpaint", "ArmorPaint"),
     ("yt-x.sh", "yt-x (YouTube in the terminal)"), ("wlogout.sh", "Power menu (logout / reboot / shutdown)"),

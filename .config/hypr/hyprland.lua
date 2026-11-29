@@ -30,6 +30,15 @@ hl.monitor({ output = "", mode = "preferred", position = "auto", scale = 1 })
 hl.bind("switch:on:Lid Switch",  hl.dsp.exec_cmd("~/.config/hypr/scripts/lid-switch.sh close"), { locked = true })
 hl.bind("switch:off:Lid Switch", hl.dsp.exec_cmd("~/.config/hypr/scripts/lid-switch.sh open"),  { locked = true })
 
+-- Docked mode: lid shut + an external screen = the external is the only screen.
+-- The binds above cover the lid itself; this covers the screen being plugged in
+-- or pulled while the lid is already shut, and a config reload (which re-applies
+-- the saved layout and would turn the panel back on behind the lid).
+local function lid_sync() hl.exec_cmd("~/.config/hypr/scripts/lid-switch.sh sync") end
+hl.on("monitor.added", lid_sync)
+hl.on("monitor.removed", lid_sync)
+hl.on("config.reloaded", lid_sync)
+
 -- ╻  ┏━┓╻ ╻┏┓╻┏━╸╻ ╻
 -- ┃  ┣━┫┃ ┃┃┗┫┃  ┣━┫
 -- ┗━╸╹ ╹┗━┛╹ ╹┗━╸╹ ╹

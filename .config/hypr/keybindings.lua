@@ -36,7 +36,9 @@ bind(mainMod, "mouse_up",   dsp.focus({ workspace = "e-1" }))
 bind(mainMod, "B", dsp.workspace.toggle_special("browser"))
 bind(mainMod, "D", dsp.workspace.toggle_special("document"))
 bind(mainMod, "M", dsp.workspace.toggle_special("media"))
-bind(mainMod, "N", dsp.exec_cmd("~/.config/hypr/scripts/open_nvim_workspace.sh"))
+-- Terminal apps in their own scratchpad (started on first press)
+bind(mainMod, "C", dsp.exec_cmd("~/.config/hypr/scripts/open_special_term.sh candor Candor candor"))
+bind(mainMod, "N", dsp.exec_cmd("~/.config/hypr/scripts/open_special_term.sh notes Notes ~/.config/hypr/scripts/notes.sh"))
 bind(mainMod, "S", dsp.workspace.toggle_special())
 
 -- ── Move & Send (SUPER + SHIFT + HJKL / 1-7) ───────────────────────────────
@@ -53,7 +55,7 @@ end
 bind(mainMod .. " + SHIFT", "B", dsp.window.move({ workspace = "special:browser",  follow = false }))
 bind(mainMod .. " + SHIFT", "D", dsp.window.move({ workspace = "special:document", follow = false }))
 bind(mainMod .. " + SHIFT", "M", dsp.window.move({ workspace = "special:media",    follow = false }))
-bind(mainMod .. " + SHIFT", "N", dsp.window.move({ workspace = "special:nvim",     follow = false }))
+bind(mainMod .. " + SHIFT", "N", dsp.window.move({ workspace = "special:notes",    follow = false }))
 bind(mainMod .. " + SHIFT", "S", dsp.window.move({ workspace = "special",          follow = false }))
 
 -- ── Window Properties (SUPER + CTRL) ────────────────────────────────────────
@@ -81,9 +83,6 @@ bind(mainMod, "mouse:273", dsp.window.resize(), { mouse = true })
 -- ── Desktop UI (SUPER) ──────────────────────────────────────────────────────
 
 -- AGS
-bind(mainMod,             "Q",   dsp.exec_cmd("ags request toggle-bar"))
-bind(mainMod,             "Tab", dsp.exec_cmd("ags request cycle-sidebar"))
-bind(mainMod .. " + SHIFT", "Tab", dsp.exec_cmd("ags request cycle-sidebar-back"))
 bind(mainMod,             "G",   dsp.workspace.toggle_special("kondor"))
 bind(mainMod,             "T",   dsp.exec_cmd("ags request toggle-periodic-table"))
 bind(mainMod .. " + SHIFT", "P",   dsp.exec_cmd("ags request toggle-displays")) -- arrange screens / pin workspaces
