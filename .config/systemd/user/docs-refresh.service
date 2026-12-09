@@ -1,0 +1,10 @@
+[Unit]
+Description=Update the reference docs Neovim shows (cppman C++ pages, Vulkan pages)
+# Script and details: ~/.config/nvim/scripts/docs-refresh.sh
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=%h/.config/nvim/scripts/docs-refresh.sh
+Nice=15
+IOSchedulingClass=idle

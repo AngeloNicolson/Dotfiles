@@ -6,8 +6,9 @@
 #
 #   lid-switch.sh close   lid shut: with an external screen connected the laptop
 #                         becomes a docked box (its workspaces move to the
-#                         external, the panel is disabled); otherwise the panel
-#                         just blanks.
+#                         external, the panel is disabled); otherwise the
+#                         session locks and the panel blanks. It never suspends
+#                         (lid-inhibit.sh); suspend is manual only.
 #   lid-switch.sh open    panel back on, workspaces restored.
 #   lid-switch.sh sync    re-check after a monitor was plugged/unplugged or the
 #                         config reloaded (hooked up in hyprland.lua), so docked
@@ -47,6 +48,8 @@ if [ "$ACTION" = "sync" ]; then
     elif [ -z "$EXTERNAL" ]; then
         # Docked and the external went away: bring the panel back (blanked), so
         # there is an output again and opening the lid shows a picture.
+        # Lid shut with no screen left: lock, same as a plain lid close.
+        loginctl lock-session
         hypr_eval "hl.monitor({ output = $(hypr_lua_str "$LAPTOP"), disabled = false })"
         hypr_dispatch "dpms off $LAPTOP" "hl.dsp.dpms({ action = \"off\", monitor = $(hypr_lua_str "$LAPTOP") })"
         exit 0
@@ -76,6 +79,21 @@ if [ "$ACTION" = "open" ]; then
     # from the rule above are kept.
     hypr_eval "hl.monitor({ output = $(hypr_lua_str "$LAPTOP"), disabled = false })"
     hypr_dispatch "dpms on $LAPTOP" "hl.dsp.dpms({ action = \"on\", monitor = $(hypr_lua_str "$LAPTOP") })"
+    # Omen Max 16: the EC keyboard-backlight switch does not come on when the
+    # boot service ran behind a shut lid, so ask again now that it is open (and
+    # once more for a slow EC). Root oneshot, allowed by polkit rule
+    # 50-omen-kbd-backlight.rules; a silent no-op on machines without the unit.
+    # Switching the keyboard backlight on (or just opening the lid) also relights
+    # the front light bar, so re-send its saved state afterwards (off unless it
+    # was switched on in Settings → Power; polkit rule 50-omen-lightbar.rules).
+    ( for delay in 0 2; do
+          sleep "$delay"
+          systemctl --no-ask-password start omen-kbd-backlight.service
+      done
+      if command -v omen-lightbar >/dev/null; then
+          sleep 0.5
+          systemctl --no-ask-password start "omen-lightbar-$(omen-lightbar status).service"
+      fi ) >/dev/null 2>&1 &
     # Move back exactly the workspaces we relocated when the lid closed.
     if [ -f "$STATE_FILE" ]; then
         while read -r ws; do
@@ -102,7 +120,9 @@ else
             hypr_monitor "$EXTERNAL,preferred,0x0,1"
         fi
     else
-        # No external — just blank the panel.
+        # No external — lock and blank the panel. No suspend: that is manual
+        # only (lid-inhibit.sh keeps logind from doing it on lid close).
+        loginctl lock-session
         hypr_dispatch "dpms off $LAPTOP" "hl.dsp.dpms({ action = \"off\", monitor = $(hypr_lua_str "$LAPTOP") })"
     fi
 fi

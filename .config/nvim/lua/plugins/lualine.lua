@@ -41,6 +41,7 @@ return {
 						},
 					},
 					lualine_x = {
+						{ function() return "OG" end, cond = require("config.og").on },
 						{
 							require("lazy.status").updates,
 							cond = require("lazy.status").has_updates,

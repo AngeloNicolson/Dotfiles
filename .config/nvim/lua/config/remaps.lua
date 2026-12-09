@@ -53,6 +53,25 @@ vim.keymap.set("n", "<leader>bx", function()
 	vim.keymap.set("n", "q", "<cmd>bd!<CR>", { buffer = true, desc = "Close build output" })
 end, { desc = "Build/run current C/C++ file" })
 
+-- Esc Esc leaves terminal mode in build / run / debug terminals. Not in the
+-- full-screen TUIs (lazygit, yazi), where a mapped Esc would lag by timeoutlen.
+vim.api.nvim_create_autocmd("TermOpen", {
+	group = vim.api.nvim_create_augroup("term-escape", { clear = true }),
+	callback = function(ev)
+		vim.schedule(function()
+			if not vim.api.nvim_buf_is_valid(ev.buf) then
+				return
+			end
+			local name = vim.api.nvim_buf_get_name(ev.buf)
+			local ft = vim.bo[ev.buf].filetype
+			if ft == "lazygit" or ft == "yazi" or name:find("lazygit") or name:find("yazi") then
+				return
+			end
+			vim.keymap.set("t", "<Esc><Esc>", [[<C-\><C-n>]], { buffer = ev.buf, desc = "Leave terminal mode" })
+		end)
+	end,
+})
+
 -- <leader>w is the Tools group (ccc colour picker, undotree);
 -- native <C-w> stays the window-command prefix.
 
@@ -62,5 +81,12 @@ vim.keymap.set("n", "<leader>hh", "<cmd>Telescope help_tags<CR>", { desc = "Help
 vim.keymap.set("n", "<leader>he", "<cmd>Noice errors<CR>", { desc = "Help error history" })
 vim.keymap.set("n", "<leader>hm", "<cmd>Noice history<CR>", { desc = "Help message history" })
 -- <leader>hb (buffer keymaps) lives in plugins/init.lua with which-key.
+
+vim.keymap.set("n", "<leader>lh", function()
+	require("config.cppdocs").open()
+end, { desc = "Reference page for the symbol (C++ / Vulkan)" })
+vim.keymap.set("n", "<leader>lH", function()
+	require("config.cppdocs").open_check()
+end, { desc = "Open the page about the warning here (clang-tidy)" })
 
 vim.keymap.set("n", "<leader>am", "<cmd>AIModels<CR>", { desc = "AI model select (CodeCompanion)" })

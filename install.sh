@@ -617,8 +617,9 @@ mod_services() {
     # shipped but left out here stays opt-in (enable it by hand).
     #   bluetooth-autoconnect.service  reconnect trusted BT devices at login
     #   monolith-reindex.timer         nightly retrieval-index rebuild (needs monolith-tui)
+    #   docs-refresh.timer             monthly check of the docs behind nvim <leader>lh (cppman, Vulkan)
     #   keyboard-reactive.service      Omen Max 16 only (machine profile)
-    local -a units=(bluetooth-autoconnect.service monolith-reindex.timer)
+    local -a units=(bluetooth-autoconnect.service monolith-reindex.timer docs-refresh.timer)
     is_omen && units+=(keyboard-reactive.service)
     local svc
     for svc in "${units[@]}"; do
@@ -750,10 +751,15 @@ mod_omen() {
     #                                   on/off oneshots without a password)
     #   50-nvidia-powerd.rules          polkit: Settings → Power can start/stop
     #                                   nvidia-powerd (GPU Dynamic Boost) without a password
+    #   50-omen-kbd-backlight.rules     polkit: lid-switch.sh can start the backlight
+    #                                   oneshot on lid open without a password
+    #   50-wifi-no-d3cold.rules         keep the Wi-Fi card powered in suspend (its PCIe
+    #                                   link never came back from D3cold)
     #   wifi-resume-fix + service       revive the Wi-Fi card when it does not survive
     #                                   suspend (8 tries, then a desktop notification)
     local f mode udev_changed=0
     for f in etc/udev/rules.d/70-omen-rgb.rules etc/udev/rules.d/50-hp-keyboard-nosuspend.rules \
+             etc/udev/rules.d/50-wifi-no-d3cold.rules etc/polkit-1/rules.d/50-omen-kbd-backlight.rules \
              usr/local/bin/omen-kbd-backlight etc/systemd/system-sleep/omen-kbd-backlight \
              etc/systemd/system/omen-kbd-backlight.service etc/modules-load.d/acpi_call.conf \
              etc/polkit-1/rules.d/50-nvidia-powerd.rules \
@@ -773,6 +779,7 @@ mod_omen() {
     if [[ $udev_changed -eq 1 ]]; then
         run sudo udevadm control --reload
         run sudo udevadm trigger --subsystem-match=usb --subsystem-match=hidraw --subsystem-match=input
+        run sudo udevadm trigger --subsystem-match=pci --attr-match=class=0x028000   # 50-wifi-no-d3cold
     fi
     success "udev rules in place"
 
@@ -802,6 +809,14 @@ mod_nvim() {
     if ! command -v nvim &>/dev/null; then
         warn "nvim not installed — run packages module first"
         return 0
+    fi
+    # Markdown formatter with the plugins that keep Obsidian notes intact (the bare
+    # one mangles wikilinks, math, frontmatter and tables) — see .config/nvim/README.md.
+    if command -v uv &>/dev/null; then
+        run uv tool install --quiet mdformat --with mdformat-gfm --with mdformat-wikilink --with mdformat-myst \
+            && success "mdformat (+gfm, wikilink, myst)" || warn "mdformat install failed — markdown formatting unavailable in nvim"
+    else
+        warn "uv not installed — skipping mdformat (markdown formatting in nvim)"
     fi
     # `Lazy! restore` installs exactly the versions in lazy-lock.json (tracked),
     # so a new machine gets the same plugin set as the last working one.
@@ -1105,6 +1120,8 @@ mod_doctor() {
         cmp -s "$DOTFILES_DIR/system/etc/udev/rules.d/50-hp-keyboard-nosuspend.rules" /etc/udev/rules.d/50-hp-keyboard-nosuspend.rules && d_ok "udev rule 50-hp-keyboard-nosuspend" || d_bad "keyboard autosuspend rule missing (key drops) — run: ./install.sh omen"
         [[ -x /usr/local/bin/omen-kbd-backlight && -x /etc/systemd/system-sleep/omen-kbd-backlight ]] && d_ok "EC backlight switch script + resume hook" || d_bad "EC backlight switch not installed (keyboard dark after boot/suspend) — run: ./install.sh omen"
         [[ "$(systemctl is-enabled omen-kbd-backlight.service 2>/dev/null)" == enabled ]] && d_ok "omen-kbd-backlight.service enabled" || d_bad "omen-kbd-backlight.service not enabled — run: ./install.sh omen"
+        [[ -e /etc/polkit-1/rules.d/50-omen-kbd-backlight.rules ]] && d_ok "polkit rule 50-omen-kbd-backlight (backlight on lid open)" || d_bad "polkit rule 50-omen-kbd-backlight missing (keyboard dark when the lid opens after a lid-shut boot) — run: ./install.sh omen"
+        [[ "$(cat /sys/bus/pci/devices/*/class 2>/dev/null | grep -c '^0x028000')" == 0 || "$(for d in /sys/bus/pci/devices/*; do [[ "$(cat "$d/class")" == 0x028000 ]] && cat "$d/d3cold_allowed"; done | sort -u)" == 0 ]] && d_ok "Wi-Fi card kept out of D3cold (survives suspend)" || d_bad "Wi-Fi card may be powered off in suspend (dead until reboot) — run: ./install.sh omen"
         [[ -x /usr/local/bin/wifi-resume-fix && "$(systemctl is-enabled wifi-resume-fix.service 2>/dev/null)" == enabled ]] && d_ok "wifi-resume-fix (Wi-Fi recovery after wake)" || d_bad "wifi-resume-fix not installed/enabled (Wi-Fi can stay dead after suspend) — run: ./install.sh omen"
         [[ -x /usr/local/bin/omen-lightbar && "$(systemctl is-enabled omen-lightbar.service 2>/dev/null)" == enabled ]] && d_ok "omen-lightbar (front light bar: $(/usr/local/bin/omen-lightbar status))" || d_bad "omen-lightbar not installed/enabled (front light bar stays lit) — run: ./install.sh omen"
         [[ -e /proc/acpi/call ]] && d_ok "acpi_call loaded" || d_bad "acpi_call not loaded (package missing, or reboot pending after a kernel upgrade)"

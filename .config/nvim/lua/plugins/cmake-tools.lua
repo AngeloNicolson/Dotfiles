@@ -16,7 +16,22 @@ return {
 			target = vim.uv.cwd,
 		},
 		cmake_build_options = {},
-		cmake_executor = { name = "overseer" },
+		-- Builds: compiler errors land in the quickfix list, which opens only when
+		-- the build fails. ]q / [q walk the errors.
+		cmake_executor = {
+			name = "overseer",
+			opts = {
+				new_task_opts = {
+					-- plain buffer, not a terminal: a terminal wraps long lines at the
+					-- window width, which cut file paths in half before they were parsed
+					strategy = { "jobstart", use_terminal = false },
+					components = {
+						"default",
+						{ "on_output_quickfix", items_only = true, open_on_exit = "failure", tail = false },
+					},
+				},
+			},
+		},
 		cmake_runner = { name = "overseer" },
 		cmake_dap_configuration = {
 			name = "cpp",

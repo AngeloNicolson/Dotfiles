@@ -3,7 +3,15 @@ return {
 	-- Prefix ownership: <leader>o (Open/Tasks)
 	cmd = { "Other", "OtherSplit", "OtherVSplit", "OtherClear" },
 	keys = {
-		{ "<leader>oo", "<cmd>Other<cr>", desc = "Open related file" },
+		{ "<leader>oo", function()
+			-- clangd knows the real header/source pair (include/ vs src/ trees);
+			-- other.nvim's same-folder patterns are the fallback elsewhere.
+			if #vim.lsp.get_clients({ bufnr = 0, name = "clangd" }) > 0 then
+				vim.cmd("LspClangdSwitchSourceHeader")
+			else
+				vim.cmd("Other")
+			end
+		end, desc = "Open related file (header <-> source)" },
 		{ "<leader>oh", "<cmd>OtherSplit<cr>", desc = "Open related file (split)" },
 		{ "<leader>ov", "<cmd>OtherVSplit<cr>", desc = "Open related file (vsplit)" },
 		{ "<leader>oc", "<cmd>OtherClear<cr>", desc = "Clear other.nvim cache" },

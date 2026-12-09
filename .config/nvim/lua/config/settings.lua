@@ -27,6 +27,8 @@ vim.opt.undofile = true
 -- Search settings
 vim.opt.hlsearch = false
 vim.opt.incsearch = true
+vim.opt.ignorecase = true -- /vector finds Vector ...
+vim.opt.smartcase = true -- ... unless the pattern has a capital (or \C)
 
 -- UI settings
 vim.opt.conceallevel = 1 -- needed for obsidian.nvim link/markup concealing
@@ -37,7 +39,9 @@ vim.opt.signcolumn = "yes"
 vim.opt.isfname:append("@-@")
 
 -- Performance tuning
-vim.opt.updatetime = 50
+-- CursorHold delay: the LSP "highlight this symbol" request fires after it.
+-- 50 ms asked clangd on every brief pause.
+vim.opt.updatetime = 200
 
 -- Completion menu: at most 12 rows, so it cannot cover the whole window
 vim.o.pumheight = 12

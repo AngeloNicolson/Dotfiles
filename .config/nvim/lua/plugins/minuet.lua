@@ -63,6 +63,7 @@ return {
 		vim.api.nvim_create_autocmd("InsertEnter", {
 			group = vim.api.nvim_create_augroup("minuet-keep-warm", { clear = true }),
 			callback = function()
+				if require("config.og").on() then return end -- OG mode: leave the model unloaded
 				if not vim.tbl_contains(WARM_FT, vim.bo.filetype) then return end
 				local now = os.time()
 				if now - last_warm < 1200 then return end
