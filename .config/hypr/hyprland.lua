@@ -57,6 +57,10 @@ hl.on("hyprland.start", function()
   -- Auto-detects the backlight device instead of assuming intel_backlight
   hl.exec_cmd("~/.config/hypr/scripts/init-backlight.sh 20")
 
+  -- Lid close locks, never suspends (suspend is manual only): hold logind's
+  -- handle-lid-switch inhibitor for the life of this session
+  hl.exec_cmd("~/.config/hypr/scripts/lid-inhibit.sh")
+
   -- Idle daemon: lock + dim at 7 min, panel off at 77 min (OLED care) — see hypridle.conf
   hl.exec_cmd("command -v hypridle >/dev/null && hypridle") -- optional component; no-op if not installed
 end)

@@ -32,7 +32,12 @@ external is the first other connected output), so it works on any laptop.
 1. With an external monitor: moves every workspace on the laptop panel to the
    external (recording which ones in `$XDG_RUNTIME_DIR/hypr-lid-moved-workspaces`),
    disables the panel, and repositions the external to `0x0` as the primary.
-2. Without an external: just blanks the panel (DPMS off).
+2. Without an external: locks the session and blanks the panel (DPMS off).
+
+The lid never suspends the machine: `lid-inhibit.sh` (started from
+`hyprland.lua`) holds logind's `handle-lid-switch` inhibitor for the life of
+the Hyprland session. Suspend is manual only (power key, power menu,
+`systemctl suspend`).
 
 **When opening the lid:**
 1. If the AGS display arranger saved a layout (`custom/displays.lua`) it is

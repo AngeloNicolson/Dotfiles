@@ -23,6 +23,10 @@
 #   < 170 dpi -> 1.25   (14" 1080p, 16" 1600p at a "large" setting)
 #   < 215 dpi -> 1.5    (15" 4K-ish, 13" 1600p)
 #   else      -> 2
+# TVs are the exception: they are huge and low-DPI (so the DPI rule says 1) but
+# watched from across the room, which leaves a 4K TV with unreadably small app
+# text. An external of 40"+ is scaled to a 1080-line logical desktop instead
+# (4K -> 2, 1440p -> 1.33, 1080p -> 1).
 # An existing LAPTOP_SCALE in custom/env.lua (or env.conf) always wins over the heuristic
 # (that's the user's choice), unless --scale is passed.
 set -euo pipefail
@@ -96,6 +100,16 @@ heuristic_scale() {
         else             print "2" }'
 }
 
+# Scale for a TV-sized screen (EDID diagonal >= 40"): logical height of 1080.
+# Prints nothing for ordinary monitors and when the EDID has no physical size.
+tv_scale() {
+    awk -v h="$1" -v pw="$2" -v ph="$3" 'BEGIN {
+        if (pw <= 0 || ph <= 0) exit
+        if (sqrt(pw*pw + ph*ph) / 25.4 < 40) exit
+        s = h / 1080; if (s < 1) s = 1
+        printf "%.6g", s }'
+}
+
 # Hyprland needs width/scale and height/scale to be (near) integers. Snap the
 # wanted scale to the closest candidate that satisfies that for this mode.
 valid_scale() {
@@ -137,7 +151,12 @@ for row in "${ordered[@]}"; do
         fi
         mode="highrr"   # native res at the highest refresh rate the panel offers
     else
-        want="$(heuristic_scale "$dpi")"; why="heuristic (${dpi} dpi)"
+        want="$(tv_scale "$h" "$pw" "$ph")"
+        if [ -n "$want" ]; then
+            why="TV-sized screen, 1080-line logical desktop"
+        else
+            want="$(heuristic_scale "$dpi")"; why="heuristic (${dpi} dpi)"
+        fi
         mode="preferred"
     fi
     scale="$(valid_scale "$w" "$h" "$want")"

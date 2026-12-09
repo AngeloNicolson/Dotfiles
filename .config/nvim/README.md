@@ -31,8 +31,19 @@ Optional: `lazygit`, `yazi`, `ollama` (AI), `monolith` (model select + `/expert`
 `compute-sanitizer`), `renderdoc` (`renderdoccmd`, `qrenderdoc`), `shaderc`
 (`glslc`), `clang-tidy`, Vulkan validation layers.
 
-Mason installs the LSP servers listed in `lua/plugins/lsp.lua` plus `stylua`
-and `mdformat`; `codelldb` comes from mason-nvim-dap.
+Mason installs the LSP servers listed in `lua/plugins/lsp.lua` plus `stylua`;
+`codelldb` comes from mason-nvim-dap.
+
+Markdown formatting (`<leader>lf` in a note) uses `mdformat` with the plugins
+that keep Obsidian notes intact (tables and task lists, `[[wikilinks]]`,
+frontmatter and `$math$`). The `nvim` install module sets it up; by hand:
+
+```sh
+uv tool install mdformat --with mdformat-gfm --with mdformat-wikilink --with mdformat-myst
+```
+
+Do not install `mdformat` through Mason: its copy has no plugins and comes
+first on nvim's PATH.
 
 ### Ollama models
 
@@ -53,12 +64,22 @@ ollama pull qwen2.5-coder:7b   # Minuet FIM ghost text
 | `<leader>ag` | n, v | "Debug GPU error" prompt: selection + current diagnostics, engine expert |
 | `ga` | v | Add selection to the chat |
 | `<leader>am` | n | `:AIModels` — pick the chat model (via `monolith select`) |
+| `<leader>ao` | n | `:OG` — OG mode: nothing appears unless asked for (see below) |
 | `<leader>aV` | n | Toggle Minuet ghost text |
 | `<leader>aC` | n | Toggle Minuet as a cmp source |
 | `<A-a>` / `<A-l>` / `<A-z>` | i | Accept ghost text: all / one line / n lines |
 | `<A-[>` / `<A-]>` | i | Previous / next ghost-text candidate (also triggers one) |
 | `<A-e>` | i | Dismiss ghost text |
 | `<A-y>` | i | Ask cmp for a Minuet completion |
+
+**OG mode** (`:OG`, `:OG on|off`, `<leader>ao`; `lua/config/og.lua`) stops the
+editor volunteering things: no ghost text, no completion menu while typing, no
+signature popup, no inlay hints, and only errors keep their text beside the
+line (warnings/hints are signs + underline). The diagnostic box still pops up when
+the cursor rests on one (C/C++: `<leader>lh` from there opens its docs page; shown only when the error names a std::, Vulkan or GLFW name, since your own names have no page). Each is still there by hand: `<C-]>` ghost text, `<C-Space>`
+completion, `<C-k>` signature, `<leader>li` hints, `<leader>xx` diagnostics.
+The status line shows `OG`, the choice survives restarts, and `NVIM_OG=1` /
+`NVIM_OG=0` forces it for one session.
 
 In the chat buffer: `/expert <engine|study|setup|code> <question>` (or `ge` /
 `<M-e>`) pulls chunks from monolith's indexes into the context; `/gpu` runs the
@@ -138,18 +159,35 @@ Conjure never starts a JVM on its own (`auto_repl` disabled).
 `gd` / `gr` / `gI` / `gD` definitions, references, implementations, declaration;
 `K` hover; `<leader>ld` / `ls` / `lS` type definition, document / workspace
 symbols; `<leader>lr` rename; `<leader>la` code action; `<leader>li` inlay
-hints; `<leader>lf` format (conform; the server only where conform has no formatter); `<leader>lch` switch
+hints; `<leader>lf` format the buffer, or the selection in visual mode (conform; the server only where conform has no formatter); `<leader>lch` switch
 source/header, `lca` AST, `lct` type hierarchy, `lcs` symbol info, `lcm` memory
-usage (clangd); `<leader>lgd` Doxygen comment.
+usage (clangd); `<leader>lgd` Doxygen comment; `<leader>lh` reference page
+for the symbol under the cursor, in a split: C++ through `cppman`, Vulkan names
+through `scripts/vkdoc.py`, which keeps its own cache of the docs.vulkan.org pages, GLFW names from the docs in the installed `glfw3.h` (in that split `o` opens the page on glfw.org and `<CR>` follows a GLFW name or guide link; `<leader>lH` on a GLFW name or error opens glfw.org at the exact entry, via the index `scripts/glfwdoc.py` keeps) (`lua/config/cppdocs.lua`;
+`uv tool install cppman`; `q` closes). C++ pages are fetched the first time they
+are opened and kept; all Vulkan pages are kept on disk. A monthly timer
+(`docs-refresh.timer`, `scripts/docs-refresh.sh`) upgrades cppman and refreshes
+the Vulkan pages; neither needs a system package. On an
+error it also tries the names quoted in the message. `<leader>lH` opens the page
+about a clang-tidy warning in the browser; `<C-w>d` shows the problem under the cursor.
 
 ## Other keys
 
-- Search: `<leader>sf` files, `<C-p>` git files, `<leader>sg` grep prompt,
-  `<leader>sl` live grep, `<leader><leader>` open buffers, `<leader>so` recent files,
+- Search: `<leader>sf` files, `<C-p>` git files (all files outside a repo),
+  `<leader>sg` grep the word under the cursor / the selection, `<leader>sl` live grep, `<leader><leader>` open buffers, `<leader>so` recent files,
   `<leader>s.` resume last picker, `<leader>sr` / `sw` / `sp` Spectre.
 - Files: `<leader>fe` / `fE` yazi. Harpoon: `<leader>fa` add, `<C-e>` menu,
-  `<leader>1`–`4` jump to slot, `<C-j>` / `<C-k>` cycle; `<leader>oo` / `oh` / `ov` other file.
-- Git: `<leader>gs` fugitive, `<leader>gg` / `gf` / `gc` lazygit.
+  `<leader>1`–`4` jump to slot, `<C-j>` / `<C-k>` cycle; `<leader>oo` header <-> source
+  (clangd's pairing in C/C++, other.nvim patterns elsewhere), `oh` / `ov` other file in a split.
+- Git: `<leader>gs` fugitive, `<leader>gg` / `gf` / `gc` lazygit. In the buffer (gitsigns):
+  `]c` / `[c` next / previous change, `<leader>gp` preview, `ga` stage, `gr` reset,
+  `gb` blame line, `gd` diff; `ih` is the change as a text object.
+- Editing (`plugins/editing.lua`): `af` / `if` function, `ac` / `ic` class, `aa` / `ia`
+  argument; `]m` / `[m` next / previous function; `<leader>ra` / `rA` swap argument with
+  the next / previous; surround `ys{motion}{char}`, `ds{char}`, `cs{old}{new}`, `S` in visual.
+- Build errors: a failed `<leader>bb` opens the quickfix list with the compiler
+  errors; `]q` / `[q` step through them. `<Esc><Esc>` leaves terminal mode.
+- Search ignores case unless the pattern has a capital (`smartcase`).
 - Diagnostics: `<leader>xx` / `xX` / `xl` / `xq` / `xs` Trouble, `<leader>xt` / `xT` todos.
 - Help: `<leader>hk` / `hc` / `hh` keymaps / commands / help, `<leader>he` / `hm`
   Noice errors / history, `<leader>hb` buffer keymaps.

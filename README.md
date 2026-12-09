@@ -370,7 +370,7 @@ the terminal-side keys (foot, tmux, fish, Neovim) and `keys <word>` filters.
 | Calculator key | Cycle blur light / default / heavy ("transparency button") |
 | Power button | Suspend (hypridle locks first) |
 | `Super + Shift + Assistant` / Copilot key | Rotate the external monitor |
-| Lid close / open | `lid-switch.sh` (see `hypr/scripts/README.md`) |
+| Lid close / open | Lock + panel off, or docked mode with an external screen; never suspends (`lid-switch.sh`, `lid-inhibit.sh`; see `hypr/scripts/README.md`) |
 
 ## Firefox
 

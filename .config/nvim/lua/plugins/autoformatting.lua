@@ -12,6 +12,7 @@ return {
 					python = { "black" },
 					c = { "clang_format" },
 					cpp = { "clang_format" },
+					cuda = { "clang_format" },
 					java = { "astyle" },
 					markdown = { "mdformat" },
 					css = { "prettierd" },
@@ -55,8 +56,13 @@ return {
 							"--suffix=none",
 						},
 					},
+					-- mdformat comes from `uv tool install` WITH plugins (see README), not
+					-- from Mason: the bare formatter escapes [[wikilinks]] and $math$,
+					-- turns YAML frontmatter into a heading and flattens tables.
+					-- `--wrap keep`: a column limit re-flows adjacent lines into one
+					-- paragraph, which merged the one-field-per-line note headers.
 					mdformat = {
-						prepend_args = { "--wrap", "77" },
+						prepend_args = { "--wrap", "keep" },
 					},
 					prettierd = {
 						prepend_args = {
@@ -69,12 +75,16 @@ return {
 				},
 			})
 
-			vim.keymap.set("n", "<leader>lf", function()
+			-- Normal mode: whole buffer. Visual mode: only the selected lines.
+			vim.keymap.set({ "n", "x" }, "<leader>lf", function()
 				conform.format({
 					async = false,
 					lsp_format = "fallback",
 				})
-			end, { desc = "LSP: format buffer" })
+				if vim.fn.mode():find("^[vV\22]") then
+					vim.api.nvim_feedkeys(vim.keycode("<Esc>"), "n", false)
+				end
+			end, { desc = "LSP: format buffer / selection" })
 
 			vim.api.nvim_create_user_command("Format", function()
 				conform.format({

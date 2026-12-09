@@ -121,6 +121,15 @@ sudo systemctl daemon-reload && sudo systemctl enable --now omen-kbd-backlight.s
 so hypridle's after_sleep_cmd fade-in lands on a lit board. `sudo
 omen-kbd-backlight status` reads the EC state. Fn+F4 still toggles by hand.
 
+### Lid open after a lid-shut boot
+
+The boot service can run while the lid is shut (docked reboot); the board was
+then dark when the lid opened (2026-11-29). `lid-switch.sh open` therefore
+starts `omen-kbd-backlight.service` again, and
+`etc/polkit-1/rules.d/50-omen-kbd-backlight.rules` lets the local session do
+that without a password. If the board is still dark and Fn+F4 does nothing, it
+is the wedged controller after a warm reboot: power off, wait 10 s, power on.
+
 ## Wi-Fi dead after suspend (wifi-resume-fix)
 
 On 2026-11-28 the Intel Wi-Fi card did not survive an s2idle suspend: the PCIe
@@ -146,6 +155,24 @@ sudo systemctl daemon-reload && sudo systemctl enable wifi-resume-fix.service
 `./install.sh omen` installs it too. Check: `wifi-resume-fix check` (no root)
 prints the health checks; `wifi-resume-fix notify-test` shows the failure
 notification; `journalctl -u wifi-resume-fix` shows what each wake did.
+
+### Root cause: the card is powered off in suspend (50-wifi-no-d3cold.rules)
+
+The journal shows this on every suspend (9 of 9, Oct-Nov 2026, kernels 7.2 and
+7.3, lid open or shut), and the 8 recovery attempts did not revive the card on
+2026-11-29. The card and its root port `0000:00:06.1` share one ACPI power
+resource; s2idle puts both in D3cold, which cuts it, and the link does not
+retrain on wake. `etc/udev/rules.d/50-wifi-no-d3cold.rules` writes
+`d3cold_allowed=0` on the card and the port so they stay in D3hot.
+
+```sh
+sudo install -m644 system/etc/udev/rules.d/50-wifi-no-d3cold.rules /etc/udev/rules.d/
+sudo udevadm control --reload && sudo udevadm trigger --subsystem-match=pci --attr-match=class=0x028000
+cat /sys/bus/pci/devices/0000:03:00.0/d3cold_allowed /sys/bus/pci/devices/0000:00:06.1/d3cold_allowed   # 0 0
+```
+
+After a suspend, `journalctl -k -b | grep 'Link Active not set'` should print
+nothing new and `journalctl -u wifi-resume-fix -b` should say "card is fine".
 
 ## GPU Dynamic Boost switch without a password (polkit)
 

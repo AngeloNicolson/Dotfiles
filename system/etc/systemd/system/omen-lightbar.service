@@ -1,7 +1,8 @@
 [Unit]
 Description=Omen Max 16: apply the saved front light bar state (off unless switched on)
 Documentation=file:///home/Angel/projects/personal/dotfiles/system/README.md
-After=systemd-modules-load.service
+# After the keyboard backlight: switching that on relights the bar.
+After=systemd-modules-load.service omen-kbd-backlight.service
 
 [Service]
 Type=oneshot

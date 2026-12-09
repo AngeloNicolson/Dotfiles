@@ -46,3 +46,7 @@ set -x GOBIN $HOME/.local/bin
 set -gx CUDA_HOME /opt/cuda
 set -gx PATH /opt/cuda/bin $PATH
 set -gx LD_LIBRARY_PATH /opt/cuda/lib64 $LD_LIBRARY_PATH
+
+
+# Added by Antigravity CLI installer
+set -gx PATH "/home/Angel/.local/bin" $PATH

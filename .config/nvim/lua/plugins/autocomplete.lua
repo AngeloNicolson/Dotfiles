@@ -152,13 +152,33 @@ return { -- Autocompletion
 					end
 				end, { "i", "s" }),
 			}),
-			sources = {
+			-- Two groups: words from the buffer only show when the first group
+			-- (language server, snippets, paths) has nothing to offer.
+			sources = cmp.config.sources({
 				{ name = "nvim_lsp" },
 				{ name = "luasnip" },
-				{ name = "buffer" },
 				{ name = "path" },
 				-- Minuet FIM ghost text also shows up here as a (slow) source; see plugins/minuet.lua
 				{ name = "minuet" },
+			}, {
+				{ name = "buffer" },
+			}),
+			sorting = {
+				comparators = {
+					cmp.config.compare.offset,
+					cmp.config.compare.exact,
+					cmp.config.compare.recently_used,
+					-- clangd's own relevance score (scope, type match, usage)
+					function(a, b)
+						if package.loaded["clangd_extensions"] then
+							return require("clangd_extensions.cmp_scores")(a, b)
+						end
+					end,
+					cmp.config.compare.kind,
+					cmp.config.compare.sort_text,
+					cmp.config.compare.length,
+					cmp.config.compare.order,
+				},
 			},
 			performance = {
 				-- LLM sources answer slower than LSP; let minuet finish instead of dropping it

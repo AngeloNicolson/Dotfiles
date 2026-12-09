@@ -1,0 +1,13 @@
+# Omen Max 16: keep the Wi-Fi card powered through suspend.
+#
+# The card (Intel BE200, 0000:03:00.0) and its root port (0000:00:06.1) share one
+# ACPI power resource. s2idle puts both in D3cold, which cuts that power, and on
+# wake the PCIe link never retrains ("pcieport 0000:00:06.1: Data Link Layer Link
+# Active not set in 100 msec", every iwlwifi register reads 0xFFFFFFFF). It has
+# happened on every suspend in the journal (9 of 9, Oct-Nov 2026, kernels 7.2 and
+# 7.3, lid open or shut) and only a reboot brought the card back.
+#
+# Forbidding D3cold on the card and on its port leaves them in D3hot (power on)
+# while asleep. wifi-resume-fix stays installed as the fallback.
+# Check: cat /sys/bus/pci/devices/0000:03:00.0/d3cold_allowed   -> 0
+ACTION=="add|change", SUBSYSTEM=="pci", ATTR{class}=="0x028000", ATTR{d3cold_allowed}="0", RUN+="/bin/sh -c 'echo 0 > /sys%p/../d3cold_allowed'"

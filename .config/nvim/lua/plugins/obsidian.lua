@@ -12,7 +12,6 @@ return {
 	opts = {
 		workspaces = {
 			{ name = "study",    path = "~/study/knowledge_vault/Study-Vault" },
-			{ name = "mindmap",  path = "~/study/knowledge_vault/Angelo-Mind-Map" },
 			{ name = "bible",    path = "~/study/knowledge_vault/Bible_Vault" },
 		},
 

@@ -22,7 +22,61 @@ return {
 			update_in_insert = false,
 			underline = true,
 			severity_sort = true,
-			float = { focusable = false, style = "minimal", border = "rounded", source = true, header = "", prefix = "" },
+			float = {
+				focusable = false, style = "minimal", border = "rounded", source = true, header = "", prefix = "",
+				-- the code as usual, plus where its docs are when it links to a page
+				suffix = function(diag)
+					local text = diag.code and (" [%s]"):format(diag.code) or ""
+					if require("config.cppdocs").link(diag) then
+						text = text .. "  <leader>lH opens its page"
+					end
+					return text, "Comment"
+				end,
+			},
+		})
+
+		-- Rest the cursor on a diagnostic (normal mode) and its message pops up in
+		-- a box; it closes when the cursor moves. In C/C++ buffers, when the
+		-- message names a library type (std::..., Vk...) the footer shows
+		-- <leader>lh, which opens its reference page (<leader>lH for a clang-tidy
+		-- check's page). Errors about your own names get no footer: there is
+		-- no page to open. On in OG mode too:
+		-- an error is the one thing worth volunteering.
+		local DOC_FT = { c = true, cpp = true, cuda = true, objc = true, objcpp = true }
+		vim.api.nvim_create_autocmd("CursorHold", {
+			group = vim.api.nvim_create_augroup("diagnostic-hover", { clear = true }),
+			callback = function(ev)
+				if vim.api.nvim_get_mode().mode ~= "n" then
+					return
+				end
+				local pos = vim.api.nvim_win_get_cursor(0)
+				if #vim.diagnostic.get(ev.buf, { lnum = pos[1] - 1 }) == 0 then
+					return
+				end
+				-- don't cover a hover/signature box the user opened by hand
+				for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+					local cfg = vim.api.nvim_win_get_config(win)
+					if cfg.relative ~= "" and cfg.focusable and not vim.w[win].diagnostic_hover then
+						return
+					end
+				end
+				local _, win = vim.diagnostic.open_float({ scope = "cursor", focus = false })
+				if not win then
+					return
+				end
+				vim.w[win].diagnostic_hover = true
+				if DOC_FT[vim.bo[ev.buf].filetype] then
+					-- only offer docs when there is a page to open
+					local docs = require("config.cppdocs")
+					for _, d in ipairs(vim.diagnostic.get(ev.buf, { lnum = pos[1] - 1 })) do
+						local key = pos[2] >= d.col and pos[2] < math.max(d.end_col or d.col + 1, d.col + 1) and docs.doc_key(d)
+						if key then
+							pcall(vim.api.nvim_win_set_config, win, { footer = " " .. key .. " docs ", footer_pos = "right" })
+							break
+						end
+					end
+				end
+			end,
 		})
 
 		-- Keymaps + per-buffer behaviour -----------------------------------------
@@ -52,7 +106,10 @@ return {
 					end
 				end
 				map("gd", tb("lsp_definitions"), "[G]oto [D]efinition")
-				map("gr", tb("lsp_references"), "[G]oto [R]eferences")
+				-- nowait: Neovim's own grr / grn / gra / gri / grt share the prefix, and
+				-- without it `gr` sat out the whole timeoutlen before opening the list.
+				-- (Those built-ins are unreachable here; <leader>lr / la / ld cover them.)
+				vim.keymap.set("n", "gr", tb("lsp_references"), { buffer = event.buf, nowait = true, desc = "LSP: [G]oto [R]eferences" })
 				map("gI", tb("lsp_implementations"), "[G]oto [I]mplementation")
 				map("<leader>ld", tb("lsp_type_definitions"), "Type [D]efinition")
 				map("<leader>ls", tb("lsp_document_symbols"), "[D]ocument [S]ymbols")
@@ -72,7 +129,9 @@ return {
 				end, "[W]orkspace [L]ist Folders")
 
 				if client:supports_method("textDocument/inlayHint") then
-					vim.lsp.inlay_hint.enable(true, { bufnr = event.buf })
+					if not require("config.og").on() then -- OG mode: hints only via <leader>li
+						vim.lsp.inlay_hint.enable(true, { bufnr = event.buf })
+					end
 					map("<leader>li", function()
 						local on = not vim.lsp.inlay_hint.is_enabled({ bufnr = event.buf })
 						vim.lsp.inlay_hint.enable(on, { bufnr = event.buf })
@@ -107,7 +166,9 @@ return {
 		local servers = {
 			clangd = {
 				cmd = {
-					"clangd",
+					-- the distro clangd tracks the installed compiler and its headers;
+					-- Mason's (first on PATH inside nvim) lags a release behind
+					vim.fn.executable("/usr/bin/clangd") == 1 and "/usr/bin/clangd" or "clangd",
 					"--background-index",
 					"--clang-tidy",
 					"--header-insertion=iwyu",
@@ -200,7 +261,10 @@ return {
 		-- Mason only installs; enabling is ours (automatic_enable would also call
 		-- vim.lsp.enable, which is harmless since vim.lsp.config above is what it reads).
 		require("mason").setup()
-		require("mason-tool-installer").setup({ ensure_installed = { "stylua", "mdformat" } })
+		require("mason-tool-installer").setup({ ensure_installed = { "stylua" } })
+		-- The installer only runs on VimEnter, which has already passed by the time
+		-- this lazy-loaded config runs, so missing tools were never fetched.
+		vim.schedule(function() pcall(vim.cmd, "MasonToolsInstall") end)
 		require("mason-lspconfig").setup({
 			ensure_installed = vim.tbl_keys(servers),
 			automatic_enable = false,

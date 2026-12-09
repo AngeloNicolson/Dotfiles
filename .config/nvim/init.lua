@@ -1,5 +1,6 @@
 require("config.settings")
 require("config.ai").setup()
+require("config.og").setup()
 require("config.keymaps")
 require("config.remaps")
 require("config.keyboard-mode")

@@ -10,10 +10,18 @@ return {
 		},
 		keys = {
 			{ "<leader>sf", function() require("telescope.builtin").find_files() end, desc = "Search files" },
-			{ "<c-p>", function() require("telescope.builtin").git_files() end, desc = "Search git files" },
-			{ "<leader>sg", function()
-				require("telescope.builtin").grep_string({ search = vim.fn.input("Grep > ") })
-			end, desc = "Search grep" },
+			{ "<c-p>", function()
+				-- git files inside a repo, every file outside one
+				local b = require("telescope.builtin")
+				if vim.fs.root(0, ".git") or vim.fs.root(vim.fn.getcwd(), ".git") then
+					b.git_files()
+				else
+					b.find_files()
+				end
+			end, desc = "Search git files (all files outside a repo)" },
+			-- grep for what the cursor is on; typing a pattern is <leader>sl
+			{ "<leader>sg", function() require("telescope.builtin").grep_string() end, desc = "Search grep word under cursor" },
+			{ "<leader>sg", function() require("telescope.builtin").grep_string() end, mode = "x", desc = "Search grep selection" },
 			{ "<leader>sl", function() require("telescope.builtin").live_grep() end, desc = "Search live grep" },
 			{ "<leader><leader>", function() require("telescope.builtin").buffers({ sort_mru = true, ignore_current_buffer = true }) end, desc = "Open buffers" },
 			{ "<leader>so", function() require("telescope.builtin").oldfiles() end, desc = "Search old (recent) files" },
