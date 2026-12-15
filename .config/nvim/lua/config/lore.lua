@@ -1,18 +1,18 @@
--- Bridge to monolith's retrieval experts (engine / study / setup / code).
+-- Bridge to Lore's shelves (engine / study / setup / code / docs / books).
 -- `/expert` in a CodeCompanion chat asks for "<expert> <question>", runs
--- `monolith search --json` and adds the retrieved chunks to the chat as
+-- `lore search --json` and adds the retrieved chunks to the chat as
 -- context, so the local model answers from your actual notes/config/code.
 local M = {}
 
-local MONOLITH = vim.fn.exepath("monolith")
+local LORE = vim.fn.exepath("lore")
 local K = 6
 
--- Names from `monolith index` ("* engine  desc" / "  study (not built) desc").
+-- Names from `lore index` ("  engine  desc" / "  study (not built) desc").
 local function experts()
-	if MONOLITH == "" then
+	if LORE == "" then
 		return {}, nil
 	end
-	local lines = vim.fn.systemlist({ MONOLITH, "index" })
+	local lines = vim.fn.systemlist({ LORE, "index" })
 	if vim.v.shell_error ~= 0 then
 		return {}, nil
 	end
@@ -54,16 +54,16 @@ end
 ---@param index string
 ---@param query string
 function M.retrieve(chat, index, query)
-	if MONOLITH == "" then
-		return vim.notify("monolith not found on PATH", vim.log.levels.ERROR, { title = "Expert" })
+	if LORE == "" then
+		return vim.notify("lore not found on PATH", vim.log.levels.ERROR, { title = "Expert" })
 	end
 	vim.system(
-		{ MONOLITH, "search", "--json", "--index", index, "-k", tostring(K), query },
+		{ LORE, "search", "--json", "--index", index, "-k", tostring(K), query },
 		{ text = true },
 		function(res)
 			vim.schedule(function()
 				if res.code ~= 0 then
-					return vim.notify(vim.trim(res.stderr or "monolith search failed"), vim.log.levels.ERROR, { title = "Expert" })
+					return vim.notify(vim.trim(res.stderr or "lore search failed"), vim.log.levels.ERROR, { title = "Expert" })
 				end
 				local ok, hits = pcall(vim.json.decode, res.stdout)
 				if not ok or type(hits) ~= "table" or #hits == 0 then
