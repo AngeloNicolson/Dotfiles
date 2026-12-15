@@ -17,6 +17,8 @@ export default function BreakPopupWindow(gdkMonitor: number | any) {
 
   return (
     <window
+      name="break-popup"
+      namespace="break-popup"
       visible={breakPopupVisible}
       monitor={gdkMonitor}
       anchor={TOP | LEFT | BOTTOM | RIGHT}

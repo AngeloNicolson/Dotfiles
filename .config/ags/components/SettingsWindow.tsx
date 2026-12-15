@@ -35,11 +35,12 @@ import Wp from "gi://AstalWp"
 import Network from "gi://AstalNetwork"
 import { settingsVisible, setSettingsVisible, settingsPage, setSettingsPage } from "../state"
 import { px } from "../scale"
+import { switchCard, trackFocusCards, markFocusCard, switchRow } from "./glass"
 import caps from "../capabilities"
 import { hyprSetOption } from "../compositor"
 import { onPowerModeChange } from "../powerAuto"
 import { DisplayLayout } from "./DisplayLayout"
-import DisplayEQ from "./DisplayEQ"
+import { ColourSettings } from "./DisplayEQ"
 import { BluetoothManager } from "./BluetoothWindow"
 import BarStudioPage from "./BarStudio"
 import { getHwSpeakers, sinkDesc, selectSink, getActiveSinkId } from "./AudioEQ"
@@ -119,6 +120,34 @@ function slider(value: number, max: number, onChange: (v: number) => void): Gtk.
   s.set_value(value)
   s.connect("value-changed", () => onChange(s.get_value()))
   return s
+}
+
+// Glass card: a titled group of rows (the mockup's look). Placeholder `<box />`
+// children (sections a machine lacks) are simply empty.
+function glassCard(title: string, ...children: Gtk.Widget[]): Gtk.Widget {
+  const box = (<box name="st-card" vertical>{title ? <label name="st-card-title" label={title} xalign={0} /> : <box />}</box>) as Gtk.Box
+  for (const c of children) box.add(c)
+  return box
+}
+
+// Mockup row: label on the left, value/control on the right, divider below.
+function kvRow(key: string, value: Gtk.Widget, ...below: Gtk.Widget[]): Gtk.Widget {
+  const row = (<box name="st-kv"><label name="st-kv-key" label={key} xalign={0} hexpand valign={Gtk.Align.CENTER} /></box>) as Gtk.Box
+  row.add(value)
+  if (!below.length) return row
+  const col = (<box vertical name="st-kv-group" />) as Gtk.Box
+  col.add(row)
+  for (const b of below) col.add(b)
+  return col
+}
+
+// Mockup segmented choice: outlined pill, solid theme highlight when active.
+function pill(label: string, active: boolean, onClick: () => void, sensitive = true): Gtk.Widget {
+  return (
+    <button name="st-pill" class={active ? "active" : ""} sensitive={sensitive} onClicked={onClick}>
+      <label label={label.toLowerCase().replace(/(^|\s)\S/g, (c) => c.toUpperCase())} />
+    </button>
+  ) as Gtk.Widget
 }
 
 function sectionLabel(text: string): Gtk.Widget {
@@ -360,34 +389,26 @@ export function PowerPage() {
   const history: number[] = []
   const graph = PowerGraph(history)
 
-  const profileRow = (<box name="st-layout-row" homogeneous />) as Gtk.Box
+  const profileRow = (<box name="st-pills" halign={Gtk.Align.END} />) as Gtk.Box
   const profileWarn = (<label name="st-layout-hint" xalign={0} label="" />) as Gtk.Label
   let profile = ""
   let profiles = PROFILES.map((p) => p.id)
 
-  const gpuRow = (<box name="st-layout-row" homogeneous />) as Gtk.Box
+  const gpuRow = (<box name="st-pills" halign={Gtk.Align.END} />) as Gtk.Box
   const gpuMsg = (<label name="st-layout-hint" xalign={0} label="" />) as Gtk.Label
   let gpuMode = ""
   let gpuBusy = false
   let gpuWatts = 0
 
-  const barRow = (<box name="st-layout-row" homogeneous />) as Gtk.Box
+  const barRow = switchRow()
   const barMsg = (<label name="st-layout-hint" xalign={0} label="" />) as Gtk.Label
   let barMode = ""
   let barBusy = false
 
   const say = (l: Gtk.Label, text: string) => { l.label = text; l.set_visible(!!text) }
 
-  function card(label: string, level: number, active: boolean, onClick: () => void, sensitive = true) {
-    return (
-      <button name="st-layout-card" class={active ? "active" : ""} sensitive={sensitive} onClicked={onClick}>
-        <box name="st-power-card">
-          {LevelGlyph(level)}
-          <label name="st-power-card-name" label={label} xalign={0} valign={Gtk.Align.CENTER} />
-        </box>
-      </button>
-    ) as Gtk.Widget
-  }
+  const card = (label: string, _level: number, active: boolean, onClick: () => void, sensitive = true) =>
+    pill(label, active, onClick, sensitive)
   const buildProfiles = rebuilder(profileRow, () => {
     for (const p of PROFILES.filter((p) => profiles.includes(p.id))) {
       profileRow.add(card(p.label, p.level, p.id === profile, () => setProfile(p.id)))
@@ -398,7 +419,10 @@ export function PowerPage() {
   })
 
   const buildBar = rebuilder(barRow, () => {
-    for (const m of LIGHTBAR_MODES) barRow.add(card(m.label, m.level, m.id === barMode, () => setBarMode(m.id), !barBusy))
+    const on = barMode === "on"
+    const sw = switchCard("FRONT LIGHT", on, barBusy ? null : () => setBarMode(on ? "off" : "on"), "The light bar on the front edge")
+    barRow.add(sw)
+
   })
 
   // ── Battery ──
@@ -586,31 +610,21 @@ export function PowerPage() {
 
   const widget = (
     <box vertical name="st-page">
-      {caps.battery ? sectionLabel("BATTERY") : <box />}
-      <box name="st-power-hero">
-        {gauge}
-        {pct}
-      </box>
-      {status}
-
-      {sectionLabel("POWER USE")}
-      <box name="st-power-use">
-        {total}
-        {split}
-      </box>
-      {graph}
-
-      {caps.powerProfiles ? sectionLabel("PROFILE") : <box />}
-      {caps.powerProfiles ? profileRow : <box />}
-      {caps.powerProfiles ? profileWarn : <box />}
-
-      {caps.nvidia ? sectionLabel("GPU") : <box />}
-      {caps.nvidia ? gpuRow : <box />}
-      {caps.nvidia ? gpuMsg : <box />}
-
-      {caps.lightbar ? sectionLabel("FRONT LIGHT") : <box />}
       {caps.lightbar ? barRow : <box />}
       {caps.lightbar ? barMsg : <box />}
+      {glassCard("PROFILE",
+        caps.powerProfiles ? kvRow("Power profile", profileRow, profileWarn) : <box />,
+        caps.nvidia ? kvRow("GPU mode", gpuRow, gpuMsg) : <box />)}
+
+      <box name="st-card-row" homogeneous>
+        {glassCard(caps.battery ? "BATTERY" : "NOW",
+          <box name="st-power-hero">
+            {gauge}
+            {pct}
+          </box> as Gtk.Widget,
+          status)}
+        {glassCard("POWER USE", kvRow("Total", total), kvRow("Split", split), graph)}
+      </box>
     </box>
   ) as Gtk.Widget
   return { widget, start, stop }
@@ -729,12 +743,15 @@ function SystemPage() {
     return false
   })
 
-  const info = (icon: string, key: string, value: Gtk.Widget) => (
-    <box vertical name="st-info">
-      <label name="st-info-key" label={`${icon}  ${key}`} xalign={0} />
-      {value}
-    </box>
-  ) as Gtk.Widget
+  const info = (icon: string, key: string, value: Gtk.Widget) => {
+    ;(value as Gtk.Label).set_xalign?.(1)
+    return (
+      <box name="st-kv">
+        <label name="st-kv-key" label={`${icon}   ${key}`} xalign={0} hexpand />
+        {value}
+      </box>
+    ) as Gtk.Widget
+  }
 
   // CPU/RAM history is kept all the time (two tiny /proc reads a second) so
   // the graphs are already full when the page opens. GPU is polled only while
@@ -757,21 +774,24 @@ function SystemPage() {
 
   const widget = (
     <box vertical name="st-page">
-      <box name="st-hero">
-        {disc}
-        <box vertical name="st-hero-info" valign={Gtk.Align.CENTER}>
-          {info("\u{f08c7}", "OS", <label name="st-info-value" label={os} xalign={0} /> as Gtk.Widget)}
-          {info("\u{f05b5}", "WM", wmLabel)}
-          {info("\u{f033e}", "HOST", <label name="st-info-value" label={`${host}  ·  ${kernel}`} xalign={0} /> as Gtk.Widget)}
-          {info("\u{f051f}", "UPTIME", uptime)}
-        </box>
-      </box>
-      <box name="st-stat-row"><label name="st-stat-key" label="CPU" />{cpuStat}</box>
-      {cpuGraph}
-      <box name="st-stat-row"><label name="st-stat-key" label="GPU" />{gpuStat}</box>
-      {gpuGraph}
-      <box name="st-stat-row"><label name="st-stat-key" label="RAM" />{ramStat}</box>
-      {ramGraph}
+      {glassCard("MACHINE",
+        <box name="st-hero">
+          {disc}
+          <box vertical name="st-hero-info" valign={Gtk.Align.CENTER} hexpand>
+            {info("\u{f08c7}", "OS", <label name="st-info-value" label={os} xalign={0} /> as Gtk.Widget)}
+            {info("\u{f05b5}", "WM", wmLabel)}
+            {info("\u{f033e}", "HOST", <label name="st-info-value" label={host} xalign={0} /> as Gtk.Widget)}
+            {info("\u{f0ee0}", "KERNEL", <label name="st-info-value" label={kernel} xalign={0} /> as Gtk.Widget)}
+            {info("\u{f051f}", "UPTIME", uptime)}
+          </box>
+        </box> as Gtk.Widget)}
+      {glassCard("LIVE",
+        <box name="st-stat-row"><label name="st-stat-key" label="CPU" />{cpuStat}</box> as Gtk.Widget,
+        cpuGraph,
+        <box name="st-stat-row"><label name="st-stat-key" label="GPU" />{gpuStat}</box> as Gtk.Widget,
+        gpuGraph,
+        <box name="st-stat-row"><label name="st-stat-key" label="RAM" />{ramStat}</box> as Gtk.Widget,
+        ramGraph)}
     </box>
   ) as Gtk.Widget
   return { widget, start, stop }
@@ -875,7 +895,20 @@ function AudioPage() {
     }
   })
 
-  function rebuildAll() { rebuildOutputs(); rebuildMaster(); rebuildApps(); rebuildMics() }
+  // Bluetooth-style switch cards: sound / microphone on-off + what's playing where
+  const quick = switchRow()
+  const rebuildQuick = rebuilder(quick, () => {
+    const sp = activeHardwareSink()
+    const mic = audio.default_microphone
+    if (sp) quick.add(switchCard("SOUND", !sp.mute, () => {
+      execAsync(["wpctl", "set-mute", String(sp.id), "toggle"]).catch(() => {}); later(rebuildAll)
+    }, "Mute / unmute the output device"))
+    if (mic) quick.add(switchCard("MICROPHONE", !mic.mute, () => {
+      execAsync(["wpctl", "set-mute", String(mic.id), "toggle"]).catch(() => {}); later(rebuildAll)
+    }, "Mute / unmute the default microphone"))
+    if (sp) quick.add(switchCard("PLAYING ON", false, null, "", `${sinkDesc(sp)}  ·  ${Math.round(sp.volume * 100)}%`))
+  })
+  function rebuildAll() { rebuildQuick(); rebuildOutputs(); rebuildMaster(); rebuildApps(); rebuildMics() }
   let active = false
   let pending = 0
   function later(fn: () => void) {
@@ -888,13 +921,10 @@ function AudioPage() {
 
   const widget = (
     <box vertical name="st-page">
-      {sectionLabel("OUTPUT")}
-      {outputs}
-      {master}
-      {sectionLabel("APPLICATIONS")}
-      {apps}
-      {sectionLabel("INPUT")}
-      {mics}
+      {quick}
+      {glassCard("OUTPUT", outputs, master)}
+      {glassCard("APPLICATIONS", apps)}
+      {glassCard("INPUT", mics)}
     </box>
   ) as Gtk.Widget
   return { widget, start: () => { active = true; rebuildAll() }, stop: () => { active = false } }
@@ -979,10 +1009,9 @@ function TilingTab() {
   }
   const widget = (
     <box vertical name="st-tiling">
-      {sectionLabel("WINDOW LAYOUT")}
-      {row}
-      <label name="st-layout-hint" xalign={0} wrap
-        label="Applies to every workspace immediately and is remembered across logins. SUPER+H/J/K/L move focus in all three." />
+      {glassCard("WINDOW LAYOUT", row,
+        <label name="st-layout-hint" xalign={0} wrap
+          label="Applies to every workspace immediately and is remembered across logins. SUPER+H/J/K/L move focus in all three." /> as Gtk.Widget)}
     </box>
   ) as Gtk.Widget
   return { widget, load }
@@ -1000,7 +1029,7 @@ function DisplayPage() {
   const tabs = [
     { id: "layout", label: "SCREENS", widget: screens },
     { id: "tiling", label: "TILING", widget: tiling.widget },
-    { id: "colour", label: "COLOUR", widget: <DisplayEQ /> as Gtk.Widget },
+    { id: "colour", label: "COLOUR", widget: ColourSettings() },
   ]
   const stack = new Gtk.Stack({ transition_type: Gtk.StackTransitionType.CROSSFADE, transition_duration: 120, vexpand: false })
   stack.set_homogeneous(false)
@@ -1016,8 +1045,8 @@ function DisplayPage() {
   const buildBar = rebuilder(bar, () => {
     for (const t of tabs) {
       bar.add(
-        <button name="st-subtab" class={t.id === cur ? "active" : ""} onClicked={() => select(t.id)}>
-          <label label={t.label} />
+        <button name="st-pill" class={t.id === cur ? "active" : ""} onClicked={() => select(t.id)}>
+          <label label={t.label.charAt(0) + t.label.slice(1).toLowerCase()} />
         </button> as Gtk.Widget)
     }
   })
@@ -1069,24 +1098,23 @@ function NetworkPage() {
       .catch((e) => notice.set_label(`FAILED: ${String(e).replace(/^.*Error: /, "").slice(0, 80)}`))
   }
 
+  // Same switch cards as the Bluetooth adapter row (components/glass.tsx).
+  let scanning = false
   const rebuildTop = rebuilder(top, () => {
-    const row = (<box name="st-slider-row" />) as Gtk.Box
-    row.add(<label name="st-slider-label" label="WI-FI" xalign={0} hexpand /> as Gtk.Widget)
+    const row = switchRow()
     if (wifi) {
-      row.add(<button name="st-mini-btn" class={wifi.enabled ? "active" : ""} onClicked={() => { wifi.set_enabled(!wifi.enabled); later() }}>
-        <label label={wifi.enabled ? "ON" : "OFF"} />
-      </button> as Gtk.Widget)
-      row.add(<button name="st-mini-btn" onClicked={() => { try { wifi.scan() } catch {} ; notice.set_label("SCANNING…"); later(2500) }}>
-        <label label="SCAN" />
-      </button> as Gtk.Widget)
+      row.add(switchCard("WI-FI", wifi.enabled, () => { wifi.set_enabled(!wifi.enabled); later() }, "Wi-Fi radio on/off"))
+      row.add(switchCard("SCAN", scanning, () => {
+        try { wifi.scan() } catch {}
+        scanning = true; notice.set_label("SCANNING…"); rebuildTop()
+        GLib.timeout_add(GLib.PRIORITY_DEFAULT, 2500, () => { scanning = false; rebuildTop(); later(); return GLib.SOURCE_REMOVE })
+      }, "Look for networks"))
+      row.add(switchCard("CONNECTED TO", !!wifi.ssid, null, "", wifi.ssid ? `${wifi.ssid}  ·  ${wifi.strength}%` : "nothing"))
     }
-    top.add(row)
     const wired = net.wired
-    const status = [
-      wifi?.ssid ? `Wi-Fi: ${wifi.ssid} (${wifi.strength}%)` : "Wi-Fi: not connected",
-      wired ? `Ethernet: ${wired.internet === Network.Internet.CONNECTED ? "connected" : "not connected"}` : "",
-    ].filter(Boolean).join("   ·   ")
-    top.add(<label name="st-info-value" label={status} xalign={0} /> as Gtk.Widget)
+    if (wired) row.add(switchCard("ETHERNET", wired.internet === Network.Internet.CONNECTED, null, "",
+      wired.internet === Network.Internet.CONNECTED ? "connected" : "not connected"))
+    top.add(row)
   })
 
   const rebuildList = rebuilder(list, () => {
@@ -1146,9 +1174,7 @@ function NetworkPage() {
   const widget = (
     <box vertical name="st-page">
       {top}
-      {sectionLabel("NETWORKS")}
-      {list}
-      {notice}
+      {glassCard("NETWORKS", list, notice)}
     </box>
   ) as Gtk.Widget
   return {
@@ -1207,7 +1233,7 @@ function StoragePage() {
       })
       .catch((e) => print(`settings: df failed: ${e}`))
   }
-  return { widget: (<box vertical name="st-page">{sectionLabel("FILESYSTEMS")}{list}</box>) as Gtk.Widget, start, stop: () => {} }
+  return { widget: (<box vertical name="st-page">{glassCard("FILESYSTEMS", list)}</box>) as Gtk.Widget, start, stop: () => {} }
 }
 
 // ── Configs ──────────────────────────────────────────────────────────────────
@@ -1245,31 +1271,54 @@ function ConfigsPage() {
         </button> as Gtk.Widget)
     }
   })
-  return { widget: (<box vertical name="st-page">{sectionLabel("CONFIG FILES")}{list}</box>) as Gtk.Widget, start: rebuild, stop: () => {} }
+  return { widget: (<box vertical name="st-page">{glassCard("CONFIG FILES", list)}</box>) as Gtk.Widget, start: rebuild, stop: () => {} }
 }
 
 // Colour themes (~/.config/themes/*.json). Moved here from the wallpaper
 // carousel, which now uses its chip row for category filters.
 function ThemePage() {
   const list = (<box vertical />) as Gtk.Box
+  // A strip of the theme's colours, drawn (per-theme colours can't be static CSS).
+  const strip = (cols: string[]) => {
+    const da = new Gtk.DrawingArea()
+    da.set_size_request(-1, px(40))
+    da.connect("draw", (_w: any, cr: any) => {
+      const W = da.get_allocated_width(), H = da.get_allocated_height(), r = px(6)
+      cr.newSubPath()
+      cr.arc(W - r, r, r, -Math.PI / 2, 0); cr.arc(W - r, H - r, r, 0, Math.PI / 2)
+      cr.arc(r, H - r, r, Math.PI / 2, Math.PI); cr.arc(r, r, r, Math.PI, 1.5 * Math.PI)
+      cr.closePath(); cr.clip()
+      cols.forEach((c, i) => {
+        const rgba = new Gdk.RGBA(); rgba.parse(c)
+        cr.setSourceRGBA(rgba.red, rgba.green, rgba.blue, 1)
+        cr.rectangle((W * i) / cols.length, 0, W / cols.length + 1, H); cr.fill()
+      })
+      return false
+    })
+    da.show()
+    return da
+  }
   const rebuild = rebuilder(list, () => {
     const cur = currentTheme.get()
-    for (const t of listThemes()) {
-      const swatches = [t.colors.bg_light, t.colors.fg, t.colors.accent, t.colors.red, t.colors.green, t.colors.blue]
-        .map((c) => `<span foreground="${c}">●</span>`).join(" ")
-      list.add(
-        <button name="st-row-btn" class={t.name === cur ? "active" : ""} onClicked={() => switchTheme(t.name)}>
-          <box>
-            <label name="st-row-icon" label={t.name === cur ? "\u{f012c}" : " "} />
-            <label label={t.displayName} xalign={0} hexpand />
-            <label $={(self: Gtk.Label) => self.set_markup(swatches)} />
-          </box>
-        </button> as Gtk.Widget)
+    const themes = listThemes()
+    for (let i = 0; i < themes.length; i += 5) {
+      const row = (<box name="st-theme-row" homogeneous />) as Gtk.Box
+      for (const t of themes.slice(i, i + 5)) {
+        const c = t.colors
+        row.add(
+          <button name="st-theme-tile" class={t.name === cur ? "active" : ""} onClicked={() => switchTheme(t.name)}>
+            <box vertical>
+              {strip([c.bg_dark, c.bg_lighter, c.accent, c.fg, c.red])}
+              <label name="st-theme-name" label={t.displayName} xalign={0} />
+            </box>
+          </button> as Gtk.Widget)
+      }
+      list.add(row)
     }
   })
   let unsub: (() => void) | null = null
   return {
-    widget: (<box vertical name="st-page">{sectionLabel("COLOUR THEMES")}{list}</box>) as Gtk.Widget,
+    widget: (<box vertical name="st-page">{glassCard("COLOUR THEMES", list)}</box>) as Gtk.Widget,
     start: () => { rebuild(); unsub = currentTheme.subscribe(rebuild) },
     stop: () => { unsub?.(); unsub = null },
   }
@@ -1398,6 +1447,7 @@ function Settings() {
   function focusItem(it: Item) {
     pane = "content"
     it.w.grab_focus()
+    markFocusCard(it.w)
     lastPos = { x: it.x + it.width / 2, y: it.y + it.height / 2 }
     const adj = pageScroll()?.get_vadjustment()
     if (!adj) return
@@ -1419,6 +1469,7 @@ function Settings() {
     const i = PAGES.findIndex((p) => p.id === (current || settingsPage.get()))
     const btn = nav.get_children()[Math.max(0, i)]
     btn?.grab_focus()
+    markFocusCard(btn ?? null)
   }
 
   // A page rebuilt its list (poll, signal) and the focused control went with
@@ -1581,7 +1632,12 @@ function Settings() {
     else if (focus && root && focus.is_ancestor(root)) pane = "content"
     return pane === "nav" ? navKey(k) : contentKey(k, focus)
   }
-  return { widget: overlay as Gtk.Widget, key }
+  // Card highlight follows whatever holds focus after each key (hjkl, Tab, …)
+  // and once the window has opened.
+  const markSoon = () => GLib.timeout_add(GLib.PRIORITY_DEFAULT, 40, () => { markFocusCard(focusOf()); return GLib.SOURCE_REMOVE })
+  settingsVisible.subscribe(() => { if (settingsVisible.get()) { markSoon(); GLib.timeout_add(GLib.PRIORITY_DEFAULT, 400, () => { markFocusCard(focusOf()); return GLib.SOURCE_REMOVE }) } })
+  const keyAndMark = (k: number, st: number) => { const r = key(k, st); markSoon(); return r }
+  return { widget: overlay as Gtk.Widget, key: keyAndMark }
 }
 
 export default function SettingsWindow(gdkMonitor: number | any) {
@@ -1599,6 +1655,7 @@ export default function SettingsWindow(gdkMonitor: number | any) {
       application={app}
       layer={Astal.Layer.OVERLAY}
       onKeyPressEvent={(_, event) => ui.key(event.get_keyval()[1], event.get_state()[1])}
+      $={(self: Gtk.Window) => trackFocusCards(self)}
     >
       <eventbox name="st-overlay" expand hexpand vexpand
         onButtonPressEvent={(self, event) => {

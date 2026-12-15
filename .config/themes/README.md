@@ -61,6 +61,34 @@ keyboardColor, keyboardHighlight, keyboardBrightness, keyboardSleep,
 keyboardSleepHighlight, keyboardSleepAnimation (kitt|blood|visor) — see
 keyboard-lights.py and keyboard-kitt.py.
 
+## Glass UI (AGS popups)
+
+Every AGS popup and Settings card is drawn from one set of tokens, so one value
+in a theme's `look` restyles all of them (theme.ts `glassColors()` / `applyShape()`):
+
+```json
+"look": {
+  "highlight": "#6b0716",          // selected item, active toggles, badges, focus ring (palette key or hex; default accent)
+  "highlightFg": "fg_bright",      // text on a solid highlight (default bg_dark)
+  "glass": {
+    "tint": "fg_bright",           // colour of the frost (palette key or hex)
+    "frost": 0.14,                 // how much tint goes into the frost
+    "alpha": 0,                    // parent panel behind the cards (0 = floating cards)
+    "border": 0,                   // parent panel 2px outline (0 = none)
+    "card": 0.52,                  // card (frosted window) opacity; keep >= 0.2 so Hyprland blurs it
+    "line": 0.12,                  // card 1px outline
+    "focus": 0.9,                  // focused card's 1px white border
+    "dim": 0.14,                   // screen dim behind popups; < 0.2 keeps the desktop sharp
+    "divider": 0.07,               // row dividers inside cards
+    "radius": { "panel": 20, "card": 16, "control": 10 }
+  }
+}
+```
+
+Every key is optional; the values above (except highlight) are the defaults.
+CSS uses `@highlight`, `@highlight_fg`, `@glass_panel`, `@glass_card`,
+`@glass_dim`, `@glass_divider`, and radii tagged `16px /*@panel-radius*/`.
+
 ## Creating New Themes
 
 1. Copy an existing theme JSON file

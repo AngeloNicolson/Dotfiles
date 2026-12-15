@@ -11,6 +11,7 @@ export default function PeriodicTableWindow(gdkMonitor: number | any) {
   return (
     <window
       name="periodic"
+      namespace="periodic"
       visible={periodicTableVisible}
       monitor={gdkMonitor}
       exclusivity={Astal.Exclusivity.IGNORE}

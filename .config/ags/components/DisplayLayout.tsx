@@ -27,8 +27,8 @@ GLib.mkdir_with_parents(STATE_DIR, 0o755)
 
 const WORKSPACES = 10
 const REVERT_SECONDS = 15
-const CANVAS_W = 820
-const CANVAS_H = 360
+const CANVAS_W = 600
+const CANVAS_H = 200
 const FONT = "JetBrainsMono Nerd Font"
 // Theme colour names (from theme.ts @define-color) cycled per monitor.
 const MON_COLORS = ["accent", "cyan", "magenta", "yellow", "green"]
@@ -320,11 +320,12 @@ export function DisplayLayout(embed = false) {
       const tone = MON_COLORS[colorIdx(m.name)]
       const sel = m.name === selected
 
-      roundRect(cr, x + 2, y + 2, w - 4, h - 4, px(6))
-      cr.setSourceRGBA(...color(tone, sel ? 0.22 : 0.1))
+      // glass tile: soft fill, thin outline; the selected screen in the theme highlight
+      roundRect(cr, x + 3, y + 3, w - 6, h - 6, px(12))
+      cr.setSourceRGBA(...color("fg_bright", sel ? 0.1 : 0.05))
       cr.fillPreserve()
-      cr.setSourceRGBA(...color(tone, sel ? 1 : 0.55))
-      cr.setLineWidth(sel ? px(3) : px(1.5))
+      cr.setSourceRGBA(...(sel ? color("highlight") : color("fg_bright", 0.25)))
+      cr.setLineWidth(sel ? px(2) : px(1))
       cr.stroke()
 
       cr.selectFontFace(FONT, cairo.FontSlant.NORMAL, cairo.FontWeight.BOLD)
@@ -353,7 +354,7 @@ export function DisplayLayout(embed = false) {
         .map(([id]) => Number(id)).sort((a, b) => a - b)
       cr.selectFontFace(FONT, cairo.FontSlant.NORMAL, cairo.FontWeight.BOLD)
       cr.setFontSize(Math.min(px(30), h / 5))
-      cr.setSourceRGBA(...color(tone, 0.9))
+      cr.setSourceRGBA(...color("fg_bright", sel ? 0.9 : 0.5))
       centeredText(cr, wsList.length ? wsList.join(" ") : "—", x + w / 2, y + h / 2)
     }
     return false
@@ -415,14 +416,17 @@ export function DisplayLayout(embed = false) {
   const status = (<label name="displays-status" label="" xalign={0} hexpand />) as Gtk.Label
 
   function setStatus(text: string) { status.set_label(text) }
+  const title = (s: string) => s.charAt(0) + s.slice(1).toLowerCase()
 
   function stepper(label: string, value: string, onPrev: () => void, onNext: () => void): Gtk.Widget {
     return (
-      <box name="displays-setting-row">
-        <label name="displays-setting-label" label={label} xalign={0} />
-        <button name="displays-step-btn" onClicked={onPrev}><label label="‹" /></button>
-        <label name="displays-setting-value" label={value} hexpand />
-        <button name="displays-step-btn" onClicked={onNext}><label label="›" /></button>
+      <box name="st-kv">
+        <label name="st-kv-key" label={title(label)} xalign={0} hexpand />
+        <box name="displays-stepper">
+          <button name="displays-step-btn" onClicked={onPrev}><label label="‹" /></button>
+          <label name="displays-setting-value" label={value} />
+          <button name="displays-step-btn" onClicked={onNext}><label label="›" /></button>
+        </box>
       </box>
     ) as Gtk.Widget
   }
@@ -455,18 +459,17 @@ export function DisplayLayout(embed = false) {
     for (const m of mons) {
       monTabs.add(
         <button
-          name="displays-mon-tab"
-          class={`mon-${colorIdx(m.name)} ${m.name === selected ? "active" : ""} ${m.enabled ? "" : "off"}`}
-          hexpand
+          name="st-pill"
+          class={`${m.name === selected ? "active" : ""} ${m.enabled ? "" : "off"}`}
           onClicked={() => { selected = m.name; rebuildPanel(); canvas.queue_draw() }}
         >
-          <label label={!m.enabled ? `${m.name} (OFF)` : m.mirror ? `${m.name} (MIRROR)` : m.name} />
+          <label label={!m.enabled ? `${m.name} · off` : m.mirror ? `${m.name} · mirror` : m.name} />
         </button> as Gtk.Widget)
     }
 
     const m = mons.find((m) => m.name === selected)
     if (m) {
-      settings.add(<label name="displays-desc" label={m.desc || m.name} xalign={0} /> as Gtk.Widget)
+      settings.add(<label name="displays-desc" label={m.desc || m.name} xalign={0} wrap /> as Gtk.Widget)
 
       const mi = Math.max(0, m.modes.indexOf(m.mode))
       settings.add(stepper("MODE", m.mode.replace(/\.00$/, "") + "Hz",
@@ -494,23 +497,25 @@ export function DisplayLayout(embed = false) {
       }
       const lastOn = placed(m) && mons.filter(placed).length === 1
       settings.add(
-        <box name="displays-setting-row">
-          <label name="displays-setting-label" label="POWER" xalign={0} />
-          <button
-            name="displays-toggle"
-            class={m.enabled ? "active" : ""}
-            hexpand
-            sensitive={!lastOn}
-            onClicked={() => {
-              m.enabled = !m.enabled
-              m.mirror = ""
-              if (m.enabled) seatRight(m)
-              else releaseCopies(m)
-              changed()
-            }}
-          >
-            <label label={lastOn ? "ON (ONLY SCREEN)" : m.enabled ? "ON" : "OFF"} />
-          </button>
+        <box name="st-kv">
+          <label name="st-kv-key" label="Power" xalign={0} hexpand
+            tooltipText={lastOn ? "The only screen on can't be turned off" : ""} />
+          <box name="st-pills">
+            {[false, true].map((on) => (
+              <button name="st-pill" class={m.enabled === on ? "active" : ""}
+                sensitive={!lastOn || on}
+                onClicked={() => {
+                  if (m.enabled === on) return
+                  m.enabled = on
+                  m.mirror = ""
+                  if (m.enabled) seatRight(m)
+                  else releaseCopies(m)
+                  changed()
+                }}>
+                <label label={on ? "On" : "Off"} />
+              </button>
+            ))}
+          </box>
         </box> as Gtk.Widget)
 
       // MIRROR: show the same picture as another screen (OFF = its own screen).
@@ -523,7 +528,7 @@ export function DisplayLayout(embed = false) {
           else seatRight(m)
           changed()
         }
-        settings.add(stepper("MIRROR", m.mirror ? `→ ${m.mirror}` : targets.length > 1 ? "OFF" : "OFF (ONLY SCREEN)",
+        settings.add(stepper("MIRROR", m.mirror ? `→ ${m.mirror}` : "Off",
           () => setMirror(targets[(ti - 1 + targets.length) % targets.length]),
           () => setMirror(targets[(ti + 1) % targets.length])))
       }
@@ -533,7 +538,7 @@ export function DisplayLayout(embed = false) {
       const id = String(i)
       const owner = pins[id]
       const idx = owner ? mons.findIndex((m) => m.name === owner) : -1
-      const cls = owner ? (idx >= 0 ? `mon-${idx % MON_COLORS.length}` : "absent") : ""
+      const cls = !owner ? "" : owner === selected ? "mine" : idx >= 0 ? "other" : "absent"
       chips.add(
         <button
           name="displays-ws-chip"
@@ -552,13 +557,13 @@ export function DisplayLayout(embed = false) {
 
     if (countdown > 0) {
       actions.add(<label name="displays-confirm" label={`KEEP THIS LAYOUT? REVERTING IN ${countdown}s`} hexpand xalign={0} /> as Gtk.Widget)
-      actions.add(<button name="displays-btn" onClicked={() => revert()}><label label="REVERT" /></button> as Gtk.Widget)
-      actions.add(<button name="displays-btn" class="primary" onClicked={() => keep()}><label label="KEEP" /></button> as Gtk.Widget)
+      actions.add(<button name="st-pill" onClicked={() => revert()}><label label="Revert" /></button> as Gtk.Widget)
+      actions.add(<button name="st-pill" class="active" onClicked={() => keep()}><label label="Keep" /></button> as Gtk.Widget)
     } else {
       actions.add(status)
-      actions.add(<button name="displays-btn" onClicked={() => reload()}><label label="RESET" /></button> as Gtk.Widget)
-      if (!embed) actions.add(<button name="displays-btn" onClicked={() => closeFlyout("displays", () => setDisplaysVisible(false))}><label label="CLOSE" /></button> as Gtk.Widget)
-      actions.add(<button name="displays-btn" class="primary" onClicked={() => apply()}><label label="APPLY" /></button> as Gtk.Widget)
+      actions.add(<button name="st-pill" onClicked={() => reload()}><label label="Reset" /></button> as Gtk.Widget)
+      if (!embed) actions.add(<button name="st-pill" onClicked={() => closeFlyout("displays", () => setDisplaysVisible(false))}><label label="Close" /></button> as Gtk.Widget)
+      actions.add(<button name="st-pill" class="active" onClicked={() => apply()}><label label="Apply" /></button> as Gtk.Widget)
     }
 
     for (const box of [monTabs, settings, chips, actions]) box.show_all()
@@ -705,19 +710,23 @@ export function DisplayLayout(embed = false) {
 
   // Parts, so a host (Settings → Display) can lay them out in its own tabs.
   const layoutPart = (
-    <box>
-      <box name="displays-canvas-frame">{canvas}</box>
-      <box name="displays-side" vertical>
+    <box name="st-card-row">
+      <box name="st-card" vertical hexpand>
+        <label name="st-card-title" label="ARRANGEMENT" xalign={0} />
+        <box name="displays-canvas-frame" vexpand>{canvas}</box>
+      </box>
+      <box name="st-card" class="displays-side" vertical>
+        <label name="st-card-title" label="SCREEN" xalign={0} />
         {monTabs}
         {settings}
       </box>
     </box>
   ) as Gtk.Widget
   const workspacesPart = (
-    <box vertical>
-      <box name="displays-ws-header">
-        <label name="displays-setting-label" label="WORKSPACES" xalign={0} />
-        <label name="displays-hint" label="select a screen, then click workspaces to pin them to it · lowest pinned = its default" xalign={0} hexpand />
+    <box name="st-card" vertical tooltipText="Select a screen, then click workspaces to pin them to it. The lowest pinned one is its default.">
+      <box>
+        <label name="st-card-title" label="WORKSPACES" xalign={0} hexpand />
+        <label name="displays-hint" label="red = on this screen" xalign={1} />
       </box>
       {chips}
     </box>
@@ -792,6 +801,7 @@ export default function DisplayLayoutWindow(gdkMonitor: number | any) {
   return (
     <window
       name="displays"
+      namespace="displays"
       visible={displaysVisible}
       monitor={displaysPlacement.as((p) => p.monitor ?? focusedMonitor())}
       anchor={TOP | LEFT | BOTTOM | RIGHT}

@@ -64,7 +64,7 @@ function rebuilder(box: Gtk.Box, build: () => void) {
 }
 
 function section(text: string) {
-  return (<label name="st-section" label={text} xalign={0} />) as Gtk.Widget
+  return (<label name="st-card-title" label={text} xalign={0} />) as Gtk.Widget
 }
 
 function optionRow(title: string, desc: string, control: Gtk.Widget) {
@@ -154,11 +154,13 @@ export default function BarStudioPage() {
   const unsubs: (() => void)[] = []
   const widget = (
     <box vertical name="st-barstudio">
-      {section("BAR STYLE")}
-      {cards}
-      <label name="st-layout-hint" xalign={0} wrap
-        label="Changes land live and are remembered." />
-      {options}
+      <box name="st-card" vertical>
+        <label name="st-card-title" label="BAR STYLE" xalign={0} />
+        {cards}
+        <label name="st-layout-hint" xalign={0} wrap
+          label="Changes land live and are remembered." />
+      </box>
+      <box name="st-card" vertical>{options}</box>
     </box>
   ) as Gtk.Widget
 
