@@ -223,7 +223,6 @@ const GPU_MODE_FILE = HOME + "/.local/state/ags/gpu-mode"
 const THEMES_DIR = HOME + "/.config/themes"
 // Read by keyboard_theme() in ~/.config/themes/keyboard-lights.py.
 const KEYBOARD_THEME_FILE = HOME + "/.local/state/themes/keyboard"
-const OMEN_PY = HOME + "/.local/share/uv/tools/omen-rgb/bin/python"
 const POLKIT_HINT = "Needs a one-time permission: ./install.sh omen"
 
 function firstMatch(dirPath: string, test: (name: string) => boolean): string[] {
@@ -1307,7 +1306,7 @@ function ThemePage() {
     writeFile(KEYBOARD_THEME_FILE, name)
     rebuildKb(); buildBar()
     say("")
-    execAsync([OMEN_PY, `${THEMES_DIR}/keyboard-lights.py`, currentTheme.get()])
+    execAsync(["python3", `${THEMES_DIR}/keyboard-apply.py`, currentTheme.get()])
       .catch((e) => say(`Could not light the keyboard: ${String(e).split("\n").pop()}`))
   }
   const rebuildKb = rebuilder(kbList, () => {
