@@ -60,6 +60,7 @@ const PAGES = [
   { id: "storage", icon: "\u{f02ca}", label: "Storage" },
   { id: "configs", icon: "\u{f0219}", label: "Configs" },
 ]
+export const SETTINGS_PAGE_IDS = PAGES.map((p) => p.id)
 
 // ── small helpers ────────────────────────────────────────────────────────────
 
