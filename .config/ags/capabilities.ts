@@ -80,6 +80,24 @@ function shortCpuName(): string {
 // makes it readable persistently.
 const RAPL_PKG = "/sys/class/powercap/intel-rapl:0"
 
+// Mirrors keyboard-apply.py's probe: Omen per-key (omen-rgb), OpenRGB, or a
+// kernel RGB keyboard backlight this user may write.
+function hasKeyboardRgb(): boolean {
+  if (pathExists(GLib.get_home_dir() + "/.local/share/uv/tools/omen-rgb/bin/python")) return true
+  if (hasCmd("openrgb")) return true
+  try {
+    const dir = GLib.Dir.open("/sys/class/leds", 0)
+    let n: string | null
+    while ((n = dir.read_name()) !== null) {
+      if (!n.includes("kbd_backlight")) continue
+      const mi = `/sys/class/leds/${n}/multi_intensity`
+      if (pathExists(mi) && GLib.access(mi, 2) === 0) { dir.close(); return true }
+    }
+    dir.close()
+  } catch {}
+  return false
+}
+
 export const caps = {
   rapl: pathExists(`${RAPL_PKG}/energy_uj`) ? RAPL_PKG : null,
   battery: findBattery(),            // sysfs dir or null (desktop)
@@ -89,7 +107,7 @@ export const caps = {
 
   nvidia: hasCmd("nvidia-smi"),
   lightbar: pathExists("/usr/local/bin/omen-lightbar"),   // Omen front light bar switch
-  keyboardRgb: pathExists(GLib.get_home_dir() + "/.local/share/uv/tools/omen-rgb/bin/python"),   // Omen per-key RGB (keyboard theme)
+  keyboardRgb: hasKeyboardRgb(),     // themed keyboard lighting (themes/keyboard-apply.py backends)
   powerProfiles: hasCmd("powerprofilesctl"),
   dunst: hasCmd("dunstctl"),
   plansync: hasCmd("plansync"),
