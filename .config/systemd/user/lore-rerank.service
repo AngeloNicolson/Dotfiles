@@ -1,0 +1,19 @@
+[Unit]
+Description=Lore's reranker (Qwen3-Reranker-0.6B on the GPU, ~2 GB), run only while searches need it
+# Started by lore-rerank-proxy.service (itself started by lore-rerank.socket) and
+# stopped when the proxy exits after 10 idle minutes: do not enable this unit.
+# Lore and Companion send it a search's best ~40 pieces (POST 127.0.0.1:8181/v1/rerank)
+# and show the ones that answer the question first. When it cannot be reached,
+# search still works, in its plain order.
+# The server is llama.cpp's llama-server built with CUDA and installed by hand to
+# ~/.local/share/lore/llama (not shipped in this repo); the model is in
+# ~/.local/share/lore/models. Small buffers (-c 4096 -ub 1024) keep it to ~2 GB
+# next to the chat model; pieces are cut at 2,000 characters before scoring.
+StopWhenUnneeded=yes
+
+[Service]
+Environment=LD_LIBRARY_PATH=%h/.local/share/lore/llama
+ExecStart=%h/.local/share/lore/llama/llama-server -m %h/.local/share/lore/models/qwen3-reranker-0.6b-q8_0.gguf --reranking --host 127.0.0.1 --port 8182 -ngl 99 -c 4096 -b 1024 -ub 1024 --parallel 1 --no-webui
+# ready only once the model is loaded, so the first search waits for it instead of failing
+ExecStartPost=/bin/sh -c 'for i in $(seq 1 120); do curl -sf http://127.0.0.1:8182/health >/dev/null && exit 0; sleep 0.25; done; exit 1'
+TimeoutStartSec=60

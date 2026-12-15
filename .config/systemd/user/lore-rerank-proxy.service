@@ -1,0 +1,7 @@
+[Unit]
+Description=Forwards Lore's reranker port to the reranker; exits when idle
+Requires=lore-rerank.service
+After=lore-rerank.service
+
+[Service]
+ExecStart=/usr/lib/systemd/systemd-socket-proxyd --exit-idle-time=10min 127.0.0.1:8182

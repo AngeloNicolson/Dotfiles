@@ -616,10 +616,13 @@ mod_services() {
     # Explicit list — NOT every unit in .config/systemd/user. A unit that is
     # shipped but left out here stays opt-in (enable it by hand).
     #   bluetooth-autoconnect.service  reconnect trusted BT devices at login
-    #   monolith-reindex.timer         nightly retrieval-index rebuild (needs monolith-tui)
+    #   lore-reindex.timer             nightly rebuild of Lore's shelves (needs lore)
     #   docs-refresh.timer             monthly check of the docs behind nvim <leader>lh (cppman, Vulkan)
     #   keyboard-reactive.service      Omen Max 16 only (machine profile)
-    local -a units=(bluetooth-autoconnect.service monolith-reindex.timer docs-refresh.timer)
+    #   lore-rerank.socket             opt-in: Lore's GPU reranker, started on demand and stopped after
+    #                                  10 idle minutes; needs a CUDA llama-server in ~/.local/share/lore/llama
+    #                                  and the model in ~/.local/share/lore/models
+    local -a units=(bluetooth-autoconnect.service lore-reindex.timer docs-refresh.timer)
     is_omen && units+=(keyboard-reactive.service)
     local svc
     for svc in "${units[@]}"; do

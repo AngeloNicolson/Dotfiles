@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
 
-# Monolith - Ollama Manager
-# Manage ollama service and models
-
-# The C++ chat front end (~/projects/personal/monolith, installed as monolith-tui)
-# handles every command when present; this script is the fallback without it.
-# MONOLITH_LEGACY=1 forces the old menu.
-if [ -z "${MONOLITH_LEGACY:-}" ] && command -v monolith-tui >/dev/null 2>&1; then
-    exec monolith-tui "$@"
-fi
+# Monolith - the whole system's command: which model, Ollama start/stop, status.
+# The parts have their own commands: companion (the one you talk to), lore (the
+# library: `lore search`, `lore index`, `lore reindex`), grimoire (cards).
+# `monolith reindex|search|index` still work: they are handed to lore.
+case "${1:-}" in
+    reindex|search|index)
+        if command -v lore >/dev/null 2>&1; then exec lore "$@"; fi
+        echo "monolith: lore is not installed (build ~/projects/personal/lore)" >&2
+        exit 1
+        ;;
+esac
 
 set -e
 
@@ -37,24 +39,12 @@ load_selected_model() {
 
 model_details() {
     case "$1" in
-        qwen3-coder:30b)
-            echo "default coding model"
-            ;;
-        qwen3-coder-gamedev:latest)
-            echo "qwen3-coder:30b + gamedev/engine mentor system prompt"
-            ;;
-        qwen3-narrative-gamedesign:latest)
-            echo "narrative and game design model for lore, quests, GDDs"
-            ;;
-        qwen3:30b-a3b)
-            echo "general-purpose qwen model, lighter than coder-focused variants"
-            ;;
-        qwen2.5-coder:32b)
-            echo "older coder model, still strong but less current than qwen3-coder"
-            ;;
-        *)
-            echo "custom or unclassified model"
-            ;;
+        qwen3:8b*)          echo "small and fast — quick answers, with retrieval" ;;
+        qwen3.8:27b*)       echo "best quality, coding included; /think for hard problems" ;;
+        qwen3-coder*)       echo "coding specialist (MoE, fast)" ;;
+        nomic-embed-text*)  echo "embedding model for search (not for chat)" ;;
+        qwen3-embedding*)   echo "embedding model for search (not for chat)" ;;
+        *)                  echo "" ;;
     esac
 }
 
@@ -252,7 +242,7 @@ else
             show_menu
             ;;
         *)
-            echo "Usage: monolith [list [--plain]|current|selected|select <model>|start|stop|status|menu]"
+            echo "Usage: monolith [list [--plain]|current|selected|select <model>|start|stop|status|menu]  (library: lore search|index|reindex)"
             echo "Or run without arguments to select and load a model"
             ;;
     esac

@@ -45,11 +45,11 @@ return {
 					opts = { completion_provider = "cmp" },
 					slash_commands = {
 						-- /expert → "<engine|study|setup|code> question": retrieved chunks from
-						-- monolith's indexes become hidden context for the next message.
+						-- Lore's shelves become hidden context for the next message.
 						["expert"] = {
-							description = "Retrieve from a monolith expert (engine/study/setup/code)",
+							description = "Retrieve from Lore (engine/study/setup/code/docs/books)",
 							callback = function(chat)
-								require("config.monolith").slash(chat)
+								require("config.lore").slash(chat)
 							end,
 							keymaps = { modes = { n = "ge", i = "<M-e>" } },
 							opts = { contains_code = true },

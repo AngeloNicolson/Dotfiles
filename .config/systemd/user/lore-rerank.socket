@@ -1,0 +1,14 @@
+[Unit]
+Description=Lore's reranker, started on demand (port 8181)
+# Only this socket is enabled: it costs no GPU memory. The first search that asks
+# for the reranker starts lore-rerank-proxy.service, which starts the reranker
+# itself (lore-rerank.service, ~2 GB of GPU memory, ready in a few seconds); after
+# 10 minutes without a search the proxy exits and the reranker stops with it.
+
+[Socket]
+ListenStream=127.0.0.1:8181
+# the proxy, not lore-rerank.service (a socket starts its namesake by default)
+Service=lore-rerank-proxy.service
+
+[Install]
+WantedBy=sockets.target
