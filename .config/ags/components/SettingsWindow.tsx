@@ -216,14 +216,14 @@ const GPU_MODES = [
 const REST_W = 8
 const GRAPH_SAMPLES = 90   // 3 minutes at 2 s
 
-const LIGHTBAR_MODES = [
-  { id: "off", label: "OFF", level: 0 },
-  { id: "on", label: "ON", level: 3 },
-]
 // Written by /usr/local/bin/omen-lightbar (root); missing = off.
 const LIGHTBAR_STATE_FILE = "/var/lib/omen-lightbar/state"
 
 const GPU_MODE_FILE = HOME + "/.local/state/ags/gpu-mode"
+const THEMES_DIR = HOME + "/.config/themes"
+// Read by keyboard_theme() in ~/.config/themes/keyboard-lights.py.
+const KEYBOARD_THEME_FILE = HOME + "/.local/state/themes/keyboard"
+const OMEN_PY = HOME + "/.local/share/uv/tools/omen-rgb/bin/python"
 const POLKIT_HINT = "Needs a one-time permission: ./install.sh omen"
 
 function firstMatch(dirPath: string, test: (name: string) => boolean): string[] {
@@ -400,10 +400,6 @@ export function PowerPage() {
   let gpuBusy = false
   let gpuWatts = 0
 
-  const barRow = switchRow()
-  const barMsg = (<label name="st-layout-hint" xalign={0} label="" />) as Gtk.Label
-  let barMode = ""
-  let barBusy = false
 
   const say = (l: Gtk.Label, text: string) => { l.label = text; l.set_visible(!!text) }
 
@@ -418,12 +414,6 @@ export function PowerPage() {
     for (const m of GPU_MODES) gpuRow.add(card(m.label, m.level, m.id === gpuMode, () => setGpuMode(m.id), !gpuBusy))
   })
 
-  const buildBar = rebuilder(barRow, () => {
-    const on = barMode === "on"
-    const sw = switchCard("FRONT LIGHT", on, barBusy ? null : () => setBarMode(on ? "off" : "on"), "The light bar on the front edge")
-    barRow.add(sw)
-
-  })
 
   // ── Battery ──
   function showBattery() {
@@ -543,30 +533,6 @@ export function PowerPage() {
     pollGpu(true)
   }
 
-  // ── Front light bar ──
-  // The state lives with the root helper (system/usr/local/bin/omen-lightbar),
-  // which re-applies it at boot and after resume; the two oneshot units are
-  // what the polkit rule (50-omen-lightbar.rules) lets this session start.
-  function loadBarMode() {
-    if (!caps.lightbar) return
-    barMode = read(LIGHTBAR_STATE_FILE).trim() === "on" ? "on" : "off"
-    buildBar()
-  }
-
-  async function setBarMode(id: string) {
-    if (id === barMode || barBusy) return
-    barBusy = true
-    buildBar()
-    try {
-      await execAsync(["systemctl", "--no-ask-password", "start", `omen-lightbar-${id}.service`])
-      say(barMsg, "")
-    } catch (e) {
-      say(barMsg, /authenticat|access denied|not authorized|not found/i.test(String(e)) ? POLKIT_HINT : `Could not switch: ${e}`)
-    }
-    barBusy = false
-    loadBarMode()
-  }
-
   // At login: re-apply a remembered ECO (the service starts enabled at boot).
   if (caps.nvidia && read(GPU_MODE_FILE).trim() === "eco") {
     execAsync(["systemctl", "is-active", "nvidia-powerd"])
@@ -594,13 +560,11 @@ export function PowerPage() {
     visible = true
     unwatch ??= onPowerModeChange(() => { loadProfile(); loadGpuMode() })
     say(gpuMsg, gpuMsg.label)
-    say(barMsg, barMsg.label)
     showProfileWarn()
     pollGpu(true)
     tick()
     loadProfile()
     loadGpuMode()
-    loadBarMode()
   }
   function stop() {
     visible = false
@@ -610,8 +574,6 @@ export function PowerPage() {
 
   const widget = (
     <box vertical name="st-page">
-      {caps.lightbar ? barRow : <box />}
-      {caps.lightbar ? barMsg : <box />}
       {glassCard("PROFILE",
         caps.powerProfiles ? kvRow("Power profile", profileRow, profileWarn) : <box />,
         caps.nvidia ? kvRow("GPU mode", gpuRow, gpuMsg) : <box />)}
@@ -1276,6 +1238,10 @@ function ConfigsPage() {
 
 // Colour themes (~/.config/themes/*.json). Moved here from the wallpaper
 // carousel, which now uses its chip row for category filters.
+// Spaces -> no-break spaces: a label with a space got a two-line height on
+// its first layout and sat taller than its neighbours.
+const nb = (t: string) => t.replace(/ /g, "\u00a0")
+
 function ThemePage() {
   const list = (<box vertical />) as Gtk.Box
   // A strip of the theme's colours, drawn (per-theme colours can't be static CSS).
@@ -1309,17 +1275,114 @@ function ThemePage() {
           <button name="st-theme-tile" class={t.name === cur ? "active" : ""} onClicked={() => switchTheme(t.name)}>
             <box vertical>
               {strip([c.bg_dark, c.bg_lighter, c.accent, c.fg, c.red])}
-              <label name="st-theme-name" label={t.displayName} xalign={0} />
+              <label name="st-theme-name" label={nb(t.displayName)} xalign={0} />
             </box>
           </button> as Gtk.Widget)
       }
       list.add(row)
     }
   })
+  // ── Keyboard ──
+  // Which theme's keyboard look to light the board with. "Follow" = the colour
+  // theme's own; anything else is kept in KEYBOARD_THEME_FILE, which
+  // keyboard-lights / keyboard-reactive / kitt all read (keyboard_theme()).
+  const kbList = (<box vertical />) as Gtk.Box
+  const kbMsg = (<label name="st-layout-hint" xalign={0} label="" />) as Gtk.Label
+  const say = (text: string) => { kbMsg.label = text; kbMsg.set_visible(!!text) }
+  const kbOverride = () => (read(KEYBOARD_THEME_FILE) || "").trim()
+  const kbColours = (name: string): string[] => {
+    try {
+      const t = JSON.parse(read(`${THEMES_DIR}/${name}.json`))
+      const c = t.colors ?? {}, look = t.look ?? {}
+      const style = look.keyboardStyle ?? "theme"
+      if (style === "drpepper") return ["#C01010", "#C01010", "#C01010", c.accent]
+      if (style === "translucent")
+        return [look.keyboardColor ?? c.accent, look.keyboardColor ?? c.accent, look.keyboardColor ?? c.accent,
+          look.keyboardHighlight ?? c.green_bright ?? c.fg_bright]
+      return [c.accent, c.red, c.blue, c.magenta]
+    } catch { return ["#000000"] }
+  }
+  function setKeyboardTheme(name: string) {
+    GLib.mkdir_with_parents(GLib.path_get_dirname(KEYBOARD_THEME_FILE), 0o755)
+    writeFile(KEYBOARD_THEME_FILE, name)
+    rebuildKb(); buildBar()
+    say("")
+    execAsync([OMEN_PY, `${THEMES_DIR}/keyboard-lights.py`, currentTheme.get()])
+      .catch((e) => say(`Could not light the keyboard: ${String(e).split("\n").pop()}`))
+  }
+  const rebuildKb = rebuilder(kbList, () => {
+    const over = kbOverride()
+    const themes = listThemes()
+    const valid = over && themes.some((t) => t.name === over)
+    const entries = [{ name: "", label: "Follow theme", cols: kbColours(currentTheme.get()) },
+      ...themes.map((t) => ({ name: t.name, label: t.displayName, cols: kbColours(t.name) }))]
+    for (let i = 0; i < entries.length; i += 5) {
+      const row = (<box name="st-theme-row" homogeneous />) as Gtk.Box
+      for (const e of entries.slice(i, i + 5)) {
+        const active = valid ? e.name === over : e.name === ""
+        row.add(
+          <button name="st-theme-tile" class={active ? "active" : ""} onClicked={() => setKeyboardTheme(e.name)}>
+            <box vertical>
+              {strip(e.cols)}
+              <label name="st-theme-name" label={nb(e.label)} xalign={0} />
+            </box>
+          </button> as Gtk.Widget)
+      }
+      // keep the last row's tiles the same width as the full rows
+      for (let k = entries.slice(i, i + 5).length; k < 5; k++) row.add(<box /> as Gtk.Widget)
+      kbList.add(row)
+    }
+  })
+
+  // ── Front light bar ──
+  // The state lives with the root helper (system/usr/local/bin/omen-lightbar),
+  // which re-applies it at boot and after resume; the two oneshot units are
+  // what the polkit rule (50-omen-lightbar.rules) lets this session start.
+  const barRow = switchRow()
+  let barMode = ""
+  let barBusy = false
+  const buildBar = rebuilder(barRow, () => {
+    const on = barMode === "on"
+    if (caps.lightbar) barRow.add(switchCard("FRONT LIGHT", on, barBusy ? null : () => setBarMode(on ? "off" : "on"), "The light bar on the front edge"))
+    if (caps.keyboardRgb) {
+      const over = kbOverride()
+      const t = listThemes().find((t) => t.name === (over || currentTheme.get()))
+      barRow.add(switchCard("KEYBOARD", false, null, "Pick below which theme's lighting the keyboard uses",
+        over && t ? t.displayName : `Following ${t?.displayName ?? "theme"}`))
+    }
+  })
+  function loadBarMode() {
+    if (caps.lightbar) barMode = read(LIGHTBAR_STATE_FILE).trim() === "on" ? "on" : "off"
+    buildBar()
+  }
+  async function setBarMode(id: string) {
+    if (id === barMode || barBusy) return
+    barBusy = true
+    buildBar()
+    try {
+      await execAsync(["systemctl", "--no-ask-password", "start", `omen-lightbar-${id}.service`])
+      say("")
+    } catch (e) {
+      say(/authenticat|access denied|not authorized|not found/i.test(String(e)) ? POLKIT_HINT : `Could not switch: ${e}`)
+    }
+    barBusy = false
+    loadBarMode()
+  }
+
+  const kbCard = caps.keyboardRgb || caps.lightbar
+    ? glassCard("KEYBOARD & LIGHTS",
+      barRow,
+      caps.keyboardRgb ? kbList : <box /> as Gtk.Widget,
+      kbMsg)
+    : <box /> as Gtk.Widget
+
   let unsub: (() => void) | null = null
   return {
-    widget: (<box vertical name="st-page">{glassCard("COLOUR THEMES", list)}</box>) as Gtk.Widget,
-    start: () => { rebuild(); unsub = currentTheme.subscribe(rebuild) },
+    widget: (<box vertical name="st-page">{glassCard("COLOUR THEMES", list)}{kbCard}</box>) as Gtk.Widget,
+    start: () => {
+      rebuild(); rebuildKb(); loadBarMode(); say(kbMsg.label)
+      unsub = currentTheme.subscribe(() => { rebuild(); rebuildKb(); buildBar() })
+    },
     stop: () => { unsub?.(); unsub = null },
   }
 }

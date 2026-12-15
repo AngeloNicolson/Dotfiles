@@ -32,17 +32,28 @@ export function switchCard(label: string, on: boolean, onClick: (() => void) | n
 // (thin white border, theme.ts). GTK3 CSS has no :focus-within, so watch the
 // window's focus and tag the nearest card-like ancestor.
 const FOCUS_CARDS = new Set(["st-card", "st-nav", "sw-card", "btw-device", "st-theme-tile", "cb-field"])
-let currentCard: Gtk.Widget | null = null
+// Panel-like cards: when a button-like card inside one (a theme tile, a
+// switch card) holds focus, the panel around it is marked too.
+const PANELS = new Set(["st-card", "st-nav"])
+let marked: Gtk.Widget[] = []
 // Highlight the card holding `focus` (called by hjkl navigation and clicks).
 export function markFocusCard(focus: Gtk.Widget | null) {
-  let w: Gtk.Widget | null = focus
   // Astal widgets shadow get_name() (returns null): ask GTK directly
   const nameOf = (x: Gtk.Widget) => Gtk.Widget.prototype.get_name.call(x)
+  const next: Gtk.Widget[] = []
+  let w: Gtk.Widget | null = focus
   while (w && !FOCUS_CARDS.has(nameOf(w))) w = w.get_parent()
-  if (!w || w === currentCard) return
-  currentCard?.get_style_context().remove_class("focused")
-  currentCard = w
-  currentCard.get_style_context().add_class("focused")
+  if (!w) return
+  next.push(w)
+  if (!PANELS.has(nameOf(w))) {
+    let p: Gtk.Widget | null = w.get_parent()
+    while (p && !PANELS.has(nameOf(p))) p = p.get_parent()
+    if (p) next.push(p)
+  }
+  if (next.length === marked.length && next.every((x, i) => x === marked[i])) return
+  for (const x of marked) x.get_style_context().remove_class("focused")
+  marked = next
+  for (const x of marked) x.get_style_context().add_class("focused")
 }
 export function trackFocusCards(win: Gtk.Window) {
   const update = () => { markFocusCard(win.get_focus()) }

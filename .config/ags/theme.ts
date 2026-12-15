@@ -2719,7 +2719,7 @@ const STATIC_CSS = `
     /* ── GLASS CONTROLS (components/glass.tsx) — shared by every popup/page ── */
     /* focus context (trackFocusCards): the card holding keyboard focus */
     #st-card.focused, #st-nav.focused, #sw-card.focused, #btw-device.focused, #st-theme-tile.focused {
-      border: 1px solid @glass_focus;
+      border-color: @glass_focus;
     }
     /* a card that is itself the focused button: white border, not the red ring */
     #st-frame button#sw-card:focus, #st-frame button#st-theme-tile:focus,
@@ -3155,6 +3155,8 @@ const STATIC_CSS = `
     #btw-profiles #btw-action label { font-size: 13px; }
     #st-theme-row > * { margin-right: 14px; }
     #st-theme-row > *:last-child { margin-right: 0; }
+    #st-theme-row { margin-bottom: 14px; }
+    #st-theme-row:last-child { margin-bottom: 0; }
     #st-theme-tile {
       background: @glass_card;
       border: 1px solid @glass_line;
@@ -3162,7 +3164,14 @@ const STATIC_CSS = `
       padding: 12px;
     }
     #st-theme-tile:hover { border-color: alpha(@fg_bright, 0.5); }
-    #st-theme-tile.active { border: 2px solid @highlight; }
+    /* States never change a border's width (that resized the tile while
+       moving through Settings): the 1px border changes colour and an inset
+       shadow, which takes no space, thickens it.
+       focused = white ring (button rule); focused + selected = white outside,
+       red inside. */
+    #st-theme-tile.active { border-color: @highlight; box-shadow: inset 0 0 0 1px @highlight; }
+    #st-theme-tile.focused, #sw-card.focused { border-color: @glass_focus; box-shadow: inset 0 0 0 1px @glass_focus; }
+    #st-theme-tile.active.focused { box-shadow: inset 0 0 0 1px @glass_focus, inset 0 0 0 3px @highlight; }
     #st-theme-name { font-size: 15px; letter-spacing: 1px; color: @fg; margin-top: 10px; }
     /* choice rows inside cards → pills that light up in the theme highlight */
     #st-card #st-row-btn, #st-card #st-net-row {
@@ -3369,7 +3378,7 @@ const STATIC_CSS = `
       margin-right: 14px;
     }
     #st-layout-card:hover { border-color: alpha(@fg_bright, 0.5); }
-    #st-layout-card.active { border: 2px solid @highlight; padding: 15px; }
+    #st-layout-card.active { border-color: @highlight; box-shadow: inset 0 0 0 1px @highlight; }
     #st-layout-card.active #st-layout-name { color: @fg_bright; }
     #st-layout-name {
       font-size: 14px;
@@ -3725,6 +3734,30 @@ const STATIC_CSS = `
       color: #ffffff;
       background: alpha(#5cc7ff, 0.15);
     }
+    /* ── NANOSUIT bar (NanosuitBar.tsx): shapes are cairo; this is the text ── */
+    #ns-band { background: rgba(8, 16, 18, 0.62); }
+    #ns-bar.theme #ns-band { background: alpha(@bg_dark, 0.62); }
+    #ns-left { margin-left: 16px; }
+    #ns-right { margin-right: 16px; }
+    #ns-tile { background: transparent; border: none; box-shadow: none; padding: 0; margin-right: 8px; min-height: 0; }
+    #ns-tile-icon { font-size: 16px; color: #cfe8ed; }
+    #ns-tile-label { font-size: 9px; letter-spacing: 2px; color: #6f8a90; }
+    #ns-tile-icon.on, #ns-tile-label.on { color: #081012; font-weight: 700; }
+    #ns-bar.theme #ns-tile-icon { color: @fg_bright; }
+    #ns-bar.theme #ns-tile-label { color: @fg_dim; }
+    #ns-bar.theme #ns-tile-icon.on, #ns-bar.theme #ns-tile-label.on { color: @highlight_fg; }
+    #ns-panel { padding: 6px 14px 6px 18px; min-height: 40px; }
+    #ns-clock { font-size: 22px; font-weight: 700; letter-spacing: 2px; color: #cfe8ed; margin-right: 12px; }
+    #ns-day { font-size: 9px; letter-spacing: 2px; color: #6f8a90; }
+    #ns-date { font-size: 11px; letter-spacing: 2px; color: #cfe8ed; }
+    #ns-bar.theme #ns-clock, #ns-bar.theme #ns-date { color: @fg_bright; }
+    #ns-bar.theme #ns-day { color: @fg_dim; }
+    #ns-sep { min-width: 1px; background: alpha(#cfe8ed, 0.3); margin: 4px 14px; }
+    #ns-panel #bw-glyph { background: transparent; border: none; box-shadow: none; padding: 0 8px; }
+    #ns-panel #bw-glyph label { font-size: 16px; color: #cfe8ed; }
+    #ns-bar.theme #ns-panel #bw-glyph label { color: @fg_bright; }
+    #ns-panel #bw-glyph.dim label { color: #6f8a90; }
+
     #shield-panel-box {
       background: @glass_panel;
       border: 2px solid @glass_border;

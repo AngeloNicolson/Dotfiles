@@ -295,7 +295,7 @@ const SURFACES: { id: Exclude<ShieldPanel, null>, label: string }[] = [
   { id: "controls", label: "CONTROLS" },
 ]
 
-function ShieldPanelWindow(gdkMonitor: number) {
+export function ShieldPanelWindow(gdkMonitor: number) {
   const { TOP } = Astal.WindowAnchor
   const stack = new Gtk.Stack({ transition_type: Gtk.StackTransitionType.CROSSFADE, transition_duration: 150 })
   stack.add_named(MediaSurface(), "media")

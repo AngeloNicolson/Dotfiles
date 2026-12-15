@@ -89,6 +89,7 @@ export const caps = {
 
   nvidia: hasCmd("nvidia-smi"),
   lightbar: pathExists("/usr/local/bin/omen-lightbar"),   // Omen front light bar switch
+  keyboardRgb: pathExists(GLib.get_home_dir() + "/.local/share/uv/tools/omen-rgb/bin/python"),   // Omen per-key RGB (keyboard theme)
   powerProfiles: hasCmd("powerprofilesctl"),
   dunst: hasCmd("dunstctl"),
   plansync: hasCmd("plansync"),

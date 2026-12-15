@@ -14,6 +14,7 @@ import { recomputeScale, uFor, withU, trackWindowScale, refreshWindowScales, px 
 import * as compositor from "./compositor"
 import FrameBar from "./components/FrameBar"
 import ShieldBar from "./components/ShieldBar"
+import NanosuitBar from "./components/NanosuitBar"
 import EdgeTab, { EDGE_PAGES, DEFAULT_EDGE_PAGE } from "./components/EdgeTab"
 import DestinationWindow from "./components/DestinationWindow"
 import GalaxyWindow from "./components/GalaxyWindow"
@@ -201,7 +202,7 @@ app.start({
         // Plus the edge tab (pomodoro/planner pop-out) on every monitor; under
         // FRAME it grows out of the band's inner edge.
         const wins = withU(uFor(mon), () => [
-          ...(style === "frame" ? FrameBar(gdkIndex) : ShieldBar(gdkIndex)),
+          ...(style === "frame" ? FrameBar(gdkIndex) : style === "nanosuit" ? NanosuitBar(gdkIndex) : ShieldBar(gdkIndex)),
           ...EdgeTab(gdkIndex, mon.name, style === "frame" ? px(frameConfig.get().thickness) : 0),
         ])
         wins.forEach((w) => trackWindowScale(w))
