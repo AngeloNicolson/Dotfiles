@@ -20,6 +20,7 @@ import {
   listable, deviceSortKey, deviceClass, toggleDevice, toggleScan, forgetDevice, repairDevice,
 } from "./BluetoothPanel"
 import { setAdapterProp, stopDiscovery, setTrusted, bluezError } from "../bluez"
+import { switchCard, trackFocusCards, switchRow } from "./glass"
 
 function deviceIcon(dev: Bluetooth.Device): string {
   const i = dev.icon || ""
@@ -80,7 +81,7 @@ export function BluetoothManager(active?: () => boolean) {
   // state (POWER stayed ON after switching off) — see adoptAdapter() below.
   let adapter = bluetooth?.adapter ?? null
 
-  const adapterRow = (<box name="btw-adapter-row" />) as Gtk.Box
+  const adapterRow = switchRow()
   const listBox = (<box name="btw-list" vertical />) as Gtk.Box
   const notice = (<label name="btw-notice" label="" xalign={0} hexpand wrap />) as Gtk.Label
 
@@ -120,13 +121,8 @@ export function BluetoothManager(active?: () => boolean) {
       })
   }
 
-  function toggleBtn(label: string, on: boolean, onClick: () => void, tip: string): Gtk.Widget {
-    return (
-      <button name="displays-toggle" class={on ? "active" : ""} hexpand tooltipText={tip} onClicked={onClick}>
-        <label label={`${label}  ${on ? "ON" : "OFF"}`} />
-      </button>
-    ) as Gtk.Widget
-  }
+  // Mockup look: a card per adapter setting, label above a pill switch.
+  const toggleBtn = (label: string, on: boolean, onClick: () => void, tip: string) => switchCard(label, on, onClick, tip)
 
   function buildAdapterRow() {
     if (!adapter) return
@@ -161,7 +157,7 @@ export function BluetoothManager(active?: () => boolean) {
   let armTimer = 0
   function forgetBtn(dev: Bluetooth.Device): Gtk.Widget {
     const armed = armedForget === dev.address
-    return actionBtn(armed ? "󰅖 SURE?" : "󰅖 FORGET",
+    return actionBtn(armed ? "󰅖 SURE?" : "󰅖",
       dev.paired ? "Unpair and remove this device" : "Remove this device from the list",
       () => {
         if (armTimer) { GLib.source_remove(armTimer); armTimer = 0 }
@@ -182,7 +178,7 @@ export function BluetoothManager(active?: () => boolean) {
           })
         }
         scheduleRebuild()
-      }, armed ? "forget armed" : "forget")
+      }, armed ? "forget armed" : "icon forget")
   }
 
   function buildList() {
@@ -209,8 +205,8 @@ export function BluetoothManager(active?: () => boolean) {
       top.add(<label name="btw-icon" label={deviceIcon(dev)} /> as Gtk.Widget)
       top.add(
         <box vertical hexpand>
-          <label name="btw-name" label={dev.alias || dev.name || dev.address} xalign={0} />
-          <label name="btw-meta" label={`${dev.address}  ·  ${statusLine(dev)}`} xalign={0} />
+          <label name="btw-name" label={dev.alias || dev.name || dev.address} xalign={0} tooltipText={dev.address} />
+          <label name="btw-meta" class={dev.connected ? "ok" : ""} label={statusLine(dev)} xalign={0} />
         </box> as Gtk.Widget)
 
       const actions = (<box name="btw-actions" />) as Gtk.Box
@@ -218,14 +214,16 @@ export function BluetoothManager(active?: () => boolean) {
       if (dev.paired) {
         actions.add(actionBtn(dev.connected ? "DISCONNECT" : "CONNECT",
           dev.connected ? "Disconnect" : "Connect",
-          () => toggleDevice(dev, adapter, err, setNotice), dev.connected ? "" : "primary"))
-        actions.add(actionBtn(dev.trusted ? "TRUSTED" : "TRUST",
-          "Trusted devices may reconnect on their own",
+          () => toggleDevice(dev, adapter, err, setNotice), dev.connected ? "main" : "main primary"))
+        // Secondary actions are icon buttons; the full explanation is in the tooltip.
+        actions.add(actionBtn(dev.trusted ? "\u{f0498}" : "\u{f0499}",
+          dev.trusted ? "Trusted: may reconnect on its own (click to untrust)" : "Trust: let it reconnect on its own",
           () => setTrusted(dev, !dev.trusted).catch((e) => err(`TRUST FAILED: ${bluezError(e)}`)),
-          dev.trusted ? "on" : ""))
-        actions.add(actionBtn("󰑐 RE-PAIR",
-          "Forget and pair fresh — fixes 'key missing' after using the device on Windows",
-          () => repairDevice(dev, adapter, setNotice), "repair"))
+          dev.trusted ? "icon on" : "icon"))
+        actions.add(actionBtn("󰑐",
+          "Re-pair: forget and pair fresh. Fixes \"key missing\" after using the device on Windows: hit this, then hold an earbud ~3s until \"Ready to pair\".\n" +
+          "Also use it on Windows? Pair here first, then on Windows, then run  sudo bt-winkey-sync  back on Linux.",
+          () => repairDevice(dev, adapter, setNotice), "icon repair"))
       } else {
         actions.add(actionBtn("PAIR", "Pair and connect (device must be in pairing mode)",
           () => toggleDevice(dev, adapter, err, setNotice), "primary"))
@@ -337,26 +335,16 @@ export function BluetoothManager(active?: () => boolean) {
 
   const widget = (
     <box name="displays-panel" class={active ? "btw-panel embedded" : "btw-panel"} vertical>
-      <box>
-        <label name="section-header" label="//BLUETOOTH" xalign={0} />
+      <box name="btw-head" visible={!active} noShowAll={active}>
+        {/* inside Settings the page title already says BLUETOOTH */}
+        {active ? <box hexpand /> : <label name="btw-title" label="BLUETOOTH" xalign={0} />}
         {titleLabel}
       </box>
       {adapterRow}
       {scroll}
-      <label
-        name="btw-hint"
-        label={"Headset won't connect (\"key missing\")? Hit RE-PAIR, then hold an earbud ~3s until \"Ready to pair\".\n" +
-          "Also use it on Windows? Pair here first, then on Windows, then run  sudo bt-winkey-sync  back on Linux."}
-        xalign={0}
-        wrap
-      />
+      {/* Esc or a click outside closes the flyout; the re-pair tip lives in its tooltip */}
       <box name="displays-actions">
         {notice}
-        {active ? <box /> : (
-          <button name="displays-btn" onClicked={() => closeFlyout("bluetooth", () => setBluetoothWindowVisible(false))}>
-            <label label="CLOSE" />
-          </button>
-        )}
       </box>
     </box>
   ) as Gtk.Widget
@@ -383,8 +371,8 @@ export default function BluetoothWindow(gdkMonitor: number | any) {
       name="displays-overlay"
       expand hexpand vexpand
       onButtonPressEvent={(self, event) => {
-        // Flyout: a click beside it closes it.
-        if (bluetoothPlacement.get().x !== undefined && clickedOutside(clip, self, event)) {
+        // A click/tap beside it closes it (flyout or centred; there's no CLOSE button).
+        if (clickedOutside(clip, self, event)) {
           close()
           return true
         }
@@ -411,6 +399,7 @@ export default function BluetoothWindow(gdkMonitor: number | any) {
   return (
     <window
       name="bluetooth"
+      namespace="bluetooth"
       visible={bluetoothWindowVisible}
       monitor={bluetoothPlacement.as((p) => p.monitor ?? focusedMonitor())}
       anchor={TOP | LEFT | BOTTOM | RIGHT}
@@ -418,6 +407,7 @@ export default function BluetoothWindow(gdkMonitor: number | any) {
       keymode={Astal.Keymode.EXCLUSIVE}
       application={app}
       layer={Astal.Layer.OVERLAY}
+      $={(self: Gtk.Window) => trackFocusCards(self)}
       onKeyPressEvent={(_, event) => {
         if (event.get_keyval()[1] !== Gdk.KEY_Escape) return false
         close()

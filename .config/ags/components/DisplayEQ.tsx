@@ -406,3 +406,76 @@ export default function DisplayEQ() {
     </box>
   )
 }
+
+// ── Settings → Display → Colour: the same state as the sidebar EQ, laid out as
+// glass cards with slider rows (the sidebar keeps its segmented bars).
+export function ColourSettings(): Gtk.Widget {
+  const card = (title: string, ...kids: Gtk.Widget[]) => {
+    const c = (<box name="st-card" vertical><label name="st-card-title" label={title} xalign={0} /></box>) as Gtk.Box
+    kids.forEach((k) => c.add(k))
+    return c as Gtk.Widget
+  }
+  const row = (label: string, min: number, max: number, step: number, state: Accessor<number>, set: (v: number) => void,
+               fmt: (v: number) => string, disabled?: Accessor<boolean>, tip = "") => {
+    const scale = new Gtk.Scale({
+      orientation: Gtk.Orientation.HORIZONTAL,
+      adjustment: new Gtk.Adjustment({ lower: min, upper: max, step_increment: step, page_increment: step * 5 }),
+      draw_value: false, hexpand: true, visible: true,
+    })
+    scale.set_name("st-slider")
+    const value = (<label name="deq-value" label={fmt(state.get())} xalign={1} />) as Gtk.Label
+    let syncing = false
+    scale.set_value(state.get())
+    scale.connect("value-changed", () => { value.set_label(fmt(scale.get_value())); if (!syncing) set(scale.get_value()) })
+    state.subscribe(() => {
+      const v = state.get()
+      if (Math.abs(scale.get_value() - v) < step / 2) return
+      syncing = true; scale.set_value(v); value.set_label(fmt(v)); syncing = false
+    })
+    const r = (
+      <box name="st-slider-row" tooltipText={tip}>
+        <label name="st-slider-label" label={label} xalign={0} />
+        {scale}
+        {value}
+      </box>
+    ) as Gtk.Widget
+    if (disabled) { const upd = () => r.set_sensitive(!disabled.get()); upd(); disabled.subscribe(upd) }
+    return r
+  }
+
+  const pills = (<box name="st-pills" halign={Gtk.Align.END} />) as Gtk.Box
+  const buildPills = () => {
+    pills.get_children().forEach((c) => c.destroy())
+    const cur = activeProfile.get()
+    for (const [key, p] of Object.entries(COLOR_PROFILES)) {
+      const names: Record<string, string> = { default: "Default", warm: "Warm", night: "Night", vivid: "Vivid" }
+      const b = new Gtk.Button({ visible: true })
+      b.set_name("st-pill")
+      if (key === cur) b.get_style_context().add_class("active")
+      b.add(new Gtk.Label({ label: names[key] ?? p.label, visible: true }))
+      b.connect("clicked", () => applyProfile(key))
+      pills.add(b)
+    }
+  }
+  buildPills()
+  activeProfile.subscribe(buildPills)
+
+  const noRelay = relayAvailable.as((a) => !a)
+  const relayTip = "Needs hyprsunset running"
+  const pct = (v: number) => `${Math.round(v * 100)}%`
+  return (
+    <box vertical name="st-colour">
+      {card("PRESET",
+        <box name="st-kv"><label name="st-kv-key" label="Profile" xalign={0} hexpand />{pills}</box> as Gtk.Widget)}
+      {card("SCREEN",
+        row("Brightness", 0, 1, 0.01, brightness, setBrightness, pct),
+        row("Temperature", TEMP_MIN, TEMP_MAX, 50, temperature, setTemp, (v) => `${Math.round(v / 50) * 50} K`, noRelay, relayTip),
+        row("Gamma", GAMMA_MIN, GAMMA_MAX, 0.01, gamma, setGam, (v) => v.toFixed(2), noRelay, relayTip),
+        row("White cap", CAP_MIN, CAP_MAX, 0.01, whiteCap, setCapValue, pct))}
+      {card("CHANNELS",
+        row("Red", RGB_MIN, RGB_MAX, 0.01, rgbR, setRChannel, pct),
+        row("Green", RGB_MIN, RGB_MAX, 0.01, rgbG, setGChannel, pct),
+        row("Blue", RGB_MIN, RGB_MAX, 0.01, rgbB, setBChannel, pct))}
+    </box>
+  ) as Gtk.Widget
+}

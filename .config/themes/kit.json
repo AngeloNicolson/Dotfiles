@@ -51,6 +51,8 @@
       "renderPower": 3
     },
     "keyboardStyle": "drpepper",
-    "keyboardSleepAnimation": "kitt"
+    "keyboardSleepAnimation": "kitt",
+    "highlight": "#6b0716",
+    "highlightFg": "fg_bright"
   }
 }

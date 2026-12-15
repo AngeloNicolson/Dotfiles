@@ -57,6 +57,10 @@ hl.layer_rule({ match = { namespace = "rofi" }, blur = true, ignore_alpha = 0.15
 
 -- AGS Settings window: frost the whole screen behind its dimmed backdrop.
 hl.layer_rule({ match = { namespace = "settings" }, blur = true, ignore_alpha = 0.2 })
+-- Every other glass popup (theme.ts @glass_*): frost what is behind it too.
+for _, ns in ipairs({ "cmdline", "periodic", "bluetooth", "displays", "break-popup", "shield-panel" }) do
+  hl.layer_rule({ match = { namespace = ns }, blur = true, ignore_alpha = 0.2 })
+end
 
 -- AGS edge sidebar: blur behind the panel when the theme makes it translucent (look.panelAlpha).
 hl.layer_rule({ match = { namespace = "edge-tab" }, blur = true, ignore_alpha = 0.2 })

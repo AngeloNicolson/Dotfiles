@@ -59,6 +59,46 @@ export interface ThemeLook {
   blur?: { size: number, passes: number, vibrancy: number }
   shadow?: { range: number, renderPower: number }
   panelAlpha?: number       // edge sidebar panel + handle + FRAME bar alpha; defaults to terminalAlpha*opacity
+  // Selection/active colour for the glass popups (selected nav item, active
+  // toggles, command-bar badge, focus ring). A palette key ("red") or a hex.
+  highlight?: string
+  highlightFg?: string      // text on a solid highlight; palette key or hex (default bg_dark)
+  glass?: GlassLook
+}
+
+// Frosted-glass popups. The panel is `tint` mixed into bg_dark by `frost`, at
+// `alpha` opacity; it must stay >= 0.2 (Hyprland's ignore_alpha) to be blurred,
+// and `dim` (the screen behind) must stay < 0.2 so only the panel frosts.
+export interface GlassLook {
+  tint?: string             // palette key or hex mixed in for the frost (default fg_bright)
+  frost?: number            // 0..1 how much tint (default 0.16)
+  alpha?: number            // panel opacity (default 0.5)
+  card?: number             // inner card alpha of the tint (default 0.07)
+  dim?: number              // screen dim behind popups (default 0.45; >= 0.2 blurs the whole screen, < 0.2 keeps it sharp)
+  // alpha / border default to 0: no panel behind the cards (floating look)
+  divider?: number          // row divider alpha of the tint (default 0.08)
+  border?: number           // panel outline alpha of fg_bright, 2px (default 0.75; 0 = none)
+  line?: number             // card outline alpha of fg_bright, 1px (default 0.18; 0 = none)
+  focus?: number            // focused card's 1px border, alpha of fg_bright (default 0.9)
+  radius?: { panel?: number, card?: number, control?: number }   // px corners (16 / 10 / 8)
+}
+
+// Defaults = the approved mockup (dark glass, whole screen frosted behind,
+// 2px panel outline, faint 1px card outlines).
+// "Zen garden" frosted windows: no parent panel (alpha/border 0); each card is
+// its own light frosted pane (card alpha >= 0.2, so Hyprland blurs just the
+// card) over a sharp, gently dimmed desktop (dim < 0.2 is not blurred).
+// `focus` = the focused card's thin white border.
+const DEFAULT_GLASS = { tint: "fg_bright", frost: 0.14, alpha: 0, card: 0.52, dim: 0.14, divider: 0.07, border: 0, line: 0.12, focus: 0.9 }
+const DEFAULT_RADIUS = { panel: 20, card: 16, control: 10 }   // zen: soft corners
+
+// Shape tokens. STATIC_CSS writes a default followed by a tag, e.g.
+// `border-radius: 16px /*@panel-radius*/;` — the theme's value replaces the
+// default, and an untouched default still parses if a token is unknown.
+function applyShape(css: string, look?: ThemeLook): string {
+  const r = { ...DEFAULT_RADIUS, ...(look?.glass?.radius ?? {}) }
+  const map: Record<string, number> = { "panel-radius": r.panel, "card-radius": r.card, "control-radius": r.control }
+  return css.replace(/(\d+(?:\.\d+)?)px \/\*@([a-z-]+)\*\//g, (m, _n, tok) => tok in map ? `${map[tok]}px` : m)
 }
 
 const DEFAULT_LOOK: Required<ThemeLook> = {
@@ -136,6 +176,12 @@ const PT_CATEGORY_CSS = Object.entries(PT_CATEGORIES).map(([k, c]) => `
 // prepends from the active theme. Swapping themes only swaps that header.
 const STATIC_CSS = `
     /* === STAR WARS TERMINAL THEME === */
+
+    /* Glass — one look for every popup (settings, command bar, flyouts, break
+       popup, periodic table). Tune here; Hyprland blurs behind these layers
+       (rules.lua). Mockup: the glass/app.html prototype, 2026-12-14. */
+    /* @glass_* and @highlight(_fg) are defined per theme by glassColors()
+       (theme JSON look.glass / look.highlight). Frosted and borderless. */
 
     * {
       font-family: "JetBrainsMono Nerd Font", "CaskaydiaCove Nerd Font", monospace;
@@ -2122,7 +2168,6 @@ const STATIC_CSS = `
 
     /* Vim focus highlight */
     .focused {
-      box-shadow: 0 0 6px alpha(@accent, 0.8), inset 0 0 4px alpha(@accent, 0.3);
       border-color: @fg_bright;
     }
 
@@ -2263,9 +2308,9 @@ const STATIC_CSS = `
 
     /* ============ EQ PANELS (Audio & Display) ============ */
     #eq-panel {
-      background: @bg;
-      border: 1px solid @bg_lighter;
-      border-radius: 4px;
+      background: @glass_card;
+      border: 1px solid @glass_line;
+      border-radius: 10px /*@card-radius*/;
       padding: 10px 12px;
       margin-bottom: 8px;
     }
@@ -2573,14 +2618,14 @@ const STATIC_CSS = `
     /* ============ BREAK POPUP OVERLAY ============ */
     /* ============ DISPLAY ARRANGER (DisplayLayout.tsx) ============ */
     #displays-overlay {
-      background: alpha(@bg_dark, 0.85);
+      background: @glass_dim;
     }
     #displays-panel {
-      background: alpha(@bg, 0.97);
-      border: 1px solid @accent;
-      border-radius: 8px;
+      background: @glass_panel;
+      border: 2px solid @glass_border;
+      border-radius: 16px /*@panel-radius*/;
       padding: 20px 24px;
-      box-shadow: 0 0 40px alpha(@accent, 0.25);
+      box-shadow: none;
     }
     /* Flyout mode (opened from a sidebar widget): no backdrop, panel grows
        out of the sidebar edge */
@@ -2593,265 +2638,197 @@ const STATIC_CSS = `
       border: 1px solid @accent;
       border-radius: 4px;
       padding: 12px 14px;
-      box-shadow: 0 0 24px alpha(@bg_dark, 0.7), 0 0 12px alpha(@accent, 0.15);
+      box-shadow: none;
     }
     #flyout-clip, #flyout-clip viewport {
       background: transparent;
       border: none;
     }
-    #displays-canvas-frame {
-      background: @bg_dark;
-      border: 1px solid @bg_lighter;
-      border-radius: 6px;
-    }
-    #displays-side {
-      min-width: 300px;
-      margin-left: 16px;
-    }
-    #displays-mon-tabs {
-      margin-bottom: 12px;
-    }
-    #displays-mon-tab {
-      background: @bg_light;
-      border: 1px solid @bg_lighter;
-      border-radius: 4px;
-      padding: 6px 8px;
-      margin: 0 2px;
-    }
-    #displays-mon-tab label {
-      font-size: 11px;
-      font-weight: 700;
-      letter-spacing: 1px;
-      color: @fg_dim;
-    }
-    #displays-mon-tab.active label {
-      color: @fg_bright;
-    }
-    #displays-mon-tab.off label {
-      color: @gray;
-    }
-    #displays-mon-tab.mon-0 { border-bottom: 2px solid alpha(@accent, 0.5); }
-    #displays-mon-tab.mon-0.active { background: alpha(@accent, 0.15); border: 1px solid @accent; border-bottom: 2px solid @accent; }
-    #displays-ws-chip.mon-0 { background: alpha(@accent, 0.18); border-color: @accent; }
-    #displays-ws-chip.mon-0 label { color: @accent; }
-    #displays-mon-tab.mon-1 { border-bottom: 2px solid alpha(@cyan, 0.5); }
-    #displays-mon-tab.mon-1.active { background: alpha(@cyan, 0.15); border: 1px solid @cyan; border-bottom: 2px solid @cyan; }
-    #displays-ws-chip.mon-1 { background: alpha(@cyan, 0.18); border-color: @cyan; }
-    #displays-ws-chip.mon-1 label { color: @cyan; }
-    #displays-mon-tab.mon-2 { border-bottom: 2px solid alpha(@magenta, 0.5); }
-    #displays-mon-tab.mon-2.active { background: alpha(@magenta, 0.15); border: 1px solid @magenta; border-bottom: 2px solid @magenta; }
-    #displays-ws-chip.mon-2 { background: alpha(@magenta, 0.18); border-color: @magenta; }
-    #displays-ws-chip.mon-2 label { color: @magenta; }
-    #displays-mon-tab.mon-3 { border-bottom: 2px solid alpha(@yellow, 0.5); }
-    #displays-mon-tab.mon-3.active { background: alpha(@yellow, 0.15); border: 1px solid @yellow; border-bottom: 2px solid @yellow; }
-    #displays-ws-chip.mon-3 { background: alpha(@yellow, 0.18); border-color: @yellow; }
-    #displays-ws-chip.mon-3 label { color: @yellow; }
-    #displays-mon-tab.mon-4 { border-bottom: 2px solid alpha(@green, 0.5); }
-    #displays-mon-tab.mon-4.active { background: alpha(@green, 0.15); border: 1px solid @green; border-bottom: 2px solid @green; }
-    #displays-ws-chip.mon-4 { background: alpha(@green, 0.18); border-color: @green; }
-    #displays-ws-chip.mon-4 label { color: @green; }
-    #displays-desc {
-      font-size: 10px;
-      color: @fg_dim;
-      margin-bottom: 10px;
-    }
-    #displays-setting-row {
-      margin-bottom: 8px;
-    }
-    #displays-setting-label {
-      min-width: 70px;
-      font-size: 10px;
-      font-weight: 700;
-      letter-spacing: 2px;
-      color: @cyan;
-    }
+    /* Display arranger: glass cards (layout in DisplayLayout.tsx) */
+    #displays-canvas-frame { background: transparent; }
+    #st-card.displays-side { min-width: 380px; }
+    #st-card.displays-side #st-pill { margin: 0 8px 10px 0; }
+    #displays-desc { font-size: 13px; color: @fg_dim; margin: 4px 0 8px 0; }
+    #displays-stepper { margin: 0; }
     #displays-setting-value {
-      font-size: 12px;
-      font-weight: 600;
+      font-size: 15px;
       color: @fg_bright;
+      min-width: 150px;
     }
-    #displays-step-btn, #displays-toggle, #displays-btn, #displays-ws-chip {
-      background: @bg_light;
-      border: 1px solid @bg_lighter;
-      border-radius: 4px;
-      padding: 4px 10px;
-    }
-    #displays-step-btn:hover, #displays-toggle:hover, #displays-btn:hover, #displays-ws-chip:hover {
-      border-color: @gray;
-    }
-    #displays-step-btn label, #displays-toggle label, #displays-btn label, #displays-ws-chip label {
-      font-size: 11px;
-      font-weight: 700;
-      color: @fg;
-    }
-    #displays-toggle.active {
-      background: alpha(@accent, 0.15);
-      border-color: @accent;
-    }
-    #displays-ws-header {
-      margin-top: 16px;
-      margin-bottom: 6px;
-    }
-    #displays-hint {
-      font-size: 9px;
-      color: @fg_dim;
-      margin-left: 8px;
-    }
-    #displays-ws-row {
-      margin-bottom: 14px;
-    }
-    #displays-ws-chip {
-      min-width: 44px;
+    #displays-step-btn {
+      background: transparent;
+      border: 1px solid transparent;
+      border-radius: 10px /*@control-radius*/;
+      box-shadow: none;
+      min-width: 32px;
       min-height: 32px;
-      margin-right: 6px;
+      padding: 0;
     }
-    #displays-ws-chip label {
-      font-size: 14px;
+    #displays-step-btn:hover { border-color: alpha(@fg_bright, 0.35); }
+    #displays-step-btn label { font-size: 18px; color: @fg; }
+    #displays-ws-row { margin: 2px 0 0 0; }
+    #displays-ws-chip {
+      background: transparent;
+      border: 1px solid alpha(@fg_bright, 0.18);
+      border-radius: 10px /*@control-radius*/;
+      box-shadow: none;
+      min-width: 44px;
+      min-height: 40px;
+      margin-right: 8px;
+      padding: 0;
     }
-    #displays-ws-chip.absent {
-      border-style: dashed;
-      border-color: @gray;
-    }
-    #displays-status, #displays-confirm {
-      font-size: 10px;
-      font-weight: 700;
-      letter-spacing: 1px;
-      color: @fg_dim;
-    }
-    #displays-confirm {
-      color: @yellow;
-    }
-    #displays-btn {
-      margin-left: 6px;
-      padding: 6px 16px;
-    }
-    #displays-btn.primary {
-      background: alpha(@accent, 0.18);
-      border-color: @accent;
-    }
-    #displays-btn.primary label {
-      color: @fg_bright;
+    #displays-ws-chip:hover { border-color: alpha(@fg_bright, 0.5); }
+    #displays-ws-chip label { font-size: 15px; color: @fg_dim; }
+    #displays-ws-chip.other { border-color: alpha(@fg_bright, 0.55); }
+    #displays-ws-chip.other label { color: @fg; }
+    #displays-ws-chip.mine { background: @highlight; border-color: @highlight; }
+    #displays-ws-chip.mine label { color: @highlight_fg; }
+    #displays-ws-chip.absent { border-style: dashed; }
+    #displays-hint { font-size: 13px; color: @fg_dim; }
+    #displays-actions #st-pill { margin-left: 8px; }
+    #displays-status, #displays-confirm { font-size: 14px; letter-spacing: 1px; color: @fg_dim; }
+    #displays-confirm { color: @yellow; }
+    #st-subtabs { margin-bottom: 14px; }
+    #deq-value { font-size: 15px; color: alpha(@fg_bright, 0.75); min-width: 80px; margin-left: 14px; }
+    #st-subtabs #st-pill { margin-right: 8px; background: @glass_card; }
+    #st-subtabs #st-pill.active { background: @highlight; }
+    /* status + Reset/Apply: its own slim glass bar, readable over the desktop */
+    #st-sub-actions {
+      background: @glass_card;
+      border: 1px solid @glass_line;
+      border-radius: 16px /*@card-radius*/;
+      padding: 10px 14px 10px 20px;
     }
 
     /* ============ BLUETOOTH MANAGER (BluetoothWindow.tsx) ============ */
     #displays-panel.btw-panel {
       min-width: 760px;
+      padding: 30px 30px 22px 30px;
+    }
+    #btw-head { margin-bottom: 22px; }
+    #btw-title {
+      font-size: 24px;
+      letter-spacing: 9px;
+      color: @fg_bright;
     }
     #btw-adapter {
-      font-size: 10px;
+      font-size: 12px;
+      letter-spacing: 1px;
       color: @fg_dim;
-      margin-bottom: 10px;
     }
-    #btw-adapter-row {
+    /* ── GLASS CONTROLS (components/glass.tsx) — shared by every popup/page ── */
+    /* focus context (trackFocusCards): the card holding keyboard focus */
+    #st-card.focused, #st-nav.focused, #sw-card.focused, #btw-device.focused, #st-theme-tile.focused {
+      border: 1px solid @glass_focus;
+    }
+    /* a card that is itself the focused button: white border, not the red ring */
+    #st-frame button#sw-card:focus, #st-frame button#st-theme-tile:focus,
+    #displays-panel button#sw-card:focus { outline: none; }
+    #sw-row { margin-bottom: 22px; }
+    #sw-card {
+      background: @glass_card;
+      border: 1px solid @glass_line;
+      border-radius: 10px /*@card-radius*/;
+      padding: 18px 20px;
+      margin-right: 16px;
+    }
+    #sw-card:last-child { margin-right: 0; }
+    button#sw-card:hover { border-color: alpha(@fg_bright, 0.4); }
+    button#sw-card.static:hover { border-color: @glass_line; }
+    #sw-label {
+      font-size: 13px;
+      letter-spacing: 3px;
+      color: @fg_dim;
       margin-bottom: 12px;
     }
-    #btw-adapter-row #displays-toggle {
-      margin-right: 6px;
-      padding: 8px 10px;
+    #sw-value { font-size: 15px; color: @fg_bright; min-height: 28px; }
+    #sw {
+      min-width: 46px;
+      min-height: 24px;
+      padding: 0 3px;
+      border-radius: 12px;
+      border: 2px solid alpha(@fg_bright, 0.75);
     }
-    #btw-list {
-      padding-right: 4px;
+    #sw.on { background: @highlight; border-color: @highlight; }
+    #sw-knob {
+      min-width: 14px;
+      min-height: 14px;
+      border-radius: 7px;
+      background: alpha(@fg_bright, 0.75);
     }
+    #sw.on #sw-knob { background: @highlight_fg; }
+    #btw-list { padding-right: 4px; }
     #btw-empty {
-      font-size: 11px;
-      font-weight: 700;
+      font-size: 13px;
       letter-spacing: 1px;
       color: @fg_dim;
       padding: 30px 0;
     }
     #btw-device {
-      background: @bg_light;
-      border: 1px solid @bg_lighter;
-      border-radius: 6px;
-      padding: 10px 12px;
-      margin-bottom: 6px;
-    }
-    #btw-device.connected {
-      border-color: @accent;
-      background: alpha(@accent, 0.08);
-    }
-    #btw-device.connecting {
-      border-color: @yellow;
+      background: @glass_card;
+      border: 1px solid @glass_line;
+      border-radius: 10px /*@card-radius*/;
+      padding: 18px 22px;
+      margin-bottom: 16px;
     }
     #btw-icon {
-      font-size: 22px;
-      color: @cyan;
-      min-width: 36px;
-      margin-right: 8px;
-    }
-    #btw-device.connected #btw-icon {
-      color: @accent;
+      font-size: 26px;
+      color: @fg_bright;
+      min-width: 40px;
+      margin-right: 14px;
     }
     #btw-name {
-      font-size: 13px;
-      font-weight: 700;
+      font-size: 17px;
       color: @fg_bright;
     }
     #btw-meta {
-      font-size: 9px;
-      font-weight: 600;
-      letter-spacing: 1px;
+      font-size: 13px;
+      letter-spacing: 3px;
       color: @fg_dim;
-      margin-top: 2px;
+      margin-top: 4px;
     }
-    #btw-actions {
-      margin-left: 8px;
-    }
+    #btw-meta.ok { color: @green; }
+    #btw-actions { margin-left: 12px; }
     #btw-action {
-      background: @bg;
-      border: 1px solid @bg_lighter;
-      border-radius: 4px;
-      padding: 4px 10px;
+      background: transparent;
+      border: 1px solid transparent;
+      border-radius: 8px /*@control-radius*/;
+      padding: 6px 10px;
       margin-left: 4px;
-    }
-    #btw-action:hover {
-      border-color: @gray;
+      min-height: 40px;
+      min-width: 40px;
     }
     #btw-action label {
-      font-size: 10px;
-      font-weight: 700;
-      letter-spacing: 1px;
+      font-size: 15px;
+      letter-spacing: 2px;
       color: @fg;
     }
-    #btw-action.primary, #btw-action.on {
-      background: alpha(@accent, 0.15);
-      border-color: @accent;
+    #btw-action:hover { background: alpha(@fg_bright, 0.08); }
+    /* the one main action per device: outline (disconnect) or solid (connect) */
+    #btw-action.main {
+      border: 1px solid alpha(@fg_bright, 0.5);
+      padding: 6px 20px;
+      margin-left: 10px;
     }
-    #btw-action.primary label, #btw-action.on label {
-      color: @fg_bright;
-    }
-    #btw-action.repair:hover {
-      border-color: @yellow;
-    }
-    #btw-action.forget:hover {
-      border-color: @red;
-    }
-    #btw-action.forget.armed {
-      background: alpha(@red, 0.18);
-      border-color: @red;
-    }
-    #btw-action.forget.armed label {
-      color: @red;
-    }
-    #btw-action.forget:hover label {
-      color: @red;
-    }
+    #btw-action.main.primary { background: @highlight; border-color: @highlight; }
+    #btw-action.main.primary label { color: @highlight_fg; }
+    #btw-action.icon label { font-size: 17px; color: @fg_dim; }
+    #btw-action.icon:hover label { color: @fg_bright; }
+    #btw-action.icon.on label { color: @fg_bright; }
+    #btw-action.forget:hover label { color: @red; }
+    #btw-action.forget.armed { background: alpha(@red, 0.18); border-color: @red; }
+    #btw-action.forget.armed label { color: @red; }
+    #btw-action.on:not(.icon) { background: @highlight; }
+    #btw-action.on:not(.icon) label { color: @highlight_fg; }
     #btw-profiles {
-      margin-top: 8px;
-      margin-left: 44px;
+      margin-top: 12px;
+      margin-left: 54px;
     }
     #btw-profile-label {
-      font-size: 9px;
-      font-weight: 700;
-      letter-spacing: 2px;
-      color: @cyan;
-      margin-right: 6px;
-    }
-    #btw-hint {
-      font-size: 9px;
+      font-size: 12px;
+      letter-spacing: 3px;
       color: @fg_dim;
-      margin-top: 10px;
-      margin-bottom: 10px;
+      margin-right: 8px;
     }
     #btw-notice {
       font-size: 10px;
@@ -2878,13 +2855,13 @@ const STATIC_CSS = `
     #dsp-row.mon-3 { border-left-color: @yellow; }
     #dsp-row.mon-4 { border-left-color: @green; }
     #dsp-name {
-      font-size: 10px;
+      font-size: 13px;
       font-weight: 700;
       color: @fg_bright;
       min-width: 76px;
     }
     #dsp-mode, #dsp-ws {
-      font-size: 9px;
+      font-size: 12px;
       font-weight: 600;
       letter-spacing: 1px;
       color: @fg_dim;
@@ -2949,7 +2926,7 @@ const STATIC_CSS = `
     }
 
     /* ============ COMMAND BAR (CommandBar.tsx) — lock-screen layout ============ */
-    #cb-backdrop { background: alpha(@bg_dark, 0.62); }
+    #cb-backdrop { background: alpha(@bg_dark, 0.45); }   /* lock-screen look: whole screen frosted */
     #cb-column { min-width: 760px; }
     #cb-top, #cb-bottom { min-height: 420px; }
     #cb-clock {
@@ -2966,17 +2943,18 @@ const STATIC_CSS = `
     #cb-field {
       min-height: 80px;
       padding: 0 22px;
-      border-radius: 18px;
-      border: 2px solid alpha(@fg_bright, 0.75);
-      background: alpha(@bg_dark, 0.35);
+      border-radius: 16px /*@panel-radius*/;
+      border: 1px solid @glass_focus;   /* the field always has focus */
+      background: @glass_card;
     }
     #cb-mode-box {
       padding: 3px 12px;
       margin-right: 14px;
-      border-radius: 6px;
+      border-radius: 6px /*@control-radius*/;
       background: @fg_dim;
     }
-    #cb-mode-box.insert { background: @accent; }
+    #cb-mode-box.insert { background: @highlight; }
+    #cb-mode-box.insert label { color: @highlight_fg; }
     #cb-mode-box.normal { background: @cyan; }
     #cb-mode-box.confirm { background: @yellow; }
     #cb-mode-box.running { background: @gray; }
@@ -2991,7 +2969,7 @@ const STATIC_CSS = `
     #cb-prompt {
       font-family: monospace;
       font-size: 26px;
-      color: @accent;
+      color: @highlight;
       margin-right: 4px;
     }
     #cb-field entry, #cb-field entry:focus, #cb-field entry:backdrop {
@@ -3005,7 +2983,7 @@ const STATIC_CSS = `
       border-radius: 0;
       box-shadow: none;
       outline: none;
-      caret-color: @accent;
+      caret-color: @highlight;
       padding: 0;
       min-height: 40px;
     }
@@ -3027,15 +3005,15 @@ const STATIC_CSS = `
       background: transparent;
       box-shadow: none;
       border: 1px solid transparent;
-      border-radius: 10px;
+      border-radius: 10px /*@card-radius*/;
       padding: 6px 18px;
       min-height: 40px;
       margin: 2px 0;
     }
     #cb-suggestions button label { font-family: monospace; font-size: 18px; color: alpha(@fg_bright, 0.85); }
     #cb-suggestions button:hover { border-color: alpha(@fg_bright, 0.5); }
-    #cb-suggestions button.selected { background: @accent; border-color: @accent; }
-    #cb-suggestions button.selected label { color: @bg_dark; }
+    #cb-suggestions button.selected { background: @highlight; border-color: @highlight; }
+    #cb-suggestions button.selected label { color: @highlight_fg; }
     #cb-suggestions label#cb-sug-more, #cb-suggestions > label {
       font-family: "Adwaita Sans", sans-serif;
       font-size: 15px;
@@ -3050,12 +3028,12 @@ const STATIC_CSS = `
 
     /* ============ SETTINGS WINDOW (SettingsWindow.tsx) ============ */
     #st-overlay {
-      background: alpha(@bg_dark, 0.55);
+      background: @glass_dim;
     }
     #st-frame {
-      background: alpha(@bg_dark, 0.94);
-      border: 1px solid alpha(@fg_dim, 0.55);
-      border-radius: 4px;
+      background: @glass_panel;
+      border: 2px solid @glass_border;
+      border-radius: 16px /*@panel-radius*/;
       padding: 30px 34px 26px 34px;
       min-width: 1500px;  /* wide enough for the Display layout tab, so pages don't resize the frame */
       min-height: 760px;
@@ -3065,13 +3043,8 @@ const STATIC_CSS = `
       min-height: 56px;
       margin: 18px;
     }
-    #st-corner-tl {
-      border-top: 3px solid @fg_bright;
-      border-left: 3px solid @fg_bright;
-    }
-    #st-corner-br {
-      border-bottom: 3px solid @fg_bright;
-      border-right: 3px solid @fg_bright;
+    #st-corner-tl, #st-corner-br {
+      border: none;   /* corner brackets retired by the glass look */
     }
     #st-header {
       margin: 10px 8px 26px 20px;
@@ -3092,45 +3065,116 @@ const STATIC_CSS = `
     }
     #st-nav {
       min-width: 240px;
-      margin-right: 30px;
-      padding-left: 12px;
-      border-right: 1px solid alpha(@fg_dim, 0.12);
+      margin-right: 32px;
+      padding: 12px;
+      background: @glass_card;
+      border: 1px solid @glass_line;
+      border-radius: 10px /*@card-radius*/;
     }
     #st-nav-btn {
       background: transparent;
-      border: 1px solid transparent;
-      border-left: 3px solid transparent;
-      border-radius: 2px;
+      border: none;
+      border-radius: 8px /*@control-radius*/;
       padding: 10px 16px;
-      margin: 3px 16px 3px 0;
+      margin: 1px 0;
+      min-height: 40px;
     }
-    #st-nav-btn:hover {
-      background: alpha(@fg, 0.05);
+    #st-nav-btn:hover #st-nav-label, #st-nav-btn:hover #st-nav-icon {
+      color: @fg_bright;
     }
     #st-nav-btn.active {
-      background: alpha(@fg, 0.07);
-      border: 1px solid @fg_bright;
-      border-left: 3px solid @fg_bright;
+      background: @highlight;
     }
     #st-nav-icon {
-      font-size: 16px;
+      font-size: 18px;
       color: @fg_dim;
       min-width: 28px;
       margin-right: 10px;
     }
     #st-nav-label {
-      font-size: 14px;
+      font-size: 16px;
       letter-spacing: 2px;
       color: @fg_dim;
     }
     #st-nav-btn.active #st-nav-icon, #st-nav-btn.active #st-nav-label {
-      color: @fg_bright;
+      color: @highlight_fg;
     }
     /* Keyboard focus (hjkl navigation): solid accent outline, shown only once a key is used */
-    #st-frame button:focus, #st-frame scale:focus, #st-frame switch:focus, #st-frame combobox:focus {
-      outline: 2px solid @accent;
-      outline-offset: -2px;
+    /* focus = white ring, selection = highlight fill: two separate signals,
+       so a focused *selected* button (red fill) still shows where you are */
+    #st-frame button:focus, #st-frame scale:focus, #st-frame switch:focus, #st-frame combobox:focus,
+    #displays-panel button:focus {
+      outline: 2px solid @glass_focus;
+      outline-offset: -4px;
+      -gtk-outline-radius: 6px;
     }
+    /* Glass cards (Settings pages are titled cards of rows, like the mockup) */
+    #st-card {
+      background: @glass_card;
+      border: 1px solid @glass_line;
+      border-radius: 10px /*@card-radius*/;
+      padding: 20px 24px 18px 24px;
+      margin: 0 0 22px 0;
+    }
+    #st-card-title {
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 3px;
+      color: @fg_dim;
+      margin: 0 0 10px 0;
+    }
+    #st-kv {
+      min-height: 40px;
+      border-bottom: 1px solid @glass_divider;
+    }
+    #st-kv:last-child { border-bottom: none; }
+    #st-kv-key { font-size: 16px; color: @fg; }
+    #st-kv #st-info-value { font-size: 16px; color: alpha(@fg_bright, 0.75); margin-left: 24px; }
+    #st-card #st-hero { margin: 0; }
+    #st-card #st-hero-info { margin-left: 28px; }
+    #st-card #st-stat-row { margin-top: 8px; }
+    #st-kv-key { font-size: 16px; }
+    #st-kv-group { border-bottom: 1px solid @glass_divider; }
+    #st-kv-group:last-child { border-bottom: none; }
+    #st-kv-group #st-kv { border-bottom: none; }
+    #st-card-row > * { margin-right: 22px; }
+    #st-card-row > *:last-child { margin-right: 0; }
+    #st-pills > * { margin-left: 8px; }
+    #st-pill {
+      background: transparent;
+      border: 1px solid alpha(@fg_bright, 0.35);
+      border-radius: 8px /*@control-radius*/;
+      padding: 6px 16px;
+      min-height: 36px;
+    }
+    #st-pill label { font-size: 15px; letter-spacing: 1px; color: @fg; }
+    #st-pill:hover { border-color: alpha(@fg_bright, 0.7); }
+    #st-pill.active { background: @highlight; border-color: @highlight; }
+    #st-pill.active label { color: @highlight_fg; }
+    #st-power-total, #st-power-split { font-size: 15px; color: alpha(@fg_bright, 0.75); }
+    #btw-profiles #btw-action label { font-size: 13px; }
+    #st-theme-row > * { margin-right: 14px; }
+    #st-theme-row > *:last-child { margin-right: 0; }
+    #st-theme-tile {
+      background: @glass_card;
+      border: 1px solid @glass_line;
+      border-radius: 10px /*@card-radius*/;
+      padding: 12px;
+    }
+    #st-theme-tile:hover { border-color: alpha(@fg_bright, 0.5); }
+    #st-theme-tile.active { border: 2px solid @highlight; }
+    #st-theme-name { font-size: 15px; letter-spacing: 1px; color: @fg; margin-top: 10px; }
+    /* choice rows inside cards → pills that light up in the theme highlight */
+    #st-card #st-row-btn, #st-card #st-net-row {
+      background: transparent;
+      border: none;
+      border-radius: 8px /*@control-radius*/;
+    }
+    #st-card #st-row-btn:hover, #st-card #st-net-row:hover { background: alpha(@fg_bright, 0.06); }
+    #st-card #st-row-btn.active, #st-card #st-net-row.active { background: @highlight; }
+    #st-card #st-row-btn.active label, #st-card #st-net-row.active label { color: @highlight_fg; }
+    #st-mini-btn.active label, #st-mini-btn.primary label { color: @highlight_fg; }
+
     #st-content scrolledwindow, #st-content viewport {
       background: transparent;
       border: none;
@@ -3148,7 +3192,7 @@ const STATIC_CSS = `
       margin-bottom: 12px;
     }
     #st-info-key {
-      font-size: 10px;
+      font-size: 13px;
       letter-spacing: 3px;
       color: @fg_dim;
     }
@@ -3163,26 +3207,26 @@ const STATIC_CSS = `
       margin-bottom: 8px;
     }
     #st-stat-key {
-      font-size: 12px;
+      font-size: 14px;
       letter-spacing: 3px;
       color: @fg_dim;
       min-width: 60px;
     }
     #st-stat {
-      font-size: 12px;
+      font-size: 14px;
       letter-spacing: 1px;
       color: @fg_bright;
     }
     #st-section {
-      font-size: 11px;
+      font-size: 14px;
       letter-spacing: 4px;
       color: @fg_dim;
       margin: 18px 0 8px 0;
     }
     #st-row-btn, #st-net-row {
-      background: alpha(@fg, 0.03);
-      border: 1px solid alpha(@fg_dim, 0.15);
-      border-radius: 2px;
+      background: @glass_card;
+      border: 1px solid @glass_line;
+      border-radius: 10px /*@card-radius*/;
       padding: 8px 12px;
       margin-bottom: 4px;
     }
@@ -3194,7 +3238,7 @@ const STATIC_CSS = `
       background: alpha(@fg, 0.07);
     }
     #st-row-btn label, #st-net-row label {
-      font-size: 12px;
+      font-size: 14px;
       color: @fg;
     }
     #st-row-icon {
@@ -3202,7 +3246,7 @@ const STATIC_CSS = `
       color: @fg_dim;
     }
     #st-net-meta {
-      font-size: 10px;
+      font-size: 13px;
       letter-spacing: 1px;
       color: @fg_dim;
       margin: 0 8px;
@@ -3211,9 +3255,9 @@ const STATIC_CSS = `
       margin: 6px 0;
     }
     #st-slider-label {
-      font-size: 11px;
-      letter-spacing: 2px;
-      color: @fg_dim;
+      font-size: 16px;
+      letter-spacing: 1px;
+      color: @fg;
       min-width: 180px;
     }
     scale#st-slider trough {
@@ -3240,32 +3284,32 @@ const STATIC_CSS = `
       margin: -5px 0;
     }
     #st-mini-btn {
-      background: transparent;
-      border: 1px solid alpha(@fg_dim, 0.35);
-      border-radius: 2px;
+      background: @glass_card;
+      border: 1px solid transparent;
+      border-radius: 8px /*@control-radius*/;
       padding: 4px 12px;
       margin-left: 6px;
     }
     #st-mini-btn label {
-      font-size: 10px;
+      font-size: 13px;
       letter-spacing: 2px;
       color: @fg;
     }
     #st-mini-btn:hover {
-      border-color: @fg_dim;
+      background: alpha(@fg_bright, 0.10);
     }
     #st-mini-btn.active, #st-mini-btn.primary {
-      border-color: @fg_bright;
-      background: alpha(@fg, 0.08);
+      border-color: transparent;
+      background: @highlight;
     }
     #st-mini-btn.danger:hover {
-      border-color: @red;
+      border-color: transparent;
     }
     #st-mini-btn.danger:hover label {
       color: @red;
     }
     #st-empty, #st-notice {
-      font-size: 11px;
+      font-size: 14px;
       letter-spacing: 2px;
       color: @fg_dim;
       margin: 6px 0;
@@ -3310,61 +3354,31 @@ const STATIC_CSS = `
       border: none;
     }
     /* Settings → Display: sub-tabs, and the arranger restyled to match */
-    #st-subtabs {
-      margin-bottom: 18px;
-      border-bottom: 1px solid alpha(@fg_dim, 0.15);
-    }
-    #st-subtab {
-      background: transparent;
-      border: none;
-      border-bottom: 2px solid transparent;
-      border-radius: 0;
-      padding: 8px 18px;
-      margin-right: 6px;
-    }
-    #st-subtab label {
-      font-size: 11px;
-      letter-spacing: 3px;
-      color: @fg_dim;
-    }
-    #st-subtab:hover label {
-      color: @fg;
-    }
-    #st-subtab.active {
-      border-bottom: 2px solid @fg_bright;
-    }
-    #st-subtab.active label {
-      color: @fg_bright;
-    }
-    #st-sub-actions {
-      margin-top: 18px;
-    }
+    #st-sub-actions { margin-top: 0; }
     /* Settings → Display → TILING: layout cards */
     #st-layout-row {
       margin-bottom: 14px;
     }
+    /* choice tiles (Bar Studio styles, Tiling layouts): like theme tiles —
+       glass, thin outline; the chosen one gets a highlight outline, no fill */
     #st-layout-card {
-      background: alpha(@fg, 0.03);
-      border: 1px solid alpha(@fg_dim, 0.15);
-      border-radius: 2px;
-      padding: 14px;
-      margin-right: 10px;
+      background: @glass_card;
+      border: 1px solid @glass_line;
+      border-radius: 16px /*@card-radius*/;
+      padding: 16px;
+      margin-right: 14px;
     }
-    #st-layout-card:hover {
-      border-color: alpha(@fg_dim, 0.5);
-    }
-    #st-layout-card.active {
-      border-color: @fg_bright;
-      background: alpha(@fg, 0.07);
-    }
+    #st-layout-card:hover { border-color: alpha(@fg_bright, 0.5); }
+    #st-layout-card.active { border: 2px solid @highlight; padding: 15px; }
+    #st-layout-card.active #st-layout-name { color: @fg_bright; }
     #st-layout-name {
-      font-size: 12px;
+      font-size: 14px;
       letter-spacing: 4px;
       color: @fg_bright;
       margin-top: 12px;
     }
     #st-layout-desc, #st-layout-hint {
-      font-size: 10px;
+      font-size: 13px;
       letter-spacing: 1px;
       color: @fg_dim;
       margin-top: 4px;
@@ -3381,7 +3395,7 @@ const STATIC_CSS = `
       min-width: 110px;
     }
     #st-power-state {
-      font-size: 11px;
+      font-size: 14px;
       letter-spacing: 3px;
       color: @fg_dim;
       margin: 8px 0 16px 0;
@@ -3396,76 +3410,17 @@ const STATIC_CSS = `
       min-width: 120px;
     }
     #st-power-split {
-      font-size: 11px;
+      font-size: 14px;
       letter-spacing: 2px;
       color: @fg_dim;
       margin-left: 16px;
     }
     #st-power-card-name {
-      font-size: 12px;
+      font-size: 14px;
       letter-spacing: 4px;
       color: @fg_bright;
       margin-left: 12px;
     }
-    #st-screens #displays-ws-header {
-      margin-top: 22px;
-    }
-    #st-content #displays-canvas-frame {
-      background: alpha(@fg, 0.03);
-      border: 1px solid alpha(@fg_dim, 0.2);
-      border-radius: 2px;
-    }
-    #st-content #displays-side {
-      margin-left: 22px;
-    }
-    #st-content #displays-mon-tab,
-    #st-content #displays-step-btn,
-    #st-content #displays-toggle,
-    #st-content #displays-btn,
-    #st-content #displays-ws-chip {
-      background: transparent;
-      border: 1px solid alpha(@fg_dim, 0.35);
-      border-radius: 2px;
-      box-shadow: none;
-    }
-    #st-content #displays-mon-tab:hover,
-    #st-content #displays-step-btn:hover,
-    #st-content #displays-toggle:hover,
-    #st-content #displays-btn:hover,
-    #st-content #displays-ws-chip:hover {
-      border-color: @fg_dim;
-    }
-    #st-content #displays-mon-tab.active,
-    #st-content #displays-toggle.active,
-    #st-content #displays-btn.primary {
-      background: alpha(@fg, 0.08);
-      border-color: @fg_bright;
-    }
-    #st-content #displays-mon-tab label,
-    #st-content #displays-step-btn label,
-    #st-content #displays-toggle label,
-    #st-content #displays-btn label {
-      color: @fg;
-      letter-spacing: 2px;
-    }
-    #st-content #displays-mon-tab.active label,
-    #st-content #displays-btn.primary label {
-      color: @fg_bright;
-    }
-    #st-content #displays-setting-label {
-      color: @fg_dim;
-      letter-spacing: 3px;
-    }
-    #st-content #displays-ws-chip {
-      min-width: 56px;
-      min-height: 44px;
-      margin-right: 8px;
-    }
-    #st-content #displays-ws-chip.mon-0 { border-color: @accent; background: alpha(@accent, 0.12); }
-    #st-content #displays-ws-chip.mon-1 { border-color: @cyan; background: alpha(@cyan, 0.12); }
-    #st-content #displays-ws-chip.mon-2 { border-color: @magenta; background: alpha(@magenta, 0.12); }
-    #st-content #displays-ws-chip.mon-3 { border-color: @yellow; background: alpha(@yellow, 0.12); }
-    #st-content #displays-ws-chip.mon-4 { border-color: @green; background: alpha(@green, 0.12); }
 
     #displays-panel.embedded {
       background: transparent;
@@ -3475,15 +3430,14 @@ const STATIC_CSS = `
     }
 
     #break-popup-overlay {
-      background: alpha(@bg_dark, 0.85);
+      background: @glass_dim;
     }
     #break-popup-panel {
-      background: alpha(@bg, 0.95);
-      border: 2px solid @accent;
-      border-radius: 8px;
+      background: @glass_panel;
+      border: 2px solid @glass_border;
+      border-radius: 16px /*@panel-radius*/;
       padding: 40px 50px;
-      box-shadow: 0 0 40px alpha(@accent, 0.3),
-                  0 0 80px alpha(@accent, 0.1);
+      box-shadow: none;
     }
     #break-popup-title {
       color: @fg_bright;
@@ -3501,14 +3455,14 @@ const STATIC_CSS = `
     }
     #break-popup-block-label {
       color: @cyan;
-      font-size: 11px;
+      font-size: 14px;
       font-weight: 600;
       letter-spacing: 2px;
       margin-bottom: 20px;
     }
     #break-popup-hint {
       color: @fg_dim;
-      font-size: 9px;
+      font-size: 12px;
       font-weight: 600;
       letter-spacing: 2px;
     }
@@ -3772,9 +3726,10 @@ const STATIC_CSS = `
       background: alpha(#5cc7ff, 0.15);
     }
     #shield-panel-box {
-      background: alpha(@bg_dark, 0.92);
-      border: 1px solid alpha(@fg_dim, 0.35);
+      background: @glass_panel;
+      border: 2px solid @glass_border;
       border-top: none;
+      border-radius: 0 0 16px /*@panel-radius*/ 16px /*@panel-radius*/;
       padding: 10px 14px 14px 14px;
     }
     #shield-tabs {
@@ -3870,45 +3825,44 @@ const STATIC_CSS = `
 
     /* === Settings → Bar Studio (BarStudio.tsx) === */
     #bs-row {
-      background: alpha(@fg, 0.03);
-      border: 1px solid alpha(@fg_dim, 0.15);
-      border-radius: 2px;
-      padding: 12px 14px;
-      margin-bottom: 6px;
+      background: transparent;
+      border: none;
+      border-bottom: 1px solid @glass_divider;
+      padding: 10px 0;
     }
     #bs-row-title {
       color: @fg_bright;
-      font-size: 12px;
+      font-size: 16px;
     }
     #bs-row-desc {
       color: @fg_dim;
-      font-size: 10px;
+      font-size: 13px;
       margin-top: 2px;
     }
     #bs-value {
-      color: @fg;
-      font-size: 11px;
+      color: alpha(@fg_bright, 0.75);
+      font-size: 15px;
       margin-right: 10px;
     }
     #bs-step-btn, #bs-chip, #bs-reset {
-      background: alpha(@fg, 0.03);
-      border: 1px solid alpha(@fg_dim, 0.3);
-      border-radius: 2px;
+      background: transparent;
+      border: 1px solid alpha(@fg_bright, 0.35);
+      border-radius: 8px /*@control-radius*/;
       box-shadow: none;
       color: @fg;
-      font-size: 10px;
-      letter-spacing: 2px;
-      padding: 4px 10px;
-      margin-left: 4px;
-      min-height: 0;
+      font-size: 15px;
+      letter-spacing: 1px;
+      padding: 6px 14px;
+      margin-left: 8px;
+      min-height: 36px;
     }
     #bs-step-btn:hover, #bs-chip:hover, #bs-reset:hover {
-      border-color: @fg_bright;
+      border-color: alpha(@fg_bright, 0.7);
     }
     #bs-chip.active {
-      background: @fg_bright;
-      color: @bg;
-      border-color: @fg_bright;
+      background: @highlight;
+      color: @highlight_fg;
+      border-color: @highlight;
     }
     #bs-reset {
       margin: 8px 0 0 0;
@@ -3916,9 +3870,9 @@ const STATIC_CSS = `
 
     /* ============ PERIODIC TABLE (PeriodicTable.tsx) ============ */
     #pt-window {
-      background: alpha(@bg, 0.97);
-      border: 1px solid @accent;
-      border-radius: 4px;
+      background: @glass_panel;
+      border: 2px solid @glass_border;
+      border-radius: 16px /*@panel-radius*/;
       padding: 16px 20px 18px 14px;
     }
     #pt-header {
@@ -4087,7 +4041,7 @@ function defineColors(c: ThemeColors): string {
 // Base stylesheet (scaled for the smallest monitor) + per-monitor-size copies
 // scoped to window classes — see scale.ts.
 function buildCss(t: Theme): string {
-  return [scaleCss(generateCSS(t.colors) + lookCss(t)), ...extraFactors().map((u) => scopedCss(STATIC_CSS, u))].join("\n")
+  return [scaleCss(generateCSS(t.colors, t.look) + lookCss(t)), ...extraFactors().map((u) => scopedCss(applyShape(STATIC_CSS, t.look), u))].join("\n")
 }
 
 // Alpha for the shell's panels (edge sidebar, handle, FRAME band). The theme may
@@ -4113,8 +4067,29 @@ export function panelAlpha(): number {
   return lookPanelAlpha(loadTheme(getCurrentThemeName())?.look)
 }
 
-function generateCSS(c: ThemeColors): string {
-  return defineColors(c) + "\n" + STATIC_CSS
+// Palette key ("red") → "@red"; anything else (a hex) is used as-is.
+function colorRef(c: ThemeColors, v: string): string {
+  return v in c ? `@${v}` : v
+}
+
+function glassColors(c: ThemeColors, look?: ThemeLook): string {
+  const g = { ...DEFAULT_GLASS, ...(look?.glass ?? {}) }
+  const tint = colorRef(c, g.tint)
+  return [
+    `@define-color highlight ${colorRef(c, look?.highlight ?? "accent")};`,
+    `@define-color highlight_fg ${colorRef(c, look?.highlightFg ?? "bg_dark")};`,
+    `@define-color glass_panel alpha(mix(@bg_dark, ${tint}, ${g.frost}), ${g.alpha});`,
+    `@define-color glass_card alpha(mix(@bg_dark, ${tint}, ${g.frost}), ${g.card});`,
+    `@define-color glass_border alpha(@fg_bright, ${g.border});`,
+    `@define-color glass_line alpha(@fg_bright, ${g.line});`,
+    `@define-color glass_focus alpha(@fg_bright, ${g.focus});`,
+    `@define-color glass_dim alpha(@bg_dark, ${g.dim});`,
+    `@define-color glass_divider alpha(${tint}, ${g.divider});`,
+  ].join("\n")
+}
+
+function generateCSS(c: ThemeColors, look?: ThemeLook): string {
+  return defineColors(c) + "\n" + glassColors(c, look) + "\n" + applyShape(STATIC_CSS, look)
 }
 
 // Get current theme name from file, default to mech
