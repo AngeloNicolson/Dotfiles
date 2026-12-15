@@ -115,8 +115,9 @@ export function setSidebarPinned(pinned: boolean) {
 // ── Bar style (Settings → Bar Studio) ───────────────────────────────────────
 // frame:   Sumi-style band round the desktop + left rail (no page sidebar)
 // shield:  Halo-themed top bar: three pills, workspace compass in the centre
-export type BarStyle = "frame" | "shield"
-export const BAR_STYLES: BarStyle[] = ["frame", "shield"]
+// nanosuit: suit-HUD strip (mode tiles, suit energy, honeycomb workspaces)
+export type BarStyle = "frame" | "shield" | "nanosuit"
+export const BAR_STYLES: BarStyle[] = ["frame", "shield", "nanosuit"]
 
 export interface FrameConfig { thickness: number, radius: number, opacity: number, rail: number }
 export interface ShieldConfig { color: "theme" | "reach" }

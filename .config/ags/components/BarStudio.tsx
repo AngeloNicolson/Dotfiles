@@ -14,6 +14,7 @@ import { px } from "../scale"
 const STYLES: { id: BarStyle, label: string, desc: string }[] = [
   { id: "frame", label: "FRAME", desc: "A band round the desktop with a status rail" },
   { id: "shield", label: "SHIELD", desc: "Three pills on top with a Halo workspace compass" },
+  { id: "nanosuit", label: "NANOSUIT", desc: "Suit HUD: mode tiles, suit energy, honeycomb workspaces" },
 ]
 
 function colorOf(w: Gtk.Widget, name: string, alpha = 1): [number, number, number, number] {
@@ -37,6 +38,14 @@ function StyleDiagram(id: BarStyle) {
       cr.setFillRule(0)
       win(W * 0.11, 8, W * 0.85, H - 16)
       for (let i = 0; i < 4; i++) { cr.arc(W * 0.045, 12 + i * 8, 2, 0, 2 * Math.PI); fg(i === 0 ? 0.9 : 0.45); cr.fill() }
+    } else if (id === "nanosuit") {
+      // band across the top: tiles left, energy bar centre, panel right
+      cr.rectangle(0, 0, W, 16); fg(0.18); cr.fill()
+      for (let i = 0; i < 3; i++) { cr.rectangle(5 + i * 13, 3, 11, 10); cr.setSourceRGBA(...colorOf(da, i === 1 ? "highlight" : "fg", i === 1 ? 0.9 : 0.4)); cr.fill() }
+      cr.moveTo(W * 0.32, 4); cr.lineTo(W * 0.7, 4); cr.lineTo(W * 0.68, 9); cr.lineTo(W * 0.3, 9); cr.closePath()
+      cr.setSourceRGBA(...colorOf(da, "highlight", 0.9)); cr.fill()
+      cr.rectangle(W * 0.78, 3, W * 0.2, 10); fg(0.4); cr.fill()
+      win(4, 20, W - 8, H - 24)
     } else {
       const sw = W * 0.5, sx = (W - sw) / 2, sh = 9
       cr.moveTo(sx, 3); cr.lineTo(sx + sw, 3); cr.lineTo(sx + sw - sh, 3 + sh); cr.lineTo(sx + sh, 3 + sh); cr.closePath()
@@ -138,12 +147,13 @@ export default function BarStudioPage() {
         <button name="bs-reset" halign={Gtk.Align.START} onClicked={() => setFrameConfig(FRAME_DEFAULTS)}>
           <label label="RESET TO DEFAULTS" />
         </button> as Gtk.Widget)
-    } else if (style === "shield") {
+    } else if (style === "shield" || style === "nanosuit") {
       const s = shieldConfig.get()
       const set = (patch: Partial<ShieldConfig>) => setShieldConfig(patch)
-      options.add(section("SHIELD"))
-      options.add(optionRow("Colour", "Compass in classic Reach blue, or your current theme's colours.",
-        chips(s.color, [{ id: "reach", label: "REACH" }, { id: "theme", label: "THEME" }], (v) => set({ color: v }))))
+      const ns = style === "nanosuit"
+      options.add(section(ns ? "NANOSUIT" : "SHIELD"))
+      options.add(optionRow("Colour", ns ? "Suit teal-and-ash, or your current theme's colours." : "Compass in classic Reach blue, or your current theme's colours.",
+        chips(s.color, [{ id: "reach", label: ns ? "SUIT" : "REACH" }, { id: "theme", label: "THEME" }], (v) => set({ color: v }))))
       options.add(
         <button name="bs-reset" halign={Gtk.Align.START} onClicked={() => setShieldConfig(SHIELD_DEFAULTS)}>
           <label label="RESET TO DEFAULTS" />

@@ -11,6 +11,14 @@ per-group levels below; a theme can set its own in look.keyboardBrightness.
 import argparse, json, os, sys
 
 THEME_DIR = os.path.expanduser("~/.config/themes")
+# Keyboard theme override (AGS Settings -> Theme -> KEYBOARD): a theme name whose
+# keyboard look to use whatever the colour theme is. Missing/empty = follow it.
+KEYBOARD_OVERRIDE = os.path.expanduser("~/.local/state/themes/keyboard")
+
+def keyboard_theme(name):
+    try: o = open(KEYBOARD_OVERRIDE).read().strip()
+    except OSError: return name
+    return o if o and os.path.exists(os.path.join(THEME_DIR, o + ".json")) else name
 
 # Styles. "theme" (default): the palette layout below, dim. "drpepper": everything
 # a deep candy Dr Pepper red with f/j/caps/enter/super in the theme accent. "translucent":
@@ -220,6 +228,7 @@ def main():
             kb.set_all(0, 0, 0); kb.apply(); return
         if not args.theme:
             ap.error("theme name required")
+        args.theme = keyboard_theme(args.theme)
         frame, base, style_name, level = build_frame(args.theme, args.style, args.brightness)
         missing = apply_frame(kb, frame, base)
         print(f"keyboard: {style_name} style, {args.theme} palette at {level:.2f} (base {base})")

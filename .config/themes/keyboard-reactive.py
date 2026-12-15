@@ -165,6 +165,7 @@ class Lights:
             print(f"reactive: reload keyboard-lights.py: {e}", file=sys.stderr)
         try: name = open(CURRENT).read().strip()
         except OSError: name = "mech"
+        name = KL.keyboard_theme(name)
         try:
             self.frame, self.base, _, level = KL.build_frame(name)
             t = json.load(open(os.path.join(THEME_DIR, name + ".json")))

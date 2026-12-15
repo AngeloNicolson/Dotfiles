@@ -141,13 +141,13 @@ function BatteryGlyph({ vertical }: { vertical: boolean }) {
   )
 }
 
-export function StatusGlyphs({ vertical = false }: { vertical?: boolean }) {
+export function StatusGlyphs({ vertical = false, battery = true }: { vertical?: boolean, battery?: boolean }) {
   return (
     <box name="bw-status" vertical={vertical}>
       <VolumeGlyph />
       <BluetoothGlyph />
       <WifiGlyph />
-      <BatteryGlyph vertical={vertical} />
+      {battery ? <BatteryGlyph vertical={vertical} /> : <box />}
     </box>
   )
 }

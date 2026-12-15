@@ -41,8 +41,8 @@ function initListener() {
   hyprland.connect("event", (_h, event: string, args: string) => {
     if (event === "workspacev2") {
       // args: "ID,NAME"
-      // The SHIELD bar's compass already tracks regular workspaces.
-      if (barStyle.get() === "shield") return
+      // The SHIELD compass and NANOSUIT honeycomb already show regular workspaces.
+      if (barStyle.get() === "shield" || barStyle.get() === "nanosuit") return
       const name = args.split(",")[1] ?? ""
       if (name) flash(`WS ${name}`)
     } else if (event === "activespecial") {
