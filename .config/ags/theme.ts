@@ -232,98 +232,6 @@ const STATIC_CSS = `
       border-left: 2px solid @bg_lighter;
     }
 
-    #edge-strip {
-      background: transparent;
-      min-width: 0;
-      margin: 0;
-    }
-
-    #page-box {
-      padding: 16px 14px;
-      min-width: 260px;
-      background: @bg_dark;
-    }
-
-    /* Tab Bar - Holographic navigation */
-    #tab-bar {
-      background: @bg_dark;
-      border-bottom: 1px solid @bg_light;
-      padding: 6px 6px;
-    }
-    #tab-btn {
-      background: transparent;
-      border: none;
-      border-bottom: 2px solid transparent;
-      border-radius: 4px 4px 0 0;
-      padding: 7px 6px 5px 6px;
-      margin: 0 1px;
-      min-width: 42px;
-      transition: all 150ms ease;
-    }
-    #tab-btn:hover {
-      background: alpha(@accent, 0.07);
-    }
-    #tab-btn.active {
-      background: linear-gradient(to top, alpha(@accent, 0.16), alpha(@accent, 0.02));
-      border-bottom: 2px solid @accent;
-      box-shadow: 0 6px 14px -6px alpha(@accent, 0.45);
-    }
-    #tab-icon {
-      font-size: 19px;
-      color: @fg_dim;
-      margin-bottom: 3px;
-    }
-    #tab-btn:hover #tab-icon {
-      color: @fg;
-    }
-    #tab-btn.active #tab-icon {
-      color: @fg_bright;
-    }
-    #tab-label {
-      font-size: 9px;
-      font-weight: 600;
-      letter-spacing: 1px;
-      margin-left: 1px;
-      color: @fg_dim;
-    }
-    #tab-btn:hover #tab-label {
-      color: @fg;
-    }
-    #tab-btn.active #tab-label {
-      color: @fg_bright;
-    }
-    #tab-focus-btn {
-      background: transparent;
-      border: 1px solid transparent;
-      border-radius: 8px;
-      padding: 1px 4px;
-      margin: 3px 2px 0 2px;
-      min-height: 14px;
-      transition: all 150ms ease;
-    }
-    #tab-focus-btn:hover {
-      border-color: @bg_lighter;
-      background: alpha(@accent, 0.05);
-    }
-    #tab-focus-btn.focused {
-      background: alpha(@accent, 0.12);
-      border-color: alpha(@accent, 0.6);
-      box-shadow: 0 0 10px alpha(@accent, 0.25);
-    }
-    #tab-focus-btn label {
-      font-size: 8px;
-      font-weight: 600;
-      letter-spacing: 2px;
-      margin-left: 2px;
-      color: @fg_dim;
-    }
-    #tab-focus-btn:hover label {
-      color: @fg;
-    }
-    #tab-focus-btn.focused label {
-      color: @fg_bright;
-    }
-
     /* Typography - terminal style */
     #title {
       color: @cyan;
@@ -337,14 +245,6 @@ const STATIC_CSS = `
       font-weight: 400;
       letter-spacing: 1px;
     }
-    #title-blue {
-      color: @cyan;
-      font-size: 12px;
-      font-weight: 700;
-      letter-spacing: 3px;
-      margin-bottom: 12px;
-    }
-
     /* ============ PLANNER PAGE ============ */
     #planner-page {
       padding: 12px;
@@ -690,38 +590,6 @@ const STATIC_CSS = `
       color: @accent;
     }
 
-    /* ── Kanban subpane tabs (TODO / DOING / DONE) ── */
-    #kanban-subpane-tabs {
-      padding: 2px 0 6px 0;
-    }
-    #kanban-subpane-tab {
-      background: alpha(@bg_light, 0.4);
-      border: 1px solid @bg_lighter;
-      border-radius: 3px;
-      padding: 4px 8px;
-      margin: 0 2px;
-    }
-    #kanban-subpane-tab:hover {
-      background: alpha(@bg_lighter, 0.6);
-      border-color: @gray;
-    }
-    #kanban-subpane-tab.active {
-      background: alpha(@bg_light, 0.7);
-      border: 1px solid @accent;
-    }
-    #kanban-subpane-tab label {
-      font-size: 9px;
-      font-weight: 700;
-      letter-spacing: 1px;
-      color: @fg_dim;
-    }
-    #kanban-subpane-tab:hover label {
-      color: @fg_bright;
-    }
-    #kanban-subpane-tab.active label {
-      color: @accent;
-    }
-
     /* ── Board selector header ── */
     #kanban-board-header {
       padding: 2px 4px 2px 4px;
@@ -794,14 +662,6 @@ const STATIC_CSS = `
     #kanban-card.done #kanban-card-title {
       color: @gray;
     }
-    #kanban-card-desc {
-      color: @fg_dim;
-      font-size: 9px;
-      margin-top: 2px;
-    }
-    #kanban-card.done #kanban-card-desc {
-      color: alpha(@gray, 0.7);
-    }
     #kanban-card-badge {
       color: @accent;
       background: alpha(@accent, 0.12);
@@ -815,46 +675,6 @@ const STATIC_CSS = `
     #kanban-card.done #kanban-card-badge {
       color: @gray;
       background: alpha(@gray, 0.12);
-    }
-
-    /* Move / delete buttons on cards */
-    #kanban-move-btn {
-      background: alpha(@bg_light, 0.4);
-      border: 1px solid @bg_lighter;
-      border-radius: 3px;
-      padding: 2px 6px;
-      margin: 0 1px;
-    }
-    #kanban-move-btn:hover {
-      background: @bg_light;
-      border-color: @accent;
-    }
-    #kanban-move-btn label {
-      font-size: 10px;
-      font-weight: 700;
-      color: @fg_dim;
-    }
-    #kanban-move-btn:hover label {
-      color: @fg_bright;
-    }
-    #kanban-delete-btn {
-      background: alpha(mix(@bg_light, @red, 0.15), 0.4);
-      border: 1px solid alpha(@red, 0.35);
-      border-radius: 3px;
-      padding: 2px 6px;
-      margin: 0 1px;
-    }
-    #kanban-delete-btn:hover {
-      background: mix(@bg_light, @red, 0.15);
-      border-color: @red;
-    }
-    #kanban-delete-btn label {
-      font-size: 10px;
-      font-weight: 700;
-      color: @red;
-    }
-    #kanban-delete-btn:hover label {
-      color: @red_bright;
     }
 
     /* ── Add item button + entry ── */
@@ -1149,10 +969,6 @@ const STATIC_CSS = `
       padding: 0 0 0 32px;
       border-left: 1px solid @bg_lighter;
     }
-    #cd-sidebar-section {
-      padding: 16px 0;
-      border-bottom: 1px solid @bg_lighter;
-    }
     #cd-sidebar-header {
       font-size: 12px;
       font-weight: 600;
@@ -1164,27 +980,6 @@ const STATIC_CSS = `
       font-size: 13px;
       font-weight: 400;
       margin-top: 2px;
-    }
-
-    /* Move buttons in sidebar */
-    #cd-move-btn {
-      background: @bg_light;
-      border: 1px solid @bg_lighter;
-      border-radius: 6px;
-      padding: 6px 16px;
-      margin-top: 8px;
-    }
-    #cd-move-btn:hover {
-      background: @bg_lighter;
-      border-color: @fg_dim;
-    }
-    #cd-move-btn label {
-      font-size: 12px;
-      font-weight: 500;
-      color: @fg;
-    }
-    #cd-move-btn:hover label {
-      color: @fg_bright;
     }
 
     /* Sidebar 3-dot menu button */
@@ -1225,30 +1020,6 @@ const STATIC_CSS = `
       color: @red_bright;
     }
 
-    #kanban-edit-entry {
-      background: mix(@bg_light, @accent, 0.2);
-      color: @fg_bright;
-      border: 1px solid @accent;
-      border-radius: 3px;
-      padding: 1px 6px;
-      font-size: 10px;
-      caret-color: @accent;
-      min-width: 60px;
-    }
-
-    /* ============ HOME PAGE - Holographic Star Citizen Style ============ */
-    #home-page-scroll {
-      background: @bg_dark;
-    }
-    #home-page-scroll scrollbar {
-      opacity: 0;
-      min-width: 0;
-    }
-    #home-page {
-      padding: 12px;
-      background: @bg_dark;
-    }
-
     /* Section Header */
     #section-header {
       color: @cyan;
@@ -1259,13 +1030,6 @@ const STATIC_CSS = `
     }
 
     /* System Toggles Row — single compact row of round controls */
-    #sys-toggles-row {
-      margin-bottom: 8px;
-    }
-    #sys-toggles-row flowboxchild {
-      padding: 0;
-      margin: 0;
-    }
     #sys-toggle {
       background: linear-gradient(180deg, @bg_light, @bg);
       border: 1px solid @bg_lighter;
@@ -1287,68 +1051,7 @@ const STATIC_CSS = `
       border: 1px solid @accent;
       box-shadow: inset 0 0 10px alpha(@accent, 0.3);
     }
-    #sys-toggle-label {
-      font-size: 9px;
-      font-weight: 700;
-      letter-spacing: 1px;
-      margin-left: 1px;
-      color: @fg_dim;
-    }
-    #sys-toggle:hover #sys-toggle-label {
-      color: @fg;
-    }
-    #sys-toggle.active #sys-toggle-label {
-      color: @accent;
-    }
-
-    /* Clock Panel */
-    #clock-panel {
-      background: @bg;
-      border: 1px solid @bg_lighter;
-      border-radius: 4px;
-      padding: 14px;
-      margin-bottom: 10px;
-    }
-    #clock-time {
-      color: @cyan_bright;
-      font-size: 38px;
-      font-weight: 700;
-      letter-spacing: 4px;
-    }
-    #clock-date {
-      color: @fg_dim;
-      font-size: 10px;
-      font-weight: 600;
-      letter-spacing: 2px;
-      margin-bottom: 8px;
-    }
-    #clock-secondary {
-      background: alpha(@bg_dark, 0.5);
-      border-top: 1px solid @bg_lighter;
-      padding: 8px 0 0 0;
-      margin-top: 6px;
-    }
-    #clock-alt-label {
-      color: @fg_dim;
-      font-size: 9px;
-      font-weight: 700;
-      letter-spacing: 2px;
-    }
-    #clock-alt-time {
-      color: @fg_dim;
-      font-size: 14px;
-      font-weight: 600;
-      letter-spacing: 2px;
-    }
-
     /* Control Panels (Brightness/Volume) */
-    #control-panel {
-      background: @bg;
-      border: 1px solid @bg_lighter;
-      border-radius: 4px;
-      padding: 10px 12px;
-      margin-bottom: 8px;
-    }
     #control-header {
       margin-bottom: 8px;
     }
@@ -1378,566 +1081,11 @@ const STATIC_CSS = `
       color: @cyan_bright;
       letter-spacing: 1px;
     }
-    #control-bar-container {
-      min-height: 140px;
-      padding: 4px 0;
-    }
-    #control-segment {
-      min-height: 5px;
-      border-radius: 1px;
-      border: none;
-      padding: 0;
-      margin: 1px 0;
-    }
-    #control-segment.unlit {
-      background: alpha(@bg_lighter, 0.5);
-    }
-    #control-segment.lit {
-      background: @accent;
-    }
-    #control-segment:hover {
-      background: @gray;
-    }
-    #control-segment.lit:hover {
-      background: @fg_bright;
-    }
-
-    /* Status Panel (Battery) */
-    #status-panel {
-      background: @bg;
-      border: 1px solid @bg_lighter;
-      border-radius: 4px;
-      padding: 10px 12px;
-    }
-    #status-icon {
-      font-size: 14px;
-      color: @cyan;
-      margin-right: 8px;
-    }
-    #status-label {
-      font-size: 9px;
-      font-weight: 700;
-      letter-spacing: 2px;
-      color: @fg_dim;
-    }
-    #status-value {
-      font-size: 12px;
-      font-weight: 700;
-      color: @cyan_bright;
-      letter-spacing: 1px;
-      margin-right: 8px;
-    }
-    #status-indicator {
-      font-size: 8px;
-      font-weight: 700;
-      letter-spacing: 1px;
-      color: @cyan_bright;
-      background: alpha(@bg_lighter, 0.6);
-      padding: 2px 6px;
-      border-radius: 2px;
-    }
-
-    /* Tools Row */
-    #tools-row {
-      margin-bottom: 12px;
-    }
-    #tool-btn {
-      background: @bg;
-      border: 1px solid @bg_lighter;
-      border-radius: 4px;
-      padding: 10px 12px;
-      margin: 0 4px;
-      min-width: 64px;
-      transition: all 150ms linear;
-    }
-    #tool-btn:hover {
-      background: @bg_light;
-      border-color: @accent;
-      box-shadow: inset 0 0 12px alpha(@accent, 0.3);
-    }
-    #tool-btn-icon {
-      font-size: 20px;
-      color: @fg_dim;
-      margin-bottom: 4px;
-    }
-    #tool-btn:hover #tool-btn-icon {
-      color: @fg_bright;
-    }
-    #tool-btn-label {
-      font-size: 8px;
-      font-weight: 700;
-      letter-spacing: 1px;
-      color: @fg_dim;
-    }
-    #tool-btn:hover #tool-btn-label {
-      color: @fg_bright;
-    }
-
-    /* Wallpaper selector styles */
-    #core-header {
-      padding: 0 8px;
-      margin-bottom: 4px;
-    }
-    #core-reload-btn {
-      background: transparent;
-      border: 1px solid @bg_lighter;
-      border-radius: 4px;
-      padding: 4px 8px;
-      transition: all 150ms linear;
-    }
-    #core-reload-btn:hover {
-      background: @bg_light;
-      border-color: @accent;
-    }
-    #core-reload-btn label {
-      font-size: 14px;
-      color: @fg_dim;
-    }
-    #core-reload-btn:hover label {
-      color: @fg_bright;
-    }
-    #wallpaper-tab-bar {
-      background: @bg_dark;
-      border-bottom: 1px solid @bg_light;
-      padding: 6px;
-      margin-bottom: 4px;
-    }
-    #wallpaper-sub-tab-bar {
-      background: alpha(@bg_dark, 0.6);
-      padding: 4px 6px;
-      margin-bottom: 4px;
-    }
-    #wallpaper-sub-tab-btn {
-      background: alpha(@bg_light, 0.4);
-      border: 1px solid @bg_light;
-      border-radius: 3px;
-      padding: 4px 8px;
-      margin: 0 2px;
-      transition: all 150ms linear;
-    }
-    #wallpaper-sub-tab-btn:hover {
-      background: alpha(@bg_lighter, 0.5);
-      border-color: @gray;
-    }
-    #wallpaper-sub-tab-btn.active {
-      background: alpha(@bg_lighter, 0.6);
-      border: 1px solid @accent;
-    }
-    #wallpaper-sub-tab-btn #tab-icon {
-      font-size: 12px;
-      color: @fg_dim;
-      margin-bottom: 1px;
-    }
-    #wallpaper-sub-tab-btn:hover #tab-icon {
-      color: @fg;
-    }
-    #wallpaper-sub-tab-btn.active #tab-icon {
-      color: @fg_bright;
-    }
-    #wallpaper-sub-tab-btn #tab-label {
-      font-size: 9px;
-      font-weight: 700;
-      letter-spacing: 1px;
-      color: @fg_dim;
-    }
-    #wallpaper-sub-tab-btn:hover #tab-label {
-      color: @fg;
-    }
-    #wallpaper-sub-tab-btn.active #tab-label {
-      color: @fg_bright;
-    }
-    #wallpaper-tab-btn {
-      background: @bg;
-      border: 1px solid @bg_lighter;
-      border-radius: 4px;
-      padding: 8px 12px;
-      margin: 0 3px;
-      transition: all 150ms linear;
-    }
-    #wallpaper-tab-btn:hover {
-      background: @bg_light;
-      border-color: @gray;
-    }
-    #wallpaper-tab-btn.active {
-      background: @bg_light;
-      border: 1px solid @accent;
-      box-shadow: inset 0 0 12px alpha(@accent, 0.3);
-    }
-    #wallpaper-tab-btn #tab-icon {
-      font-size: 16px;
-      color: @fg_dim;
-      margin-bottom: 2px;
-    }
-    #wallpaper-tab-btn:hover #tab-icon {
-      color: @fg;
-    }
-    #wallpaper-tab-btn.active #tab-icon {
-      color: @fg_bright;
-    }
-    #wallpaper-tab-btn #tab-label {
-      font-size: 11px;
-      font-weight: 700;
-      letter-spacing: 1.5px;
-      color: @fg_dim;
-    }
-    #wallpaper-tab-btn:hover #tab-label {
-      color: @fg;
-    }
-    #wallpaper-tab-btn.active #tab-label {
-      color: @fg_bright;
-    }
-    #wallpaper-thumb {
-      background: alpha(@bg_light, 0.4);
-      border: 1px solid @bg_lighter;
-      border-radius: 6px;
-      padding: 4px;
-      margin: 4px 0;
-      transition: all 150ms linear;
-    }
-    #wallpaper-thumb:hover {
-      background: alpha(@bg_lighter, 0.6);
-      border-color: @accent;
-      box-shadow: 0 0 8px alpha(@accent, 0.2);
-    }
-    #video-badge {
-      background: alpha(#000000, 0.7);
-      border-radius: 4px;
-      padding: 4px 8px;
-      margin: 6px;
-    }
-    #video-badge label {
-      font-size: 12px;
-      color: @fg_bright;
-    }
-    #video-name {
-      font-size: 9px;
-      font-weight: 600;
-      color: @fg_dim;
-      margin-top: 4px;
-      letter-spacing: 0.5px;
-    }
-    #wallpaper-empty {
-      padding: 40px 20px;
-    }
-    #wallpaper-empty #status-icon {
-      font-size: 32px;
-      color: @fg_dim;
-      margin-bottom: 12px;
-    }
-    #wallpaper-empty #status-label {
-      font-size: 10px;
-      color: @fg_dim;
-    }
-    #wallpaper-empty #status-sublabel {
-      font-size: 8px;
-      color: @fg_dim;
-      margin-top: 4px;
-    }
-    #movie-folder {
-      margin: 2px 0;
-    }
-    #movie-folder-header {
-      background: alpha(@bg_light, 0.5);
-      border: 1px solid @bg_lighter;
-      border-radius: 4px;
-      padding: 10px 12px;
-      transition: all 150ms linear;
-    }
-    #movie-folder-header:hover {
-      background: @bg_light;
-      border-color: @gray;
-    }
-    #folder-arrow {
-      font-size: 10px;
-      color: @accent;
-      margin-right: 8px;
-    }
-    #folder-name {
-      font-size: 11px;
-      font-weight: 700;
-      color: @cyan;
-      letter-spacing: 0.5px;
-    }
-    #folder-count {
-      font-size: 9px;
-      color: @fg_dim;
-      margin-right: 4px;
-    }
-    #movie-folder-content {
-      padding: 4px 0 4px 8px;
-    }
-
-    /* Destination Overlay - Solar System UI */
-    #destination-window {
-      background: radial-gradient(ellipse at center, alpha(@bg_dark, 0.95) 0%, alpha(@bg_dark, 0.98) 100%);
-    }
     /* Galaxy overlay: draws its own full-screen backdrop, so no padding. */
     #destination-overlay {
       background: transparent;
       padding: 0;
     }
-    #destination-center {
-      background: radial-gradient(circle at 30% 30%, @accent, @bg_lighter);
-      border: 2px solid @fg_bright;
-      border-radius: 50%;
-      box-shadow: 0 0 30px alpha(@accent, 0.5),
-                  0 0 60px alpha(@accent, 0.2),
-                  inset 0 0 20px alpha(@fg_bright, 0.1);
-      transition: all 200ms ease;
-    }
-    #destination-center:hover {
-      border-color: @fg_bright;
-      box-shadow: 0 0 40px alpha(@accent, 0.7),
-                  0 0 80px alpha(@accent, 0.3),
-                  inset 0 0 20px alpha(@fg_bright, 0.2);
-    }
-    #destination-center.selected {
-      border-color: @fg_bright;
-      box-shadow: 0 0 50px alpha(@fg_bright, 0.8),
-                  0 0 100px alpha(@accent, 0.4);
-    }
-    #destination-center #destination-icon {
-      font-size: 32px;
-      color: @fg_bright;
-    }
-    #destination-node {
-      background: radial-gradient(circle at 30% 30%, @gray, @bg_lighter);
-      border: 2px solid @cyan;
-      border-radius: 50%;
-      box-shadow: 0 0 15px alpha(@gray, 0.4),
-                  0 0 30px alpha(@gray, 0.1),
-                  inset 0 0 10px alpha(@fg_bright, 0.05);
-      transition: all 200ms ease;
-    }
-    #destination-node:hover {
-      border-color: @fg_bright;
-      box-shadow: 0 0 25px alpha(@accent, 0.6),
-                  0 0 50px alpha(@accent, 0.2),
-                  inset 0 0 15px alpha(@fg_bright, 0.1);
-    }
-    #destination-node.selected {
-      background: radial-gradient(circle at 30% 30%, @accent, @bg_lighter);
-      border-color: @fg_bright;
-      box-shadow: 0 0 30px alpha(@fg_bright, 0.7),
-                  0 0 60px alpha(@accent, 0.3);
-    }
-    #destination-node #destination-icon {
-      font-size: 20px;
-      color: @cyan_bright;
-    }
-    #destination-node:hover #destination-icon {
-      color: @fg_bright;
-    }
-
-    /* Legacy styles kept for compatibility */
-    #quick-toggles-row {
-      padding: 6px 0;
-    }
-    #toggle-container {
-      margin: 4px 6px;
-    }
-    #quick-toggle {
-      background: @bg_dark;
-      border-radius: 4px;
-      padding: 0;
-      margin: 0 0 4px 0;
-      min-width: 44px;
-      min-height: 44px;
-      border: 1px solid alpha(@red, 0.3);
-    }
-    #quick-toggle:hover {
-      background: @bg_light;
-      border-color: alpha(@red, 0.55);
-    }
-    #quick-toggle.active {
-      background: @bg_light;
-      border: 1px solid @red;
-    }
-    #quick-toggle.active:hover {
-      background: @bg_light;
-    }
-    #toggle-icon {
-      font-size: 18px;
-      color: alpha(@red, 0.45);
-    }
-    #quick-toggle:hover #toggle-icon {
-      color: alpha(@red, 0.65);
-    }
-    #quick-toggle.active #toggle-icon {
-      color: @red;
-    }
-    #toggle-label-btn {
-      background: transparent;
-      border: none;
-      padding: 0;
-      margin: 0;
-      border-radius: 0;
-    }
-    #toggle-label-btn:hover {
-      background: alpha(@red, 0.1);
-    }
-    #toggle-label {
-      font-size: 8px;
-      color: alpha(@red, 0.45);
-      font-weight: 700;
-      letter-spacing: 1px;
-    }
-    #toggle-label-btn #toggle-label {
-      padding: 2px 4px;
-    }
-
-    /* LED Segment Bar - Red terminal style */
-    #led-bar {
-      margin-top: 6px;
-    }
-    #led-segment {
-      min-width: 8px;
-      min-height: 18px;
-      border-radius: 2px;
-      border: none;
-      padding: 0;
-      margin: 0 1px;
-    }
-    #led-segment.unlit {
-      background: @bg_light;
-    }
-    #led-segment.lit,
-    #led-segment.lit.green,
-    #led-segment.lit.yellow,
-    #led-segment.lit.red {
-      background: @red;
-    }
-    #led-segment:hover {
-      background: @bg_lighter;
-    }
-    #led-segment.lit:hover,
-    #led-segment.lit.green:hover,
-    #led-segment.lit.yellow:hover,
-    #led-segment.lit.red:hover {
-      background: @red_bright;
-    }
-
-    /* Brightness Card - Red terminal panel */
-    #brightness-card {
-      background: transparent;
-      border-radius: 0;
-      border: 1px solid alpha(@red, 0.3);
-      border-left: 2px solid @red;
-      padding: 10px 12px;
-      margin-top: 10px;
-    }
-    #brightness-header {
-      margin-bottom: 8px;
-    }
-    #brightness-icon {
-      font-size: 14px;
-      color: @red;
-      margin-right: 8px;
-    }
-    #brightness-title {
-      font-size: 9px;
-      font-weight: 700;
-      letter-spacing: 3px;
-      color: alpha(@red, 0.55);
-    }
-    #brightness-percent {
-      font-size: 11px;
-      font-weight: 700;
-      color: @red;
-      letter-spacing: 1px;
-    }
-
-    /* Volume Card - Red terminal panel */
-    #volume-card {
-      background: transparent;
-      border-radius: 0;
-      border: 1px solid alpha(@red, 0.3);
-      border-left: 2px solid @red;
-      padding: 10px 12px;
-      margin-top: 8px;
-    }
-    #volume-header {
-      margin-bottom: 8px;
-    }
-    #volume-icon-btn {
-      background: transparent;
-      border: none;
-      padding: 0;
-      margin: 0;
-      margin-right: 8px;
-    }
-    #volume-icon-btn:hover #volume-icon {
-      color: @red_bright;
-    }
-    #volume-icon {
-      font-size: 14px;
-      color: @red;
-    }
-    #volume-title {
-      font-size: 9px;
-      font-weight: 700;
-      letter-spacing: 3px;
-      color: alpha(@red, 0.55);
-    }
-    #volume-percent {
-      font-size: 11px;
-      font-weight: 700;
-      color: @red;
-      letter-spacing: 1px;
-    }
-
-    /* Battery Card - Compact style */
-    #battery-card {
-      background: transparent;
-      border-radius: 0;
-      border: 1px solid alpha(@red, 0.3);
-      border-left: 2px solid @red;
-      padding: 10px 12px;
-      margin-top: 10px;
-      margin-bottom: 6px;
-    }
-    #battery-header {
-      margin-bottom: 8px;
-    }
-    #battery-icon {
-      font-size: 14px;
-      color: @red;
-      margin-right: 8px;
-    }
-    #battery-title {
-      font-size: 9px;
-      font-weight: 700;
-      letter-spacing: 3px;
-      color: alpha(@red, 0.55);
-    }
-    #battery-percent {
-      font-size: 11px;
-      font-weight: 700;
-      color: @red;
-      letter-spacing: 1px;
-    }
-    #battery-status-icon {
-      font-size: 10px;
-      color: @red;
-    }
-    #battery-level-bar {
-      min-height: 8px;
-    }
-    #battery-level-bar trough {
-      background: @bg_dark;
-      border: 1px solid alpha(@red, 0.3);
-      border-radius: 0;
-      min-height: 8px;
-    }
-    #battery-level-bar block.filled {
-      background: @red;
-      border-radius: 0;
-      min-height: 8px;
-    }
-    #battery-level-bar block.empty {
-      background: transparent;
-    }
-
     /* ============ POMODORO PAGE - Holographic Style ============ */
     #pomo-page {
       padding: 12px;
@@ -2141,11 +1289,6 @@ const STATIC_CSS = `
       color: @red_bright;
     }
 
-    /* Maintain focus row */
-    #pomo-focus-row {
-      margin-bottom: 10px;
-    }
-
     /* Audio section */
     #pomo-audio-row {
       margin-bottom: 8px;
@@ -2158,152 +1301,9 @@ const STATIC_CSS = `
       margin: 0 8px;
       min-width: 80px;
     }
-    #pomo-volume-panel {
-      background: @bg;
-      border: 1px solid @bg_lighter;
-      border-radius: 4px;
-      padding: 10px 12px;
-      margin-bottom: 8px;
-    }
-
     /* Vim focus highlight */
     .focused {
       border-color: @fg_bright;
-    }
-
-    /* Audio/Voice tab switcher */
-    #eq-tab-bar {
-      margin-bottom: 0;
-    }
-    #eq-tab-btn {
-      background: @bg_dark;
-      border: 1px solid @bg_lighter;
-      border-bottom: none;
-      border-radius: 4px 4px 0 0;
-      padding: 4px 8px;
-      margin: 0 1px;
-    }
-    #eq-tab-btn:hover {
-      background: @bg_light;
-    }
-    #eq-tab-btn.active {
-      background: @bg;
-      border-color: @bg_lighter;
-      border-bottom: 1px solid @bg;
-    }
-    #eq-tab-label {
-      font-size: 9px;
-      font-weight: 700;
-      letter-spacing: 2px;
-      color: @fg_dim;
-    }
-    #eq-tab-btn:hover #eq-tab-label {
-      color: @fg_dim;
-    }
-    #eq-tab-btn.active #eq-tab-label {
-      color: @cyan_bright;
-    }
-
-    /* ============ BLUETOOTH PANEL ============ */
-    #bt-scan-btn {
-      background: transparent;
-      border: 1px solid @bg_lighter;
-      border-radius: 3px;
-      padding: 2px 8px;
-    }
-    #bt-scan-btn:hover {
-      border-color: @accent;
-    }
-    #bt-scan-btn.scanning {
-      border-color: @cyan_bright;
-      background: alpha(@cyan_bright, 0.08);
-    }
-    #bt-scan-label {
-      font-size: 9px;
-      font-weight: 700;
-      letter-spacing: 2px;
-      margin-left: 2px;
-      color: @fg_dim;
-    }
-    #bt-scan-btn.scanning #bt-scan-label {
-      color: @cyan_bright;
-    }
-    #bt-list {
-      margin-top: 4px;
-    }
-    #bt-device {
-      background: transparent;
-      border: 1px solid transparent;
-      border-radius: 3px;
-      padding: 4px 8px;
-    }
-    #bt-device:hover {
-      background: alpha(@accent, 0.08);
-      border-color: @bg_lighter;
-    }
-    #bt-device.connected {
-      border-color: alpha(@green, 0.5);
-      background: alpha(@green, 0.06);
-    }
-    #bt-device.connecting {
-      border-color: alpha(@yellow, 0.5);
-    }
-    #bt-device-name {
-      font-size: 10px;
-      color: @fg;
-    }
-    #bt-device.connected #bt-device-name {
-      color: @fg_bright;
-    }
-    #bt-device-status {
-      font-size: 9px;
-      font-weight: 700;
-      letter-spacing: 1px;
-      margin-left: 1px;
-      color: @fg_dim;
-    }
-    #bt-device.connected #bt-device-status {
-      color: @green_bright;
-    }
-    #bt-device.connecting #bt-device-status {
-      color: @yellow_bright;
-    }
-    #bt-row {
-      margin: 1px 0;
-    }
-    #bt-device-action {
-      background: transparent;
-      border: 1px solid transparent;
-      border-radius: 3px;
-      padding: 2px 6px;
-      margin-left: 2px;
-      color: @fg_dim;
-      font-size: 11px;
-    }
-    #bt-device-action:hover {
-      border-color: @bg_lighter;
-    }
-    #bt-device-action.repair:hover {
-      color: @cyan_bright;
-      background: alpha(@cyan_bright, 0.08);
-    }
-    #bt-device-action.forget:hover {
-      color: @red_bright;
-      background: alpha(@red_bright, 0.08);
-    }
-    #bt-notice {
-      font-size: 9px;
-      font-weight: 700;
-      letter-spacing: 1px;
-      color: @cyan_bright;
-      padding: 4px 8px 0 8px;
-    }
-    #bt-empty {
-      font-size: 9px;
-      letter-spacing: 1px;
-      margin-left: 1px;
-      color: @fg_dim;
-      padding: 6px 0;
     }
 
     /* ============ EQ PANELS (Audio & Display) ============ */
@@ -2317,132 +1317,12 @@ const STATIC_CSS = `
     #eq-panel #control-header {
       margin-bottom: 6px;
     }
-    #eq-columns {
-      margin-top: 4px;
-    }
-    #eq-col {
-      min-width: 0;
-      padding: 0;
-      margin: 0 3px;
-    }
-    #eq-col.disabled {
-      opacity: 0.3;
-    }
-    /* Segment row — single styled bar per segment */
-    #eq-seg {
-      min-height: 7px;
-      min-width: 0;
-      padding: 0;
-      margin: 0;
-      border-radius: 1px;
-      border: 1px solid alpha(@bg_dark, 0.85);
-    }
-    /* Unlit */
-    #eq-seg.unlit {
-      background: alpha(@bg_lighter, 0.3);
-    }
-    /* Default lit (cyan) — fallback */
-    #eq-seg.lit {
-      background: @accent;
-      box-shadow: inset 0 0 2px alpha(@fg_bright, 0.3);
-    }
-    /* Visualizer tiers — famicom red, fades up */
-    #eq-seg.lit-hi {
-      background: @red;
-      box-shadow: inset 0 0 2px alpha(@red_bright, 0.3);
-    }
-    #eq-seg.lit-mid {
-      background: alpha(@red, 0.7);
-    }
-    #eq-seg.lit-lo {
-      background: alpha(@red, 0.45);
-    }
-    #eq-seg.lit-dim {
-      background: alpha(@red, 0.3);
-    }
-    /* Peak head — bright red */
-    #eq-seg.peak {
-      background: @red_bright;
-      box-shadow: inset 0 0 3px alpha(@red_bright, 0.5), 0 0 4px alpha(@red_bright, 0.5);
-    }
-    /* Gain setting — faded white marker */
-    #eq-seg.gain-mark {
-      background: alpha(@fg, 0.5);
-    }
-    /* Warm (temperature) */
-    #eq-seg.lit.eq-warm {
-      background: @yellow;
-      box-shadow: inset 0 0 2px alpha(@yellow_bright, 0.3);
-    }
-    #eq-seg.peak.eq-warm {
-      background: @yellow_bright;
-      box-shadow: inset 0 0 3px alpha(@fg_bright, 0.4), 0 0 4px alpha(@yellow, 0.4);
-    }
-    /* Gamma (purple) */
-    #eq-seg.lit.eq-gamma {
-      background: @magenta;
-      box-shadow: inset 0 0 2px alpha(@magenta_bright, 0.3);
-    }
-    #eq-seg.peak.eq-gamma {
-      background: @magenta_bright;
-      box-shadow: inset 0 0 3px alpha(@fg_bright, 0.4), 0 0 4px alpha(@magenta, 0.4);
-    }
-    /* Red */
-    #eq-seg.lit.eq-red {
-      background: @red;
-      box-shadow: inset 0 0 2px alpha(@red_bright, 0.3);
-    }
-    #eq-seg.peak.eq-red {
-      background: @red_bright;
-      box-shadow: inset 0 0 3px alpha(@fg_bright, 0.4), 0 0 4px alpha(@red, 0.4);
-    }
-    /* Green */
-    #eq-seg.lit.eq-green {
-      background: @green;
-      box-shadow: inset 0 0 2px alpha(@green_bright, 0.3);
-    }
-    #eq-seg.peak.eq-green {
-      background: @green_bright;
-      box-shadow: inset 0 0 3px alpha(@fg_bright, 0.4), 0 0 4px alpha(@green, 0.4);
-    }
-    /* Blue */
-    #eq-seg.lit.eq-blue {
-      background: @blue;
-      box-shadow: inset 0 0 2px alpha(@blue_bright, 0.3);
-    }
-    #eq-seg.peak.eq-blue {
-      background: @blue_bright;
-      box-shadow: inset 0 0 3px alpha(@fg_bright, 0.4), 0 0 4px alpha(@blue, 0.4);
-    }
-    /* White cap */
-    #eq-seg.lit.eq-cap {
-      background: @gray;
-      box-shadow: inset 0 0 2px alpha(@fg_dim, 0.3);
-    }
-    #eq-seg.peak.eq-cap {
-      background: @fg_dim;
-      box-shadow: inset 0 0 3px alpha(@fg_bright, 0.4), 0 0 4px alpha(@gray, 0.4);
-    }
-    #eq-label {
-      font-size: 9px;
-      font-weight: 700;
-      letter-spacing: 1px;
-      color: @fg_dim;
-      margin-top: 4px;
-    }
     /* Horizontal volume/brightness bar */
     #eq-hbar {
       margin-top: 8px;
       min-height: 14px;
     }
     /* Inline bar inside header row */
-    #eq-hbar-inline {
-      margin: 0 8px;
-      min-height: 10px;
-    }
-    #eq-hbar-inline #eq-hseg {
-      min-height: 10px;
-    }
     #eq-hseg {
       min-width: 0;
       min-height: 14px;
@@ -2458,39 +1338,6 @@ const STATIC_CSS = `
       background: @accent;
       box-shadow: inset 0 0 2px alpha(@fg_bright, 0.3);
     }
-    /* Preset buttons */
-    #eq-presets {
-      margin-top: 8px;
-    }
-    #eq-preset-btn {
-      background: @bg;
-      border: 1px solid @bg_lighter;
-      border-radius: 3px;
-      padding: 4px 6px;
-      margin: 0 2px;
-    }
-    #eq-preset-btn:hover {
-      background: @bg_light;
-      border-color: @gray;
-    }
-    #eq-preset-btn.active {
-      background: @bg_light;
-      border: 1px solid @accent;
-      box-shadow: inset 0 0 8px alpha(@accent, 0.3);
-    }
-    #eq-preset-label {
-      font-size: 9px;
-      font-weight: 700;
-      letter-spacing: 1px;
-      color: @fg_dim;
-    }
-    #eq-preset-btn:hover #eq-preset-label {
-      color: @fg;
-    }
-    #eq-preset-btn.active #eq-preset-label {
-      color: @fg_bright;
-    }
-
     /* Muted state — dims header, red icon */
     #eq-panel #control-header.muted {
       opacity: 0.7;
@@ -2504,117 +1351,6 @@ const STATIC_CSS = `
     #eq-panel #control-header.muted #control-value {
       opacity: 0;
     }
-    #control-muted-label {
-      font-size: 10px;
-      font-weight: 700;
-      letter-spacing: 2px;
-      color: @red;
-    }
-
-    /* Noise cancellation toggle */
-    #voice-nc-toggle {
-      background: @bg;
-      border: 1px solid @bg_lighter;
-      border-radius: 3px;
-      padding: 2px 8px;
-      margin-right: 8px;
-    }
-    #voice-nc-toggle:hover {
-      border-color: @gray;
-    }
-    #voice-nc-toggle.active {
-      background: alpha(@green, 0.15);
-      border-color: @green;
-    }
-    #voice-nc-toggle #control-label {
-      color: @fg_dim;
-    }
-    #voice-nc-toggle.active #control-label {
-      color: @green;
-    }
-    #eq-hbar-inline.disabled {
-      opacity: 0.3;
-    }
-
-    /* Output device selector button */
-    #eq-output-selector {
-      background: alpha(@bg_light, 0.4);
-      border: 1px solid @bg_lighter;
-      border-radius: 3px;
-      padding: 6px 10px;
-      margin-bottom: 4px;
-    }
-    #eq-output-selector:hover {
-      background: alpha(@bg_lighter, 0.6);
-      border-color: @gray;
-    }
-    #eq-output-icon {
-      font-size: 12px;
-      color: @fg_dim;
-      margin-right: 8px;
-    }
-    #eq-output-name {
-      font-size: 10px;
-      font-weight: 600;
-      letter-spacing: 1px;
-      color: @fg_dim;
-    }
-    #eq-output-selector:hover #eq-output-name {
-      color: @fg_bright;
-    }
-    #eq-output-arrow {
-      font-size: 10px;
-      color: @fg_dim;
-      margin-left: 6px;
-    }
-
-    /* Output device overlay dropdown */
-    #eq-output-scroll {
-      background: @bg;
-      border: 1px solid @bg_lighter;
-      border-radius: 4px;
-      min-width: 216px;
-      min-height: 200px;
-    }
-    #eq-output-list {
-      background: transparent;
-      padding: 3px;
-    }
-    #eq-output-btn {
-      background: @bg_light;
-      border: 1px solid @bg_lighter;
-      border-radius: 3px;
-      padding: 8px 12px;
-      margin: 1px 0;
-      box-shadow: none;
-      transition: none;
-    }
-    #eq-output-btn:hover {
-      background: @bg_lighter;
-      border-color: @gray;
-    }
-    #eq-output-btn.active {
-      background: @bg_lighter;
-      border-color: @accent;
-    }
-    #eq-output-btn label {
-      font-size: 9px;
-      font-weight: 700;
-      letter-spacing: 1px;
-      color: @cyan;
-      transition: none;
-    }
-    #eq-output-btn:hover label {
-      color: @fg_bright;
-    }
-    #eq-output-btn.active label {
-      color: @fg_bright;
-    }
-    #eq-output-list,
-    #eq-output-list * {
-      transition: none;
-    }
-
     /* ============ BREAK POPUP OVERLAY ============ */
     /* ============ DISPLAY ARRANGER (DisplayLayout.tsx) ============ */
     #displays-overlay {
@@ -2625,19 +1361,6 @@ const STATIC_CSS = `
       border: 2px solid @glass_border;
       border-radius: 16px /*@panel-radius*/;
       padding: 20px 24px;
-      box-shadow: none;
-    }
-    /* Flyout mode (opened from a sidebar widget): no backdrop, panel grows
-       out of the sidebar edge */
-    #displays-overlay.flyout {
-      background: transparent;
-    }
-    /* Grown out of a sidebar widget: same card look as #eq-panel, lit up */
-    #displays-panel.flyout {
-      background: @bg;
-      border: 1px solid @accent;
-      border-radius: 4px;
-      padding: 12px 14px;
       box-shadow: none;
     }
     #flyout-clip, #flyout-clip viewport {
@@ -2835,36 +1558,6 @@ const STATIC_CSS = `
       font-weight: 700;
       letter-spacing: 1px;
       color: @yellow;
-    }
-
-    /* ============ SETTINGS: DISPLAYS PANEL (DisplayLayout.tsx) ============ */
-    #dsp-map {
-      background: @bg_dark;
-      border: 1px solid @bg_lighter;
-      border-radius: 3px;
-      margin-bottom: 6px;
-    }
-    #dsp-row {
-      padding: 3px 6px;
-      margin-bottom: 2px;
-      border-left: 2px solid @gray;
-    }
-    #dsp-row.mon-0 { border-left-color: @accent; }
-    #dsp-row.mon-1 { border-left-color: @cyan; }
-    #dsp-row.mon-2 { border-left-color: @magenta; }
-    #dsp-row.mon-3 { border-left-color: @yellow; }
-    #dsp-row.mon-4 { border-left-color: @green; }
-    #dsp-name {
-      font-size: 13px;
-      font-weight: 700;
-      color: @fg_bright;
-      min-width: 76px;
-    }
-    #dsp-mode, #dsp-ws {
-      font-size: 12px;
-      font-weight: 600;
-      letter-spacing: 1px;
-      color: @fg_dim;
     }
 
     /* ============ WALLPAPER CAROUSEL (WallpaperCarousel.tsx) ============ */
@@ -3197,14 +1890,6 @@ const STATIC_CSS = `
     #st-hero-info {
       margin-left: 70px;
     }
-    #st-info {
-      margin-bottom: 12px;
-    }
-    #st-info-key {
-      font-size: 13px;
-      letter-spacing: 3px;
-      color: @fg_dim;
-    }
     #st-info-value {
       font-size: 14px;
       letter-spacing: 1px;
@@ -3225,12 +1910,6 @@ const STATIC_CSS = `
       font-size: 14px;
       letter-spacing: 1px;
       color: @fg_bright;
-    }
-    #st-section {
-      font-size: 14px;
-      letter-spacing: 4px;
-      color: @fg_dim;
-      margin: 18px 0 8px 0;
     }
     #st-row-btn, #st-net-row {
       background: @glass_card;
@@ -3409,9 +2088,6 @@ const STATIC_CSS = `
       color: @fg_dim;
       margin: 8px 0 16px 0;
     }
-    #st-power-use {
-      margin-bottom: 8px;
-    }
     #st-power-total {
       font-size: 28px;
       letter-spacing: 1px;
@@ -3424,13 +2100,6 @@ const STATIC_CSS = `
       color: @fg_dim;
       margin-left: 16px;
     }
-    #st-power-card-name {
-      font-size: 14px;
-      letter-spacing: 4px;
-      color: @fg_bright;
-      margin-left: 12px;
-    }
-
     #displays-panel.embedded {
       background: transparent;
       border: none;
@@ -3476,52 +2145,6 @@ const STATIC_CSS = `
       letter-spacing: 2px;
     }
 
-    /* ============ THEME SELECTOR ============ */
-    #theme-selector {
-      padding: 4px 12px 10px 12px;
-    }
-    #theme-header {
-      color: @cyan;
-      font-size: 11px;
-      font-weight: 700;
-      letter-spacing: 2px;
-      margin-bottom: 6px;
-    }
-    #theme-selector flowboxchild {
-      background: transparent;
-      padding: 0;
-      border: none;
-    }
-    #theme-btn {
-      background: @bg;
-      border: 1px solid @bg_lighter;
-      border-radius: 6px;
-      padding: 4px 10px;
-      transition: all 150ms ease;
-    }
-    #theme-btn:hover {
-      border-color: @gray;
-      background: @bg_light;
-    }
-    #theme-btn.active {
-      border-color: @accent;
-      background: @bg_light;
-      box-shadow: 0 0 10px alpha(@accent, 0.25);
-    }
-    #theme-swatch {
-      font-size: 11px;
-    }
-    #theme-name {
-      font-size: 9px;
-      font-weight: 600;
-      letter-spacing: 1px;
-      margin-left: 1px;
-      color: @fg_dim;
-    }
-    #theme-btn.active #theme-name {
-      color: @fg_bright;
-    }
-
     /* ============ WORKSPACE OSD ============ */
     #ws-osd {
       background: alpha(@bg, 0.92);
@@ -3542,39 +2165,6 @@ const STATIC_CSS = `
     #ws-osd-brackets {
       color: @fg_dim;
       font-size: 12px;
-    }
-
-    /* ============ TASK POPUP OVERLAY ============ */
-    #task-popup-overlay {
-      background: alpha(@bg_dark, 0.75);
-    }
-    #task-popup-panel {
-      background: alpha(@bg, 0.95);
-      border: 2px solid @yellow;
-      border-radius: 8px;
-      padding: 32px 44px;
-      box-shadow: 0 0 40px alpha(@yellow, 0.25),
-                  0 0 80px alpha(@yellow, 0.08);
-    }
-    #task-popup-label {
-      color: @yellow;
-      font-size: 11px;
-      font-weight: 700;
-      letter-spacing: 4px;
-      margin-bottom: 12px;
-    }
-    #task-popup-title {
-      color: @fg_bright;
-      font-size: 28px;
-      font-weight: 700;
-      letter-spacing: 2px;
-      margin-bottom: 16px;
-    }
-    #task-popup-hint {
-      color: @fg_dim;
-      font-size: 9px;
-      font-weight: 600;
-      letter-spacing: 2px;
     }
 
     /* === BAR STYLES: shared bar widgets (BarWidgets.tsx) === */
@@ -4092,7 +2682,7 @@ function lookPanelAlpha(look: Theme["look"] | undefined): number {
 function lookCss(t: Theme): string {
   const a = lookPanelAlpha(t.look)
   if (a >= 1) return ""
-  return `\n#sidebar-bg.edge-panel, #sidebar-bg.edge-panel #page-box, #sidebar-bg.edge-panel #tab-bar, #edge-handle { background: alpha(@bg_dark, ${a}); }\n`
+  return `\n#sidebar-bg.edge-panel, #edge-handle { background: alpha(@bg_dark, ${a}); }\n`
 }
 
 // Current theme's panel alpha, for cairo-drawn parts of the edge panel (EdgeTab fillets).

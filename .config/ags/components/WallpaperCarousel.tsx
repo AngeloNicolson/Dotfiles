@@ -23,9 +23,9 @@ import Gtk from "gi://Gtk?version=3.0"
 import GdkPixbuf from "gi://GdkPixbuf"
 import { createState } from "ags"
 import { wallpapersVisible, setWallpapersVisible } from "../state"
-import { applyStaticWallpaper, applyLiveWallpaper } from "./WallpaperSelector"
 import {
   scanWallpapers, groupsOf, subsOf, favouritePaths, isFavourite, toggleFavourite, isVideo,
+  applyStaticWallpaper, applyLiveWallpaper,
   type Wallpaper, type Category,
 } from "./WallpaperLibrary"
 import { px } from "../scale"

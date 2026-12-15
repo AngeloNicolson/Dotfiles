@@ -2,13 +2,12 @@ import app from "ags/gtk3/app"
 import { createState } from "ags"
 import { createRoot } from "gnim"
 import {
-  toggleBar, cyclePage, cyclePageBack,
-  toggleDestination, toggleGalaxy, togglePeriodicTable, toggleDisplays, toggleBluetoothWindow, toggleWallpapers, toggleSettings, getSidebarStacks,
+  toggleBar,
+  toggleDestination, toggleGalaxy, togglePeriodicTable, toggleDisplays, toggleBluetoothWindow, toggleWallpapers, toggleSettings,
   barStyle, setBarStyle, BAR_STYLES, frameConfig, type BarStyle,
   shieldPanel, setShieldPanel, getEdgePageState, galaxyVisible,
 } from "./state"
-import { initTheme, applyTheme, reapplyCss } from "./theme"
-import { execAsync } from "ags/process"
+import { initTheme, reapplyCss } from "./theme"
 import GLib from "gi://GLib"
 import { recomputeScale, uFor, withU, trackWindowScale, refreshWindowScales, px } from "./scale"
 import * as compositor from "./compositor"
@@ -29,6 +28,7 @@ import WallpaperCarouselWindow from "./components/WallpaperCarousel"
 import SettingsWindow from "./components/SettingsWindow"
 import CommandBarWindow, { toggleCmdline, connectRegistry } from "./components/CommandBar"
 import { toggleHwMute, stepHwVolume } from "./components/AudioEQ"
+import { switchTheme } from "./components/ThemeSelector"
 
 // `ags request <cmd> [args...]` handlers. Adding a command = adding an entry;
 // `ags request help` lists them all.
@@ -36,14 +36,6 @@ const commands: Record<string, (args: string[]) => string> = {
   "toggle-bar": () => {
     toggleBar()
     return "toggled"
-  },
-  "cycle-sidebar": () => {
-    cyclePage()
-    return "cycled"
-  },
-  "cycle-sidebar-back": () => {
-    cyclePageBack()
-    return "cycled back"
   },
   "toggle-destination": () => {
     toggleDestination()
@@ -117,15 +109,9 @@ const commands: Record<string, (args: string[]) => string> = {
     })
     return `galaxy focus: ${planet}${moon ? ` / ${moon}` : ""}`
   },
-  "debug-stacks": () =>
-    `Registered stacks: ${JSON.stringify(Array.from(getSidebarStacks().keys()))}`,
   "theme": ([themeName]) => {
     if (!themeName) return "usage: theme <name>"
-    // Same two steps as the Settings picker: in-process writers, then the
-    // script for what they don't cover (dunst + app reload hooks).
-    applyTheme(themeName)
-      .then(() => execAsync([GLib.get_home_dir() + "/.config/themes/apply-theme.sh", themeName]))
-      .catch((e) => console.error(`theme ${themeName}: ${e}`))
+    switchTheme(themeName)   // the same path as the Settings picker
     return `theme set to ${themeName}`
   },
   // Volume keys (hyprland.lua) come through here so they act on the selected

@@ -14,9 +14,9 @@ import cairo from "cairo"
 import GLib from "gi://GLib"
 import Gdk from "gi://Gdk?version=3.0"
 import Gtk from "gi://Gtk?version=3.0"
-import { displaysVisible, setDisplaysVisible, displaysPlacement, toggleDisplays, barVisible } from "../state"
-import { placementFrom, makeClip, preparePanel, openPanel, closePanel, clickedOutside, registerCloser, closeFlyout } from "../flyout"
-import { hyprConfigIsLua, onMonitorsChanged } from "../compositor"
+import { displaysVisible, setDisplaysVisible, displaysPlacement } from "../state"
+import { makeClip } from "../flyout"
+import { hyprConfigIsLua } from "../compositor"
 import { px } from "../scale"
 import { createRoot } from "gnim"
 
@@ -30,8 +30,6 @@ const REVERT_SECONDS = 15
 const CANVAS_W = 600
 const CANVAS_H = 200
 const FONT = "JetBrainsMono Nerd Font"
-// Theme colour names (from theme.ts @define-color) cycled per monitor.
-const MON_COLORS = ["accent", "cyan", "magenta", "yellow", "green"]
 const NICE_SCALES = [1, 1.066667, 1.2, 1.25, 1.333333, 1.5, 1.6, 1.666667, 1.75, 2, 2.4, 2.5, 3]
 const ROTATIONS = ["0°", "90°", "180°", "270°"]
 
@@ -259,7 +257,6 @@ export function DisplayLayout(embed = false) {
   let countdown = 0
   let countdownTimer = 0
 
-  const colorIdx = (name: string) => Math.max(0, mons.findIndex((m) => m.name === name)) % MON_COLORS.length
 
   // ── Canvas ──
   const canvas = new Gtk.DrawingArea()
@@ -317,7 +314,6 @@ export function DisplayLayout(embed = false) {
     for (const m of mons.filter(placed)) {
       const r = rectOf(m)
       const x = ox + r.x * ratio, y = oy + r.y * ratio, w = r.w * ratio, h = r.h * ratio
-      const tone = MON_COLORS[colorIdx(m.name)]
       const sel = m.name === selected
 
       // glass tile: soft fill, thin outline; the selected screen in the theme highlight
@@ -562,7 +558,7 @@ export function DisplayLayout(embed = false) {
     } else {
       actions.add(status)
       actions.add(<button name="st-pill" onClicked={() => reload()}><label label="Reset" /></button> as Gtk.Widget)
-      if (!embed) actions.add(<button name="st-pill" onClicked={() => closeFlyout("displays", () => setDisplaysVisible(false))}><label label="Close" /></button> as Gtk.Widget)
+      if (!embed) actions.add(<button name="st-pill" onClicked={() => setDisplaysVisible(false)}><label label="Close" /></button> as Gtk.Widget)
       actions.add(<button name="st-pill" class="active" onClicked={() => apply()}><label label="Apply" /></button> as Gtk.Widget)
     }
 
@@ -702,7 +698,7 @@ export function DisplayLayout(embed = false) {
   const escape = (keyval: number) => {
     if (keyval !== Gdk.KEY_Escape) return false
     if (countdown > 0) revert()
-    else closeFlyout("displays", () => setDisplaysVisible(false))
+    else setDisplaysVisible(false)
     return true
   }
 
@@ -759,44 +755,12 @@ export default function DisplayLayoutWindow(gdkMonitor: number | any) {
   const clip = makeClip(panel)
   const focusedMonitor = () => typeof gdkMonitor === "number" ? gdkMonitor : gdkMonitor.get()
 
-  let closing = false
-  registerCloser("displays", () => {
-    if (closing || !displaysVisible.get()) return
-    closing = true
-    closePanel(clip, displaysPlacement.get(), () => { closing = false; setDisplaysVisible(false) })
-  })
-
   const frame = (
-    <eventbox
-      name="displays-overlay"
-      expand hexpand vexpand
-      onButtonPressEvent={(self, event) => {
-        // Flyout: a click beside it closes (never mid keep/revert countdown).
-        if (displaysPlacement.get().x !== undefined && ui.idle() && clickedOutside(clip, self, event)) {
-          closeFlyout("displays", () => setDisplaysVisible(false))
-          return true
-        }
-        return false
-      }}
-    >
+    <eventbox name="displays-overlay" expand hexpand vexpand>
       <box>{clip}</box>
     </eventbox>
   ) as Gtk.Widget
 
-  displaysPlacement.subscribe(() => preparePanel(frame, clip, panel, displaysPlacement.get()))
-  // Grown out of the sidebar → goes away with it (not mid keep/revert, or the
-  // KEEP button would vanish and the layout silently revert).
-  barVisible.subscribe(() => {
-    if (!barVisible.get() && displaysVisible.get() && displaysPlacement.get().x !== undefined && ui.idle())
-      closeFlyout("displays", () => setDisplaysVisible(false))
-  })
-  displaysVisible.subscribe(() => {
-    if (!displaysVisible.get()) return
-    GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
-      openPanel(frame, clip, panel, displaysPlacement.get())
-      return GLib.SOURCE_REMOVE
-    })
-  })
 
   return (
     <window
@@ -813,108 +777,5 @@ export default function DisplayLayoutWindow(gdkMonitor: number | any) {
     >
       {frame}
     </window>
-  )
-}
-
-// ── Compact sidebar widget (Settings page) ───────────────────────────────────
-// Mini map of the current layout + one row per screen; the pop-out button opens
-// the full arranger above. Refreshes on hotplug and whenever the arranger closes.
-export function DisplaysPanel() {
-  let mons: Mon[] = []
-  let pins: Record<string, string> = {}
-
-  const map = new Gtk.DrawingArea()
-  map.set_size_request(-1, px(84))
-  map.set_hexpand(true)  // else the box hands it its natural width: 0
-  map.show()
-  const rows = (<box name="dsp-rows" vertical />) as Gtk.Box
-
-  function color(name: string, alpha = 1): [number, number, number, number] {
-    const [ok, c] = map.get_style_context().lookup_color(name)
-    return ok ? [c.red, c.green, c.blue, alpha] : [0.6, 0.7, 0.8, alpha]
-  }
-
-  map.connect("draw", (_w: any, cr: any) => {
-    const en = mons.filter(placed)
-    if (en.length === 0) return false
-    const rs = en.map(rectOf)
-    const minX = Math.min(...rs.map((r) => r.x)), minY = Math.min(...rs.map((r) => r.y))
-    const bw = Math.max(...rs.map((r) => r.x + r.w)) - minX
-    const bh = Math.max(...rs.map((r) => r.y + r.h)) - minY
-    const W = map.get_allocated_width(), H = map.get_allocated_height()
-    const ratio = Math.min((W - 8) / bw, (H - 8) / bh)
-    const ox = (W - bw * ratio) / 2 - minX * ratio, oy = (H - bh * ratio) / 2 - minY * ratio
-    en.forEach((m, i) => {
-      const r = rs[i]
-      const tone = MON_COLORS[mons.indexOf(m) % MON_COLORS.length]
-      const x = ox + r.x * ratio + 1.5, y = oy + r.y * ratio + 1.5, w = r.w * ratio - 3, h = r.h * ratio - 3
-      cr.rectangle(x, y, w, h)
-      cr.setSourceRGBA(...color(tone, 0.14))
-      cr.fillPreserve()
-      cr.setSourceRGBA(...color(tone, 0.8))
-      cr.setLineWidth(1.5)
-      cr.stroke()
-      cr.selectFontFace(FONT, cairo.FontSlant.NORMAL, cairo.FontWeight.BOLD)
-      cr.setFontSize(px(9))
-      cr.setSourceRGBA(...color("fg_bright", 0.9))
-      const e = cr.textExtents(m.name)
-      cr.moveTo(x + (w - e.width) / 2 - e.xBearing, y + (h - e.height) / 2 - e.yBearing)
-      cr.showText(m.name)
-    })
-    return false
-  })
-
-  let rootDispose: (() => void) | null = null
-  function rebuildRows() {
-    rootDispose?.()
-    rows.get_children().forEach((c) => c.destroy())
-    createRoot((dispose) => {
-      rootDispose = dispose
-      for (const m of mons) {
-        const [pw, ph] = modeSize(m.mode)
-        const hz = Math.round(Number(m.mode.split("@")[1] ?? 60))
-        const ws = Object.entries(pins).filter(([, mon]) => mon === m.name).map(([id]) => id)
-          .sort((a, b) => Number(a) - Number(b))
-        rows.add(
-          <box name="dsp-row" class={`mon-${mons.indexOf(m) % MON_COLORS.length}`}>
-            <label name="dsp-name" label={m.name} xalign={0} />
-            <label name="dsp-mode" hexpand xalign={0}
-              label={!m.enabled ? "OFF" : m.mirror ? `MIRRORS ${m.mirror}` : `${pw}×${ph} ${hz}Hz ×${Number(m.scale.toFixed(2))}`} />
-            <label name="dsp-ws" label={ws.length ? `WS ${ws.join(" ")}` : ""} />
-          </box> as Gtk.Widget)
-      }
-    })
-    rows.show_all()
-  }
-
-  async function refresh() {
-    try {
-      mons = await probeMonitors()
-      pins = await probeWorkspaces()
-    } catch {
-      mons = []
-    }
-    rebuildRows()
-    map.queue_draw()
-  }
-
-  onMonitorsChanged(() => refresh())
-  displaysVisible.subscribe(() => { if (!displaysVisible.get()) refresh() })
-  refresh()
-
-  let panelRef: Gtk.Widget | null = null
-  return (
-    <box name="eq-panel" vertical $={(self) => { panelRef = self }}>
-      <box name="control-header">
-        <label name="control-icon" label="󰍹" />
-        <label name="control-label" label="DISPLAYS" />
-        <box hexpand />
-        <button name="bt-scan-btn" tooltipText="Arrange screens & workspaces" onClicked={() => { if (!displaysVisible.get()) toggleDisplays(panelRef ? placementFrom(panelRef) : undefined) }}>
-          <label name="bt-scan-label" label="󰁌" />
-        </button>
-      </box>
-      <box name="dsp-map">{map}</box>
-      {rows}
-    </box>
   )
 }

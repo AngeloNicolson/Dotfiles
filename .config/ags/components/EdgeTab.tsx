@@ -17,20 +17,19 @@ import { Astal } from "ags/gtk3"
 import Gtk from "gi://Gtk?version=3.0"
 import GLib from "gi://GLib"
 import cairo from "cairo"
-import Gdk from "gi://Gdk?version=3.0"
 import { type Accessor, getScope } from "gnim"
 import { getEdgePageState } from "../state"
-import { PAGES } from "../pages"
 import { px, U, withU } from "../scale"
-import { buildPage } from "./Sidebar"
+import Planner from "./Planner"
+import Pomodoro from "./Pomodoro"
 import { panelAlpha } from "../theme"
 
 // Pages the tab offers, in handle order, and the one it opens on.
 export const EDGE_PAGES = ["pomodoro", "planner"]
 export const DEFAULT_EDGE_PAGE = "planner"
-const ICONS: Record<string, string> = {
-  pomodoro: "\u{f051b}",  // timer
-  planner: "\u{f00c5}",   // calendar-check
+const PAGE_DEFS: Record<string, { icon: string, label: string, build: () => Gtk.Widget }> = {
+  pomodoro: { icon: "\u{f051b}", label: "POMO", build: () => <Pomodoro /> as Gtk.Widget },  // timer
+  planner: { icon: "\u{f00c5}", label: "PLAN", build: () => <Planner /> as Gtk.Widget },    // calendar-check
 }
 
 function colorOf(w: Gtk.Widget, name: string, alpha = 1): [number, number, number, number] {
@@ -67,7 +66,7 @@ export default function EdgeTab(gdkMonitor: number, monitorName: string, edgeIns
   const { TOP, RIGHT, BOTTOM } = Astal.WindowAnchor
   const [edgePage, setEdgePage] = getEdgePageState(monitorName)
   const toggleEdgePage = (id: string) => setEdgePage(edgePage.get() === id ? null : id)
-  const defs = EDGE_PAGES.map((id) => PAGES.find((p) => p.id === id)!).filter(Boolean)
+  const defs = EDGE_PAGES.map((id) => ({ id, ...PAGE_DEFS[id] }))
 
   // Pages are built on first open — the planner in particular is heavy. That
   // happens later, from a state callback, so capture what the build needs now:
@@ -87,7 +86,7 @@ export default function EdgeTab(gdkMonitor: number, monitorName: string, edgeIns
     const id = edgePage.get()
     if (!id) return
     if (!built.has(id)) {
-      const page = scope.run(() => withU(pageU, () => buildPage(id)))
+      const page = scope.run(() => withU(pageU, () => PAGE_DEFS[id].build()))
       page.show_all()
       stack.add_named(page, id)
       built.add(id)
@@ -104,7 +103,7 @@ export default function EdgeTab(gdkMonitor: number, monitorName: string, edgeIns
         <button name="edge-btn" tooltipText={p.label}
           class={edgePage.as((cur) => cur === p.id ? "active" : "")}
           onClicked={() => toggleEdgePage(p.id)}>
-          <label label={ICONS[p.id] ?? p.icon} />
+          <label label={p.icon} />
         </button>
       ))}
     </box>

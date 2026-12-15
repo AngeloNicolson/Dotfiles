@@ -150,10 +150,6 @@ function pill(label: string, active: boolean, onClick: () => void, sensitive = t
   ) as Gtk.Widget
 }
 
-function sectionLabel(text: string): Gtk.Widget {
-  return (<label name="st-section" label={text} xalign={0} />) as Gtk.Widget
-}
-
 // Rolling history graph: filled area + bright line, 0–100 scale.
 function Sparkline(samples: number[]) {
   const da = new Gtk.DrawingArea()
@@ -236,11 +232,6 @@ function firstMatch(dirPath: string, test: (name: string) => boolean): string[] 
   return out.sort()
 }
 
-const PKG_ZONE = firstMatch("/sys/class/thermal", (n) => n.startsWith("thermal_zone"))
-  .find((z) => read(`${z}/type`).trim() === "x86_pkg_temp")
-const PKG_TEMP = PKG_ZONE ? `${PKG_ZONE}/temp` : ""
-const CPU_FREQS = firstMatch("/sys/devices/system/cpu", (n) => /^cpu\d+$/.test(n))
-  .map((c) => `${c}/cpufreq/scaling_cur_freq`)
 const NVIDIA_PCI = firstMatch("/sys/bus/pci/devices", () => true)
   .find((d) => read(`${d}/vendor`).trim() === "0x10de" && read(`${d}/class`).startsWith("0x03"))
 
@@ -311,26 +302,6 @@ function BatteryGauge(get: () => BatteryReading | null) {
     for (let i = 0; i < n; i++) {
       cr.rectangle(pad + i * (segW + gap), pad, segW, H - pad * 2)
       cr.setSourceRGBA(...(i < lit ? colorOf(da, low ? "red" : "fg_bright", 0.9) : colorOf(da, "fg", 0.06)))
-      cr.fill()
-    }
-    return false
-  })
-  da.show()
-  return da
-}
-
-// 1–3 ascending bars for a profile card.
-function LevelGlyph(level: number) {
-  const da = new Gtk.DrawingArea()
-  da.set_size_request(px(34), px(22))
-  da.set_halign(Gtk.Align.START)
-  da.connect("draw", (_w: any, cr: any) => {
-    const W = da.get_allocated_width(), H = da.get_allocated_height()
-    const bw = W / 3 - px(3)
-    for (let i = 0; i < 3; i++) {
-      const h = H * (i + 1) / 3
-      cr.rectangle(i * (bw + px(3)), H - h, bw, h)
-      cr.setSourceRGBA(...colorOf(da, i < level ? "fg_bright" : "fg", i < level ? 0.85 : 0.1))
       cr.fill()
     }
     return false

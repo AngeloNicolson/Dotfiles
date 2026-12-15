@@ -4,23 +4,16 @@ import { execAsync } from "ags/process"
 import { writeFile, readFile } from "ags/file"
 import { type Accessor } from "gnim"
 import GLib from "gi://GLib"
-import Gdk from "gi://Gdk"
 import Gtk from "gi://Gtk"
 
-const SEGMENTS = 20
-const BRI_SEGMENTS = 16
 const TEMP_MIN = 2500
 const TEMP_MAX = 6500
-const TEMP_RANGE = TEMP_MAX - TEMP_MIN
 const GAMMA_MIN = 0.5
 const GAMMA_MAX = 1.5
-const GAMMA_RANGE = GAMMA_MAX - GAMMA_MIN
 const RGB_MIN = 0.5
 const RGB_MAX = 1.0
-const RGB_RANGE = RGB_MAX - RGB_MIN
 const CAP_MIN = 0.3
 const CAP_MAX = 1.0
-const CAP_RANGE = CAP_MAX - CAP_MIN
 
 // Machine-local state lives in the XDG state dir, not the (git-tracked) config dir.
 const STATE_DIR = GLib.get_user_state_dir() + "/ags"
@@ -219,196 +212,16 @@ export function applyProfile(key: string) {
   persistSettings()
 }
 
-// Poll relay values
-const relayPoll = createPoll({ temp: 6500, gam: 1.0 }, 2000, () => {
-  if (!relayAvailable.get()) return { temp: temperature.get(), gam: gamma.get() }
-  return execAsync(["busctl", "--user", "get-property", "rs.wl-gammarelay", "/", "rs.wl.gammarelay", "Temperature"])
-    .then((tempOut) => {
-      const tempVal = parseInt(tempOut.replace(/[^0-9]/g, ""))
-      return execAsync(["busctl", "--user", "get-property", "rs.wl-gammarelay", "/", "rs.wl.gammarelay", "Gamma"])
-        .then((gamOut) => {
-          const gamVal = parseFloat(gamOut.replace(/[^0-9.]/g, ""))
-          if (!isNaN(tempVal)) setTemperature(tempVal)
-          if (!isNaN(gamVal)) setGamma(gamVal)
-          return { temp: tempVal || 6500, gam: gamVal || 1.0 }
-        })
-    })
-    .catch(() => { setRelayAvailable(false); return { temp: temperature.get(), gam: gamma.get() } })
-})
-
 const brightness = createPoll(1, 1000, () => {
-  return execAsync("brightnessctl -d intel_backlight get")
-    .then((cur) => execAsync("brightnessctl -d intel_backlight max").then((max) => parseInt(cur) / parseInt(max)))
+  return execAsync("brightnessctl -c backlight get")
+    .then((cur) => execAsync("brightnessctl -c backlight max").then((max) => parseInt(cur) / parseInt(max)))
     .catch(() => 1)
 })
 function setBrightness(val: number) {
-  execAsync(`brightnessctl -d intel_backlight set ${Math.round(val * 100)}%`).catch(() => {})
+  execAsync(`brightnessctl -c backlight set ${Math.round(val * 100)}%`).catch(() => {})
 }
 
-function makeDraggable(eb: any, onDrag: (y: number, h: number) => void) {
-  let dragging = false
-  eb.add_events(
-    Gdk.EventMask.BUTTON_PRESS_MASK |
-    Gdk.EventMask.BUTTON_RELEASE_MASK |
-    Gdk.EventMask.POINTER_MOTION_MASK |
-    Gdk.EventMask.SCROLL_MASK
-  )
-  eb.connect("button-press-event", (_w: any, event: any) => {
-    dragging = true
-    eb.grab_add()
-    const [, , y] = event.get_coords()
-    onDrag(y, eb.get_allocated_height())
-    return true
-  })
-  eb.connect("button-release-event", () => {
-    dragging = false
-    eb.grab_remove()
-    return true
-  })
-  eb.connect("motion-notify-event", (_w: any, event: any) => {
-    if (!dragging) return false
-    const [, , y] = event.get_coords()
-    onDrag(y, eb.get_allocated_height())
-    return true
-  })
-}
-
-function EQColumn({ value, label, onSet, litClass, disabled }: {
-  value: Accessor<number>, label: string, onSet: (seg: number) => void, litClass?: string, disabled?: Accessor<boolean>
-}) {
-  const cls = litClass || ""
-
-  function calcSeg(y: number, h: number) {
-    const seg = SEGMENTS - Math.floor((y / h) * SEGMENTS)
-    return Math.max(0, Math.min(SEGMENTS, seg))
-  }
-
-  const eb = new Gtk.EventBox({ visible: true })
-  makeDraggable(eb, (y, h) => onSet(calcSeg(y, h)))
-
-  const segBox = (
-    <box name="eq-segments" vertical>
-      {Array(SEGMENTS).fill(0).map((_, i) => (
-        <box name="eq-seg" hexpand
-          class={value.as((v) => {
-            const segIdx = SEGMENTS - 1 - i
-            if (v > 0 && segIdx === v - 1) return cls ? `peak ${cls}` : "peak"
-            return cls ? `${segIdx < v ? "lit" : "unlit"} ${cls}` : (segIdx < v ? "lit" : "unlit")
-          })}
-        />
-      ))}
-    </box>
-  )
-
-  eb.add(segBox)
-
-  return (
-    <box name="eq-col" vertical hexpand class={disabled?.as((d) => d ? "disabled" : "") || ""}>
-      {eb}
-      <label name="eq-label" label={label} />
-    </box>
-  )
-}
-
-export default function DisplayEQ() {
-  const briSegments = brightness.as((b) => Math.round(b * BRI_SEGMENTS))
-  const tempSegments = temperature.as((t) => Math.round(((t - TEMP_MIN) / TEMP_RANGE) * SEGMENTS))
-  const gamSegments = gamma.as((g) => Math.round(((g - GAMMA_MIN) / GAMMA_RANGE) * SEGMENTS))
-  const rSegments = rgbR.as((v) => Math.round(((v - RGB_MIN) / RGB_RANGE) * SEGMENTS))
-  const gSegments = rgbG.as((v) => Math.round(((v - RGB_MIN) / RGB_RANGE) * SEGMENTS))
-  const bSegments = rgbB.as((v) => Math.round(((v - RGB_MIN) / RGB_RANGE) * SEGMENTS))
-  const capSegments = whiteCap.as((v) => Math.round(((v - CAP_MIN) / CAP_RANGE) * SEGMENTS))
-
-  return (
-    <box name="eq-panel" vertical>
-      <box name="control-header">
-        <label name="control-icon" label="" />
-        <label name="control-label" label="DISPLAY" />
-        <box hexpand />
-        <label name="control-value" label={brightness.as((b) => `${Math.round(b * 100)}%`)} />
-      </box>
-      <box name="eq-columns" homogeneous>
-        <EQColumn value={tempSegments} label="TEMP" onSet={(seg) => setTemp(TEMP_MIN + (seg / SEGMENTS) * TEMP_RANGE)} litClass="eq-warm" disabled={relayAvailable.as((a) => !a)} />
-        <EQColumn value={gamSegments} label="GAM" onSet={(seg) => setGam(GAMMA_MIN + (seg / SEGMENTS) * GAMMA_RANGE)} litClass="eq-gamma" disabled={relayAvailable.as((a) => !a)} />
-        <EQColumn value={rSegments} label="R" onSet={(seg) => setRChannel(RGB_MIN + (seg / SEGMENTS) * RGB_RANGE)} litClass="eq-red" />
-        <EQColumn value={gSegments} label="G" onSet={(seg) => setGChannel(RGB_MIN + (seg / SEGMENTS) * RGB_RANGE)} litClass="eq-green" />
-        <EQColumn value={bSegments} label="B" onSet={(seg) => setBChannel(RGB_MIN + (seg / SEGMENTS) * RGB_RANGE)} litClass="eq-blue" />
-        <EQColumn value={capSegments} label="WHT" onSet={(seg) => setCapValue(CAP_MIN + (seg / SEGMENTS) * CAP_RANGE)} litClass="eq-cap" />
-      </box>
-      {(() => {
-        const hbarEb = new Gtk.EventBox({ visible: true })
-        let dragging = false
-        let lastY = 0
-        hbarEb.add_events(
-          Gdk.EventMask.BUTTON_PRESS_MASK |
-          Gdk.EventMask.BUTTON_RELEASE_MASK |
-          Gdk.EventMask.POINTER_MOTION_MASK |
-          Gdk.EventMask.SCROLL_MASK
-        )
-        hbarEb.connect("button-press-event", (_w: any, event: any) => {
-          dragging = true
-          hbarEb.grab_add()
-          const [, x, y] = event.get_coords()
-          lastY = y
-          const w = hbarEb.get_allocated_width()
-          setBrightness(Math.max(0, Math.min(1, x / w)))
-          return true
-        })
-        hbarEb.connect("button-release-event", () => {
-          dragging = false
-          hbarEb.grab_remove()
-          return true
-        })
-        hbarEb.connect("motion-notify-event", (_w: any, event: any) => {
-          if (!dragging) return false
-          const [, x, y] = event.get_coords()
-          const w = hbarEb.get_allocated_width()
-          const h = hbarEb.get_allocated_height()
-          const dy = lastY - y
-          lastY = y
-          if (Math.abs(dy) > 1) {
-            const cur = brightness.get()
-            setBrightness(Math.max(0, Math.min(1, cur + dy / (h * 3))))
-          } else {
-            setBrightness(Math.max(0, Math.min(1, x / w)))
-          }
-          return true
-        })
-        hbarEb.connect("scroll-event", (_w: any, event: any) => {
-          const dir = event.get_scroll_direction()[1]
-          const cur = brightness.get()
-          if (dir === Gdk.ScrollDirection.UP) setBrightness(Math.min(1, cur + 0.05))
-          else if (dir === Gdk.ScrollDirection.DOWN) setBrightness(Math.max(0, cur - 0.05))
-          return true
-        })
-        const hbar = (
-          <box name="eq-hbar">
-            {Array(BRI_SEGMENTS).fill(0).map((_, i) => (
-              <box name="eq-hseg" hexpand
-                class={briSegments.as((v) => i < v ? "lit" : "unlit")}
-              />
-            ))}
-          </box>
-        )
-        hbarEb.add(hbar)
-        return hbarEb
-      })()}
-      <box name="eq-presets">
-        {Object.entries(COLOR_PROFILES).map(([key, profile]) => (
-          <button name="eq-preset-btn" hexpand
-            class={activeProfile.as((a) => a === key ? "active" : "")}
-            onClicked={() => applyProfile(key)}
-          >
-            <label name="eq-preset-label" label={profile.label} />
-          </button>
-        ))}
-      </box>
-    </box>
-  )
-}
-
-// ── Settings → Display → Colour: the same state as the sidebar EQ, laid out as
-// glass cards with slider rows (the sidebar keeps its segmented bars).
+// ── Settings → Display → Colour: glass cards with slider rows.
 export function ColourSettings(): Gtk.Widget {
   const card = (title: string, ...kids: Gtk.Widget[]) => {
     const c = (<box name="st-card" vertical><label name="st-card-title" label={title} xalign={0} /></box>) as Gtk.Box

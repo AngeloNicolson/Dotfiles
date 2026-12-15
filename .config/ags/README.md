@@ -7,7 +7,7 @@
 sudo pacman -S bluez bluez-utils brightnessctl dunst gammastep
 
 # Wallpaper system
-sudo pacman -S swww mpvpaper ffmpeg socat
+sudo pacman -S awww mpvpaper ffmpeg socat
 
 # Audio EQ (PipeWire filter-chain)
 sudo pacman -S pipewire wireplumber
@@ -32,68 +32,34 @@ hl.exec_cmd("wl-gammarelay-rs")
 yay -S video2x-git    # Upscale video wallpapers to 4K using Real-ESRGAN
 ```
 
-## Current Status
+## Layout
 
-### Working
-- **Bar toggle** - `Super+Q` opens/closes the sidebar
-- **Bar visibility** - Slides in/out from the left edge
-- **Click toggle** - Click the edge strip to toggle bar
+Entry point `app.tsx` builds the windows and the `ags request` command table.
+Shared modules at the top level, windows in `components/`.
 
-### In Progress
-- **Page cycling** - `Super+Tab` to cycle through pages (Gtk.Stack transitions not working reliably)
+| Module | Role |
+|--------|------|
+| `state.ts` | Shared UI state (visibility, bar style, persisted choices in `~/.local/state/ags/`) |
+| `theme.ts` | Theme loading, the generated `@define-color` header and all CSS |
+| `capabilities.ts` | What this machine has (battery, NVIDIA, Omen light bar, keyboard RGB, ...); features hide when absent |
+| `compositor.ts` | All Hyprland IPC |
+| `scale.ts` | Per-monitor size factor (`px()`) |
+| `flyout.ts` | Centred overlay helpers (display arranger, Bluetooth manager) |
+| `bluez.ts` | Async BlueZ D-Bus calls (never block the shell) |
+| `powerAuto.ts` | Power-source switching (profile on plug / unplug) |
 
-## Critical Setup Requirements
-
-### 1. File Extension
-- **Must use `.tsx`** for JSX support, not `.ts`
-- AGS bundler won't parse JSX in `.ts` files
-
-### 2. Window Visibility
-- Windows are **NOT visible by default** in GTK
-- Always add `visible` prop to `<window>`:
-```tsx
-<window visible ...>
-```
-
-### 3. Monitor Binding
-- Use `monitor={0}` (number) not `gdkmonitor={gdkMonitor}` (object)
-- Monitor 0 is the primary display
-
-### 4. Request Handler
-- `request` parameter is an array: `request: string[]`
-- Access command with `request[0]`
-
-## Minimal Working Example
-```tsx
-import app from "ags/gtk3/app"
-import { Astal } from "ags/gtk3"
-
-function Bar(monitor = 0) {
-  const { TOP, LEFT, BOTTOM } = Astal.WindowAnchor
-
-  return (
-    <window
-      visible
-      monitor={monitor}
-      anchor={TOP | LEFT | BOTTOM}
-      application={app}
-    >
-      <box css="background: #282828; padding: 20px;">
-        <label css="color: white;" label="Hello AGS v3" />
-      </box>
-    </window>
-  )
-}
-
-app.start({
-  requestHandler(request: string[], response: (res: string) => void) {
-    response(`unknown: ${request[0]}`)
-  },
-  main() {
-    Bar(0)
-  },
-})
-```
+| Component | Window / part |
+|-----------|---------------|
+| `FrameBar`, `ShieldBar`, `NanosuitBar`, `BarWidgets` | The three bar styles and their shared widgets (Settings → Bar Studio picks one) |
+| `EdgeTab`, `Planner`, `Pomodoro`, `SyncIndicator` | Planner / pomodoro edge panel (`Super+P`) |
+| `SettingsWindow`, `glass`, `BarStudio`, `ThemeSelector` | Settings (`Super+,`) and its glass cards / switch cards |
+| `DisplayLayout`, `DisplayEQ` | Display arranger + Settings → Display (Screens, Tiling, Colour) |
+| `BluetoothWindow`, `BluetoothActions` | Bluetooth manager popup + Settings → Bluetooth |
+| `AudioEQ` | EQ filter chain, hardware sink volume / mute / selection |
+| `WallpaperCarousel`, `WallpaperLibrary` | Wallpaper carousel (`Super+W`): scan, favourites, apply |
+| `CommandBar` | `Super+:` command bar |
+| `DestinationMenu`, `GalaxyOverlay` (+ `*Window`) | Director launcher and galaxy overlay |
+| `PeriodicTable` (+ `Window`), `BreakPopupWindow`, `WorkspaceOsd` | Periodic table, pomodoro break popup, workspace readout |
 
 ## Running
 ```bash
@@ -111,44 +77,17 @@ ags run ~/.config/ags/app.tsx
 Every one of these is an `ags request <command>` (`ags request help` lists them
 all); `Super+/` shows the live list.
 
-## Known Issues
-- Gtk.Stack `slide_left_right` transition not animating smoothly
-- Need to investigate proper reactive state binding for stack children
-
-## V2 Reference
-Original config archived at: `dotfiles/archive/ags-v2/`
-
-## Files
-- `app.tsx` - Main entry point
-- `tsconfig.json` - TypeScript config
-- `package.json` - Dependencies
-- `style.css` - Styles (currently using inline CSS)
-- `components/Planner.tsx` - Day planner with recurring schedule support
-- `components/WallpaperSelector.tsx` - Wallpaper selection with live/static tabs
-
 ## Wallpaper System
 
-The wallpaper selector (WALL tab in sidebar) supports both static images and live video wallpapers.
+The wallpaper carousel (`Super+W`) shows everything under
+`~/.config/ags/wallpapers/`, grouped into category chips, with starred
+favourites (layout notes at the top of `components/WallpaperLibrary.ts`).
 
-### Static Wallpapers
-- **Location**: `~/.config/ags/wallpapers/` or `~/.config/swww/`
-- **Formats**: `.jpg`, `.jpeg`, `.png`, `.webp`
-- **Backend**: swww with wipe transition
-
-### Live Wallpapers
-- **Location**: `~/Videos/`
-- **Formats**: `.mp4`, `.webm`, `.mkv`, `.avi`, `.mov`
-- **Backend**: mpvpaper
-- **Features**:
-  - Auto-generates thumbnails (cached in `~/.cache/ags/video-thumbs/`)
-  - Fade-in transition on wallpaper change (not on loop/restart)
-  - Fullscreen with `panscan=1.0` (crops to fill screen)
-  - Seamless looping
-
-### Transitions
-- **Static → Live**: swww fades to black → mpvpaper starts with fade-in
-- **Live → Static**: mpvpaper killed → swww-daemon starts → wallpaper applied
-- **Live → Live**: Fade-in on new selection, no fade on same wallpaper
+- **Stills** (`.jpg`, `.jpeg`, `.png`, `.webp`): awww with a wipe transition
+- **Live** (`.mp4`, `.webm`, `.mkv`, `.avi`, `.mov`): mpvpaper, fullscreen
+  (`panscan=1.0`), looping, fade-in on a new selection (not on restart)
+- **Still → live**: awww fades to black and stops, then mpvpaper starts
+- **Live → still**: mpvpaper is killed, awww-daemon starts, the still is applied
 
 ### AI Upscaling (Optional)
 Upscale video wallpapers to 4K using video2x:
@@ -160,7 +99,7 @@ video2x -i input.mp4 -o output_4k.mp4 -p realesrgan -s 3 -c libx264
 
 ## Plan Tracker
 
-Interactive day planner with recurring event scheduling. Accessible from the **PLAN** tab in the sidebar.
+Interactive day planner with recurring event scheduling, in the edge panel (`Super+P`).
 
 ### Location
 - **Plans directory**: `~/.config/plans/`
@@ -231,7 +170,7 @@ schedule.plan recurring → schedule.plan date variations → YYYY-MM-DD.plan
 
 ## Kanban Board
 
-A kanban task board accessible as a second tab (`[BOARD]`) within the Planner pane. Tasks flow through three columns: Todo, Doing, Done. Columns are shown one at a time as switchable subpanes (sidebar is ~260px wide).
+A kanban task board accessible as a second tab (`[BOARD]`) within the Planner pane. Tasks flow through three columns: Todo, Doing, Done. Columns are shown one at a time as switchable subpanes (the panel is narrow).
 
 ### Data
 
@@ -309,7 +248,7 @@ A Destiny 2-inspired fullscreen app launcher with a space/sci-fi aesthetic.
 | Top-left (large) | APPS | App launcher submenu |
 | Top-center | BROWSER | Firefox/Chromium submenu |
 | Top-right (large) | CODE | VS Code/Neovim submenu |
-| Center | TOWER | Toggle sidebar |
+| Center | TOWER | Show / hide the bar |
 | Right of center | GALAXY | Switch to Galaxy overlay |
 | Right | SYSTEM | System settings submenu |
 | Bottom-left (large) | FILES | File manager submenu |

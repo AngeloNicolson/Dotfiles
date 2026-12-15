@@ -3,7 +3,7 @@ import { execAsync } from "ags/process"
 import Gdk from "gi://Gdk?version=3.0"
 import GLib from "gi://GLib"
 import Gtk from "gi://Gtk?version=3.0"
-import { breakPopupVisible, setBreakPopupVisible, focusedPage, toggleFocusedPage } from "../state"
+import { setBreakPopupVisible } from "../state"
 import { px } from "../scale"
 
 // === Timer State ===
@@ -697,17 +697,6 @@ export default function Pomodoro() {
             onClicked={() => stopTimer()}
           >
             <label label="⏹ STOP" />
-          </button>
-        </box>
-
-        {/* Maintain focus toggle */}
-        <box name="pomo-focus-row">
-          <button
-            name="sys-toggle"
-            class={focusedPage.as((p) => p === "page3" ? "active" : "")}
-            onClicked={() => toggleFocusedPage("page3")}
-          >
-            <label name="pomo-mode-label" label="⏼ PANE FOCUS" />
           </button>
         </box>
 
