@@ -1,4 +1,4 @@
--- Bridge to Lore's shelves (engine / study / setup / code / docs / books).
+-- Bridge to Lore's rooms (engine / study / setup / code / docs / books).
 -- `/expert` in a CodeCompanion chat asks for "<expert> <question>", runs
 -- `lore find --json` (Lore's one entry point: reranked passages, a book's pages
 -- widened to a window) and adds them to the chat as context, so the local
@@ -59,7 +59,7 @@ function M.retrieve(chat, index, query)
 		return vim.notify("lore not found on PATH", vim.log.levels.ERROR, { title = "Expert" })
 	end
 	vim.system(
-		{ LORE, "find", "--json", "--shelves", index, "--prefer", index, "-k", tostring(K), query },
+		{ LORE, "find", "--json", "--rooms", index, "--prefer", index, "-k", tostring(K), query },
 		{ text = true },
 		function(res)
 			vim.schedule(function()
