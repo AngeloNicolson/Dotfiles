@@ -1,11 +1,12 @@
 -- Bridge to Lore's shelves (engine / study / setup / code / docs / books).
 -- `/expert` in a CodeCompanion chat asks for "<expert> <question>", runs
--- `lore search --json` and adds the retrieved chunks to the chat as
--- context, so the local model answers from your actual notes/config/code.
+-- `lore find --json` (Lore's one entry point: reranked passages, a book's pages
+-- widened to a window) and adds them to the chat as context, so the local
+-- model answers from your actual notes/config/code.
 local M = {}
 
 local LORE = vim.fn.exepath("lore")
-local K = 6
+local K = 5
 
 -- Names from `lore index` ("  engine  desc" / "  study (not built) desc").
 local function experts()
@@ -58,15 +59,17 @@ function M.retrieve(chat, index, query)
 		return vim.notify("lore not found on PATH", vim.log.levels.ERROR, { title = "Expert" })
 	end
 	vim.system(
-		{ LORE, "search", "--json", "--index", index, "-k", tostring(K), query },
+		{ LORE, "find", "--json", "--shelves", index, "--prefer", index, "-k", tostring(K), query },
 		{ text = true },
 		function(res)
 			vim.schedule(function()
-				if res.code ~= 0 then
-					return vim.notify(vim.trim(res.stderr or "lore search failed"), vim.log.levels.ERROR, { title = "Expert" })
+				local ok, result = pcall(vim.json.decode, res.stdout or "")
+				if not ok or type(result) ~= "table" or res.code ~= 0 then
+					local why = ok and type(result) == "table" and result.error or vim.trim(res.stderr or "")
+					return vim.notify(why ~= "" and why or "lore find failed", vim.log.levels.ERROR, { title = "Expert" })
 				end
-				local ok, hits = pcall(vim.json.decode, res.stdout)
-				if not ok or type(hits) ~= "table" or #hits == 0 then
+				local hits = result.passages or {}
+				if #hits == 0 then
 					return vim.notify(("nothing found in `%s` for: %s"):format(index, query), vim.log.levels.WARN, { title = "Expert" })
 				end
 				local parts = {
