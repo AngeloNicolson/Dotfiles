@@ -2948,6 +2948,106 @@ const STATIC_CSS = `
       margin-top: 14px;
     }
 
+    /* ============ COMMAND BAR (CommandBar.tsx) — lock-screen layout ============ */
+    #cb-backdrop { background: alpha(@bg_dark, 0.62); }
+    #cb-column { min-width: 760px; }
+    #cb-top, #cb-bottom { min-height: 420px; }
+    #cb-clock {
+      font-family: "Adwaita Sans", sans-serif;
+      font-size: 128px;
+      color: alpha(@fg_bright, 0.92);
+    }
+    #cb-date {
+      font-family: "Adwaita Sans", sans-serif;
+      font-size: 26px;
+      color: alpha(@fg_bright, 0.85);
+      margin-bottom: 110px;
+    }
+    #cb-field {
+      min-height: 80px;
+      padding: 0 22px;
+      border-radius: 18px;
+      border: 2px solid alpha(@fg_bright, 0.75);
+      background: alpha(@bg_dark, 0.35);
+    }
+    #cb-mode-box {
+      padding: 3px 12px;
+      margin-right: 14px;
+      border-radius: 6px;
+      background: @fg_dim;
+    }
+    #cb-mode-box.insert { background: @accent; }
+    #cb-mode-box.normal { background: @cyan; }
+    #cb-mode-box.confirm { background: @yellow; }
+    #cb-mode-box.running { background: @gray; }
+    #cb-mode-box label, #cb-mode {
+      font-family: monospace;
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 2px;
+      margin-left: 2px;
+      color: @bg_dark;
+    }
+    #cb-prompt {
+      font-family: monospace;
+      font-size: 26px;
+      color: @accent;
+      margin-right: 4px;
+    }
+    #cb-field entry, #cb-field entry:focus, #cb-field entry:backdrop {
+      font-family: monospace;
+      font-size: 26px;
+      color: @fg_bright;
+      background: transparent;
+      background-image: none;
+      border: none;
+      border-image: none;
+      border-radius: 0;
+      box-shadow: none;
+      outline: none;
+      caret-color: @accent;
+      padding: 0;
+      min-height: 40px;
+    }
+    #cb-status {
+      font-family: "Adwaita Sans", sans-serif;
+      font-size: 18px;
+      color: alpha(@fg_bright, 0.8);
+      margin: 18px 0 10px 0;
+      min-height: 24px;
+    }
+    #cb-status.ok { color: @green; }
+    #cb-status.err { color: @red; }
+    #cb-status.ask { color: @yellow; }
+    #cb-suggestions { margin: 0 10px; }
+    #cb-suggestions button {
+      font-family: monospace;
+      font-size: 18px;
+      color: alpha(@fg_bright, 0.85);
+      background: transparent;
+      box-shadow: none;
+      border: 1px solid transparent;
+      border-radius: 10px;
+      padding: 6px 18px;
+      min-height: 40px;
+      margin: 2px 0;
+    }
+    #cb-suggestions button label { font-family: monospace; font-size: 18px; color: alpha(@fg_bright, 0.85); }
+    #cb-suggestions button:hover { border-color: alpha(@fg_bright, 0.5); }
+    #cb-suggestions button.selected { background: @accent; border-color: @accent; }
+    #cb-suggestions button.selected label { color: @bg_dark; }
+    #cb-suggestions label#cb-sug-more, #cb-suggestions > label {
+      font-family: "Adwaita Sans", sans-serif;
+      font-size: 15px;
+      color: alpha(@fg_bright, 0.6);
+    }
+    #cb-sug-more {
+      font-family: "Adwaita Sans", sans-serif;
+      font-size: 15px;
+      color: alpha(@fg_bright, 0.6);
+      margin: 8px 18px 0 18px;
+    }
+
     /* ============ SETTINGS WINDOW (SettingsWindow.tsx) ============ */
     #st-overlay {
       background: alpha(@bg_dark, 0.55);

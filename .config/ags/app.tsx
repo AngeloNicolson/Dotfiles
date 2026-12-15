@@ -26,6 +26,7 @@ import DisplayLayoutWindow from "./components/DisplayLayout"
 import BluetoothWindow from "./components/BluetoothWindow"
 import WallpaperCarouselWindow from "./components/WallpaperCarousel"
 import SettingsWindow from "./components/SettingsWindow"
+import CommandBarWindow, { toggleCmdline, connectRegistry } from "./components/CommandBar"
 import { toggleHwMute, stepHwVolume } from "./components/AudioEQ"
 
 // `ags request <cmd> [args...]` handlers. Adding a command = adding an entry;
@@ -132,8 +133,15 @@ const commands: Record<string, (args: string[]) => string> = {
   "audio-mute": () => { toggleHwMute(); return "audio: mute toggled" },
   "audio-up": () => { stepHwVolume(0.05); return "audio: +5%" },
   "audio-down": () => { stepHwVolume(-0.05); return "audio: -5%" },
+  // Opens the `:` command bar. It runs commands from this table; its `:!`
+  // shell runner is keyboard-only and deliberately not exposed here.
+  "cmdline": () => { toggleCmdline(); return "cmdline toggled" },
   "help": () => `commands: ${Object.keys(commands).sort().join(", ")}`,
 }
+connectRegistry(
+  ([cmd, ...args]) => (commands[cmd] ? commands[cmd](args) : `unknown command: ${cmd}`),
+  () => Object.keys(commands).filter((c) => c !== "cmdline"),
+)
 
 app.start({
   requestHandler(request: string[], response: (res: string) => void) {
@@ -260,5 +268,6 @@ app.start({
     trackWindowScale(BluetoothWindow(overlayMonitor))
     trackWindowScale(WallpaperCarouselWindow(overlayMonitor))
     trackWindowScale(SettingsWindow(overlayMonitor))
+    trackWindowScale(CommandBarWindow(overlayMonitor))
   },
 })
