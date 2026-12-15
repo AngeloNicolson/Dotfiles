@@ -74,7 +74,7 @@ const DESTINATIONS: Destination[] = [
   // Bottom centre, half cut off
   { id: "terminal", label: "TERMINAL", icon: "", x: 0.50, y: 1.0, size: 5.0, ringStyle: "planet", run: "foot", needs: ["foot"] },
 
-  // === CENTER - TOWER: the sidebar ===
+  // === CENTER - TOWER: shows / hides the bar ===
   { id: "home", label: "TOWER", icon: "", x: 0.50, y: 0.58, size: 1.6, ringStyle: "central", run: toggleBar },
 
   // === MEDIUM DESTINATIONS ===

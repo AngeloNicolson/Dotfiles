@@ -1,5 +1,4 @@
 import GLib from "gi://GLib"
-import Gtk from "gi://Gtk?version=3.0"
 import { createState } from "ags"
 import { readFile } from "ags/file"
 import { execAsync } from "ags/process"
@@ -34,52 +33,4 @@ export function switchTheme(name: string) {
   applyTheme(name)
     .then(() => execAsync([APPLY_SCRIPT, name]))
     .catch((e) => print(`ThemeSelector: ${e}`))
-}
-
-export default function ThemeSelector() {
-  const themes = listThemes()
-
-  // FlowBox so the row wraps as the theme collection grows instead of
-  // clipping off the sidebar edge.
-  const flow = new Gtk.FlowBox({
-    selection_mode: Gtk.SelectionMode.NONE,
-    min_children_per_line: 2,
-    max_children_per_line: 3,
-    row_spacing: 6,
-    column_spacing: 6,
-    homogeneous: false,
-    halign: Gtk.Align.START,
-  })
-
-  for (const t of themes) {
-    flow.add(
-      (
-        <button
-          name="theme-btn"
-          class={currentTheme.as((cur) => (cur === t.name ? "active" : ""))}
-          onClicked={() => switchTheme(t.name)}
-        >
-          <box spacing={6}>
-            <label
-              name="theme-swatch"
-              $={(self: Gtk.Label) =>
-                self.set_markup(
-                  `<span foreground="${t.colors.accent}">●</span>`,
-                )
-              }
-            />
-            <label name="theme-name" label={t.displayName.toUpperCase()} />
-          </box>
-        </button>
-      ) as Gtk.Widget,
-    )
-  }
-  flow.show_all()
-
-  return (
-    <box vertical name="theme-selector">
-      <label name="theme-header" label="//THEME" halign={Gtk.Align.START} />
-      {flow}
-    </box>
-  )
 }

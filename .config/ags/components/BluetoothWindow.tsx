@@ -1,9 +1,8 @@
-// Bluetooth manager overlay — the pop-out version of the Home page's
-// BluetoothPanel: adapter switches (power / visible / pairable / scan), every
-// device with connect, trust, re-pair and forget, and the audio profile
-// (hi-fi vs. call mode) of connected headsets.
-// Opened from the ⤢ button in the Home BLUETOOTH panel or
-// `ags request toggle-bluetooth`.
+// Bluetooth manager: adapter switches (power / visible / pairable / scan),
+// every device with connect, trust, re-pair and forget, and the audio profile
+// (hi-fi vs. call mode) of connected headsets. A popup window
+// (`ags request toggle-bluetooth`) and, embedded, Settings → Bluetooth.
+// Device actions live in BluetoothActions.ts.
 
 import app from "ags/gtk3/app"
 import { Astal } from "ags/gtk3"
@@ -13,12 +12,12 @@ import GLib from "gi://GLib"
 import Gdk from "gi://Gdk?version=3.0"
 import Gtk from "gi://Gtk?version=3.0"
 import Bluetooth from "gi://AstalBluetooth"
-import { bluetoothWindowVisible, setBluetoothWindowVisible, bluetoothPlacement, barVisible } from "../state"
-import { makeClip, preparePanel, openPanel, closePanel, clickedOutside, registerCloser, closeFlyout } from "../flyout"
+import { bluetoothWindowVisible, setBluetoothWindowVisible, bluetoothPlacement } from "../state"
+import { makeClip, clickedOutside } from "../flyout"
 import { px } from "../scale"
 import {
   listable, deviceSortKey, deviceClass, toggleDevice, toggleScan, forgetDevice, repairDevice,
-} from "./BluetoothPanel"
+} from "./BluetoothActions"
 import { setAdapterProp, stopDiscovery, setTrusted, bluezError } from "../bluez"
 import { switchCard, trackFocusCards, switchRow } from "./glass"
 
@@ -357,21 +356,14 @@ export default function BluetoothWindow(gdkMonitor: number | any) {
   const focusedMonitor = () => typeof gdkMonitor === "number" ? gdkMonitor : gdkMonitor.get()
   const panel = BluetoothManager().widget
   const clip = makeClip(panel)
-  const close = () => closeFlyout("bluetooth", () => setBluetoothWindowVisible(false))
-
-  let closing = false
-  registerCloser("bluetooth", () => {
-    if (closing || !bluetoothWindowVisible.get()) return
-    closing = true
-    closePanel(clip, bluetoothPlacement.get(), () => { closing = false; setBluetoothWindowVisible(false) })
-  })
+  const close = () => setBluetoothWindowVisible(false)
 
   const frame = (
     <eventbox
       name="displays-overlay"
       expand hexpand vexpand
       onButtonPressEvent={(self, event) => {
-        // A click/tap beside it closes it (flyout or centred; there's no CLOSE button).
+        // A click/tap beside it closes it (there's no CLOSE button).
         if (clickedOutside(clip, self, event)) {
           close()
           return true
@@ -383,18 +375,6 @@ export default function BluetoothWindow(gdkMonitor: number | any) {
     </eventbox>
   ) as Gtk.Widget
 
-  bluetoothPlacement.subscribe(() => preparePanel(frame, clip, panel, bluetoothPlacement.get()))
-  // Grown out of the sidebar → goes away with it.
-  barVisible.subscribe(() => {
-    if (!barVisible.get() && bluetoothWindowVisible.get() && bluetoothPlacement.get().x !== undefined) close()
-  })
-  bluetoothWindowVisible.subscribe(() => {
-    if (!bluetoothWindowVisible.get()) return
-    GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
-      openPanel(frame, clip, panel, bluetoothPlacement.get())
-      return GLib.SOURCE_REMOVE
-    })
-  })
 
   return (
     <window

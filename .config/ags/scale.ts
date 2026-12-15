@@ -66,11 +66,6 @@ export function px(n: number): number {
   return Math.round(n * U)
 }
 
-// Same as px() but as a CSS string, e.g. pxStr(48) -> "48px" (at U=1).
-function pxStr(n: number): string {
-  return `${px(n)}px`
-}
-
 // ── Per-monitor factors ─────────────────────────────────────────────────────
 
 export function uFor(mon: MonitorInfo): number {

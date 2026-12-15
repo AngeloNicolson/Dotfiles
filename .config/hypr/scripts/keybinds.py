@@ -35,9 +35,7 @@ KEY_NAMES = {
 }
 
 AGS_REQUESTS = {
-    "toggle-bar": "Show / hide sidebar",
-    "cycle-sidebar": "Next sidebar page",
-    "cycle-sidebar-back": "Previous sidebar page",
+    "toggle-bar": "Show / hide bar",
     "toggle-periodic-table": "Periodic table",
     "toggle-displays": "Display arranger (screens + workspaces)",
     "toggle-wallpapers": "Wallpaper carousel + themes",

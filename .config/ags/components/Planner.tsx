@@ -460,26 +460,6 @@ function getScheduleEventsForDate(sections: ScheduleSection[], dateStr: string, 
   return events
 }
 
-function getHeaderComments(dateStr: string): string {
-  const path = `${PLANS_DIR}/${dateStr}.plan`
-  if (!GLib.file_test(path, GLib.FileTest.EXISTS)) return ""
-  try {
-    const content = readFile(path)
-    if (!content) return ""
-    const lines = content.split("\n")
-    const headerLines: string[] = []
-    for (const line of lines) {
-      const trimmed = line.trim()
-      if (trimmed === "" || trimmed.startsWith("#")) {
-        headerLines.push(line)
-      } else {
-        break
-      }
-    }
-    return headerLines.length > 0 ? headerLines.join("\n") + "\n" : ""
-  } catch { return "" }
-}
-
 function isToday(date: Date): boolean {
   const now = new Date()
   return date.getFullYear() === now.getFullYear() &&
@@ -2600,7 +2580,6 @@ export default function Planner() {
   // ── Sync dialog modal ──
   let syncInviteURI = ""
   let syncInviteQR = ""
-  let syncAcceptEntryRef: Gtk.Entry | null = null
 
   function closeSyncDialog() { setSyncDialogVisible(false) }
 
@@ -2750,7 +2729,6 @@ export default function Planner() {
             acceptEntry.set_name("sync-accept-entry")
             acceptEntry.set_placeholder_text("plansync://pair?...")
             acceptEntry.set_hexpand(true)
-            syncAcceptEntryRef = acceptEntry
 
             const acceptBtn = new Gtk.Button()
             acceptBtn.set_name("sync-accept-btn")
