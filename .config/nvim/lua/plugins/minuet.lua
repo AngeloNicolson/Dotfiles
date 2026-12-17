@@ -1,5 +1,5 @@
--- Inline FIM ghost text from the local Ollama (qwen2.5-coder:7b). Pull the model
--- with `ollama pull qwen2.5-coder:7b`; until it exists minuet just warns.
+-- Inline FIM ghost text from the local Ollama (qwen2.5-coder:1.5b-base; the 7B instruct is the fallback). Pull the model
+-- with `ollama pull qwen2.5-coder:1.5b-base`; until it exists minuet just warns.
 -- `api_key = "TERM"`: minuet insists on the NAME of a non-empty env var even
 -- for keyless local servers, and $TERM is always set in a terminal.
 return {
@@ -24,8 +24,8 @@ return {
 					api_key = "TERM",
 					name = "Ollama",
 					end_point = "http://localhost:11434/v1/completions",
-					model = "qwen2.5-coder:7b",
-					optional = { max_tokens = 96, top_p = 0.9 },
+					model = "qwen2.5-coder:1.5b-base",
+					optional = { max_tokens = 96, top_p = 0.9, stop = { "\n\n" } }, -- base model: stop at a blank line or it writes the next function
 				},
 			},
 			-- Ghost text appears on its own in these filetypes; <leader>aV toggles it
@@ -69,7 +69,7 @@ return {
 				if now - last_warm < 1200 then return end
 				last_warm = now
 				vim.system({ "curl", "-s", "-m", "30", "http://localhost:11434/api/generate",
-					"-d", '{"model":"qwen2.5-coder:7b","keep_alive":"1h"}' }, { detach = false })
+					"-d", '{"model":"qwen2.5-coder:1.5b-base","keep_alive":"1h"}' }, { detach = false })
 			end,
 		})
 
