@@ -1,4 +1,4 @@
--- Inline FIM ghost text from the local Ollama (qwen2.5-coder:1.5b-base; the 7B instruct is the fallback). Pull the model
+-- Inline FIM ghost text from the local Ollama (qwen2.5-coder:1.5b-base). Pull the model
 -- with `ollama pull qwen2.5-coder:1.5b-base`; until it exists minuet just warns.
 -- `api_key = "TERM"`: minuet insists on the NAME of a non-empty env var even
 -- for keyless local servers, and $TERM is always set in a terminal.
