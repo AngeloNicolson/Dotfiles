@@ -14,18 +14,19 @@ hl.window_rule({
 -- ┃╻┃┃ ┃┣┳┛┣┻┓┗━┓┣━┛┣━┫┃  ┣╸    ┣┳┛┃ ┃┃  ┣╸ ┗━┓
 -- ┗┻┛┗━┛╹┗╸╹ ╹┗━┛╹  ╹ ╹┗━╸┗━╸   ╹┗╸┗━┛┗━╸┗━╸┗━┛
 
-hl.workspace_rule({ workspace = "special",          gaps_in = 24, gaps_out = 64 })
+-- Overlays (browser/document/media) get wide gaps around the app; the
+-- full-screen terminal/app scratchpads keep tight ones.
 -- To pin a special workspace to one monitor, add `monitor = "<name>"` in the
 -- gitignored custom/rules.lua (see custom/rules.lua.example) — not here.
-hl.workspace_rule({ workspace = "special:browser",  gaps_in = 24, gaps_out = 64 })
-hl.workspace_rule({ workspace = "special:document", gaps_in = 24, gaps_out = 64 })
-hl.workspace_rule({ workspace = "special:media",    gaps_in = 24, gaps_out = 64 })
-hl.workspace_rule({ workspace = "special:kondor",   gaps_in = 8,  gaps_out = 16 })
-hl.workspace_rule({ workspace = "special:notes",    gaps_in = 8,  gaps_out = 16 })
-hl.workspace_rule({ workspace = "special:candor",   gaps_in = 8,  gaps_out = 16 })
+for _, ws in ipairs({ "special", "special:browser", "special:document", "special:media" }) do
+  hl.workspace_rule({ workspace = ws, gaps_in = 24, gaps_out = 64 })
+end
+for _, ws in ipairs({ "special:kondor", "special:notes", "special:candor" }) do
+  hl.workspace_rule({ workspace = ws, gaps_in = 8, gaps_out = 16 })
+end
 
 -- Route apps to special workspaces
-hl.window_rule({ match = { class = "firefox" }, workspace = "special:browser silent" })
+hl.window_rule({ match = { class = "^firefox$" }, workspace = "special:browser silent" })
 -- Zen maps its main window floating (1200x720) — force it to tile like Firefox.
 hl.window_rule({ match = { class = "^zen$" }, workspace = "special:browser silent", tile = true })
 
@@ -38,9 +39,9 @@ hl.window_rule({ match = { class = "^org\\.qutebrowser\\.qutebrowser$" }, worksp
 -- to the same overlay and float it so it sits on top of Firefox — visible and
 -- clickable. No pin (pinning made closing a dialog hide the overlay).
 hl.window_rule({ match = { class = "^xdg-desktop-portal-gtk$" }, float = true, workspace = "special:browser silent" })
-hl.window_rule({ match = { class = "org.pwmt.zathura" }, workspace = "special:document silent" })
-hl.window_rule({ match = { class = "mpv" },              workspace = "special:media silent" })
-hl.window_rule({ match = { class = "blender" },          workspace = "special:kondor silent", tile = true, maximize = true })
+hl.window_rule({ match = { class = "^org\\.pwmt\\.zathura$" }, workspace = "special:document silent" })
+hl.window_rule({ match = { class = "^mpv$" },          workspace = "special:media silent" })
+hl.window_rule({ match = { class = "^blender$" },      workspace = "special:kondor silent", tile = true, maximize = true })
 hl.window_rule({ match = { class = "^notes-terminal$" }, workspace = "special:notes silent",  tile = true, maximize = true })
 hl.window_rule({ match = { class = "^candor-terminal$" }, workspace = "special:candor silent", tile = true, maximize = true })
 

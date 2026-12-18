@@ -35,9 +35,10 @@ external is the first other connected output), so it works on any laptop.
 2. Without an external: locks the session and blanks the panel (DPMS off).
 
 The lid never suspends the machine: `lid-inhibit.sh` (started from
-`hyprland.lua`) holds logind's `handle-lid-switch` inhibitor for the life of
-the Hyprland session. Suspend is manual only (power key, power menu,
-`systemctl suspend`).
+`hyprland.lua`) holds logind's `handle-lid-switch` and `handle-power-key`
+inhibitors for the life of the Hyprland session. Suspend is manual only (power
+key — Hyprland's `XF86PowerOff` bind runs `systemctl suspend`, logind's own
+power-off action is inhibited — power menu, `systemctl suspend`).
 
 **When opening the lid:**
 1. If the AGS display arranger saved a layout (`custom/displays.lua`) it is
@@ -54,9 +55,9 @@ DPMS'd off because:
 - Moving workspaces before disabling prevents windows from being orphaned
 
 All compositor writes go through `hypr-compat.sh` (`hypr_monitor`, `hypr_dispatch`,
-`hypr_eval`), which speaks both config dialects: `hyprctl keyword` only exists
-for the old `.conf` config, under the Lua config (0.55+) the same change is an
-`hyprctl eval` of an `hl.*` expression.
+`hypr_eval`): under the Lua config (Hyprland 0.57, the only format it reads)
+`hyprctl keyword` is gone and the same change is an `hyprctl eval` of an `hl.*`
+expression.
 
 ### Usage
 

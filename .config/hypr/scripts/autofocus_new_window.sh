@@ -2,7 +2,7 @@
 # Workaround for Hyprland not focusing new windows after switching
 # to an empty workspace on another monitor.
 # Focuses the window and warps cursor to its center.
-source "$(dirname "$0")/hypr-compat.sh"   # hypr_dispatch: .conf + Lua sessions
+source "$(dirname "$0")/hypr-compat.sh"   # hypr_dispatch (Lua IPC helper)
 
 socat -U - UNIX-CONNECT:"$XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE/.socket2.sock" | \
     grep --line-buffered "^openwindow>>" | \

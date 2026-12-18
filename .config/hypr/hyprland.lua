@@ -1,6 +1,6 @@
 -- ┏┓╻┏━┓╺┳╸┏━╸
--- ┃┗┫┃ ┃ ┃ ┣╸    Hyprland ≥ 0.55 uses Lua for its config. This file replaces
--- ╹ ╹┗━┛ ╹ ┗━╸   hyprland.conf (hyprlang), which 0.57 stops reading.
+-- ┃┗┫┃ ┃ ┃ ┣╸    Hyprland's config is Lua (0.55+); since 0.57 this is the only
+-- ╹ ╹┗━┛ ╹ ┗━╸   format it reads (hyprland.conf / hyprlang is gone).
 --
 -- Layout mirrors the old .conf split:
 --   hyprland.lua      ← this file: monitors fallback, autostart, env, input, layouts, misc
@@ -44,14 +44,15 @@ hl.on("config.reloaded", lid_sync)
 -- ┗━╸╹ ╹┗━┛╹ ╹┗━╸╹ ╹
 
 hl.on("hyprland.start", function()
-  hl.exec_cmd("dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP")
-  hl.exec_cmd("dbus-update-activation-environment --systemd --all")
-  hl.exec_cmd("systemctl --user import-environment WAYLAND_DISPLAY XDG_CURRENT_DESKTOP")
+  -- Session env into D-Bus activation AND the systemd user manager (--systemd;
+  -- --all covers WAYLAND_DISPLAY, XDG_CURRENT_DESKTOP, HYPRLAND_INSTANCE_SIGNATURE…).
+  -- exec_cmd is asynchronous, so the portal restart that needs the new env is
+  -- chained with && instead of being a separate exec.
+  hl.exec_cmd("dbus-update-activation-environment --systemd --all && ~/.config/hypr/scripts/resetxdgportal.sh")
   hl.exec_cmd("/usr/lib/polkit-kde-authentication-agent-1")
 
   hl.exec_cmd("ags run ~/.config/ags/app.tsx")
 
-  hl.exec_cmd("~/.config/hypr/scripts/resetxdgportal.sh")
   hl.exec_cmd("~/.config/hypr/scripts/batterynotify.sh")
   hl.exec_cmd("~/.config/hypr/scripts/wallpaperdaemon.sh")
   -- Auto-detects the backlight device instead of assuming intel_backlight
@@ -168,9 +169,10 @@ lib.optional_require("custom/displays")
 
 -- Volume keys: via AGS so they act on the selected hardware sink, not on
 -- @DEFAULT_AUDIO_SINK@ (the EQ filter node while the EQ is on). wpctl fallback
--- for when AGS isn't running.
-hl.bind("XF86AudioMute",        hl.dsp.exec_cmd("ags request audio-mute || wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"))
-hl.bind("XF86AudioLowerVolume", hl.dsp.exec_cmd("ags request audio-down || wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-"))
-hl.bind("XF86AudioRaiseVolume", hl.dsp.exec_cmd("ags request audio-up || wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%+"))
+-- for when AGS isn't running. locked = work on the lock screen; up/down repeat
+-- while held (mute does not — holding it would flap).
+hl.bind("XF86AudioMute",        hl.dsp.exec_cmd("ags request audio-mute || wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"), { locked = true })
+hl.bind("XF86AudioLowerVolume", hl.dsp.exec_cmd("ags request audio-down || wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-"), { repeating = true, locked = true })
+hl.bind("XF86AudioRaiseVolume", hl.dsp.exec_cmd("ags request audio-up || wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%+"), { repeating = true, locked = true })
 
--- Brightness keys: keybindings.lua (scripts/brightnesscontrol.sh, with OSD).
+-- Brightness keys: keybindings.lua (scripts/brightnesscontrol.sh).

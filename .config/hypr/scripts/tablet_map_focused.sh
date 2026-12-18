@@ -1,6 +1,6 @@
 #!/bin/bash
 # Automatically maps Wacom tablet to the currently focused monitor in Hyprland
-# Triggered by focusedmon events via socat listener in hypr/custom/execs.conf
+# Triggered by tablet_event_listener.sh (focusedmon events), started from hypr/custom/execs.lua
 #
 # Features:
 # - Auto-detects focused monitor and maps tablet to it

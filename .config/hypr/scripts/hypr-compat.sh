@@ -1,33 +1,23 @@
 #!/usr/bin/env bash
 # hypr-compat.sh — source this from scripts that poke Hyprland at runtime.
 #
-# Hyprland 0.55+ reads a Lua config (hyprland.lua). Under Lua, `hyprctl keyword`
-# no longer exists and `hyprctl dispatch` expects Lua (hl.dsp.*) syntax; the
-# hyprlang (.conf) config manager — still used until 0.57 — only understands the
-# old forms. These helpers pick the right one at runtime, so the same script
-# works in both sessions (and keeps working if you fall back to the .conf files).
+# Hyprland 0.57 reads only the Lua config (hyprland.lua): `hyprctl keyword` no
+# longer exists and `hyprctl dispatch` expects Lua (hl.dsp.*) expressions. These
+# helpers wrap that so scripts stay short. (The hyprlang/.conf branches were
+# dropped once 0.57 became the minimum; the call signatures are unchanged.)
 #
-#   hypr_is_lua                      # 0 = Lua config manager, 1 = hyprlang
-#   hypr_eval  'hl.something(...)'   # Lua only: run a chunk (no-op on hyprlang)
-#   hypr_set   general:gaps_in 5     # keyword-style option set (both)
+#   hypr_is_lua                      # always true now (kept for callers)
+#   hypr_eval  'hl.something(...)'   # run a Lua chunk
+#   hypr_set   general:gaps_in 5     # keyword-style option set
 #   hypr_set   general:col.active_border 'rgb(ff0000)'
 #   hypr_monitor 'NAME,MODE,POS,SCALE[,transform,T]'  # or 'NAME,disable'
-#   hypr_dispatch 'legacy args' 'hl.dsp.lua_call(...)' # run whichever applies
+#   hypr_dispatch 'legacy args' 'hl.dsp.lua_call(...)' # runs the Lua form; the
+#                                    # first argument is ignored (old hyprlang form)
 #   hypr_lua_str "$s"                # quote a string as a Lua literal
 #
 # Nothing here needs jq; values are passed through untouched.
 
-hypr_is_lua() {
-    if [ -z "${_HYPR_IS_LUA:-}" ]; then
-        if [ "$(hyprctl eval 'do end' 2>/dev/null)" = "ok" ]; then
-            _HYPR_IS_LUA=1
-        else
-            _HYPR_IS_LUA=0
-        fi
-        export _HYPR_IS_LUA
-    fi
-    [ "$_HYPR_IS_LUA" = 1 ]
-}
+hypr_is_lua() { return 0; }
 
 # Quote as a Lua string literal (handles backslashes, quotes, newlines).
 hypr_lua_str() {
@@ -53,7 +43,6 @@ hypr_lua_value() {
 }
 
 hypr_eval() {
-    hypr_is_lua || return 0
     hyprctl eval "$1" >/dev/null
 }
 
@@ -61,26 +50,18 @@ hypr_eval() {
 # Both ':' and '.' separate nesting levels (col.active_border → col = { active_border = ... }).
 hypr_set() {
     local key=$1 value=$2
-    if hypr_is_lua; then
-        local IFS=':.' parts
-        read -ra parts <<<"$key"
-        local n=${#parts[@]} expr='' i
-        for ((i = 0; i < n - 1; i++)); do expr+="${parts[i]} = { "; done
-        expr+="${parts[n-1]} = $(hypr_lua_value "$value")"
-        for ((i = 0; i < n - 1; i++)); do expr+=" }"; done
-        hyprctl eval "hl.config({ $expr })" >/dev/null
-    else
-        hyprctl keyword "$key" "$value" >/dev/null
-    fi
+    local IFS=':.' parts
+    read -ra parts <<<"$key"
+    local n=${#parts[@]} expr='' i
+    for ((i = 0; i < n - 1; i++)); do expr+="${parts[i]} = { "; done
+    expr+="${parts[n-1]} = $(hypr_lua_value "$value")"
+    for ((i = 0; i < n - 1; i++)); do expr+=" }"; done
+    hyprctl eval "hl.config({ $expr })" >/dev/null
 }
 
 # hypr_monitor 'NAME,MODE,POSITION,SCALE[,transform,T]'   |  'NAME,disable'
 hypr_monitor() {
     local spec=$1
-    if ! hypr_is_lua; then
-        hyprctl keyword monitor "$spec" >/dev/null
-        return
-    fi
     local IFS=',' f
     read -ra f <<<"$spec"
     local name="${f[0]// /}"
@@ -102,10 +83,5 @@ hypr_monitor() {
 # hypr_dispatch 'LEGACY ARGS' 'LUA DISPATCHER EXPRESSION'
 #   hypr_dispatch 'workspace 3' 'hl.dsp.focus({ workspace = 3 })'
 hypr_dispatch() {
-    if hypr_is_lua; then
-        hyprctl dispatch "$2" >/dev/null
-    else
-        # shellcheck disable=SC2086
-        hyprctl dispatch $1 >/dev/null
-    fi
+    hyprctl dispatch "$2" >/dev/null
 }

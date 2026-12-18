@@ -2,19 +2,14 @@
 # Set initial screen brightness without assuming a specific backlight device.
 # Usage: init-backlight.sh [percent]   (default 20)
 #
-# Device selection order:
-#   1. $BACKLIGHT_DEVICE if set (host-specific override, e.g. in custom/env.conf)
-#   2. otherwise the first device of class "backlight"
-# brightnessctl's own default can land on a keyboard LED, and on hybrid-GPU
-# laptops several backlight devices exist (e.g. nvidia_0 + intel_backlight) where
-# only one drives the visible panel — hence the explicit override hook.
+# Device: backlight-device.sh ($BACKLIGHT_DEVICE from custom/env.lua, else the
+# first non-nvidia_* backlight). brightnessctl's own default can land on a
+# keyboard LED, and on hybrid-GPU laptops nvidia_0 + intel_backlight both exist
+# but only one drives the visible panel.
+. "$(dirname "$0")/backlight-device.sh"
 
 percent="${1:-20}"
-device="${BACKLIGHT_DEVICE:-}"
-
-if [ -z "$device" ]; then
-    device="$(brightnessctl --class=backlight --list --machine-readable 2>/dev/null | head -n1 | cut -d, -f1)"
-fi
+device="$(backlight_device)"
 
 if [ -n "$device" ]; then
     brightnessctl -d "$device" set "${percent}%"
