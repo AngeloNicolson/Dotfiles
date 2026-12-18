@@ -13,7 +13,7 @@ concern; global keymaps in `lua/config/remaps.lua`; which-key groups in
   hints are on for every server that supports them (`<leader>li` toggles).
 - One AI stack: **CodeCompanion** on the local Ollama (chat/inline/cmd + the
   `/expert` retrieval command over monolith's indexes) and **Minuet** FIM ghost
-  text (`qwen2.5-coder:7b`).
+  text (`qwen2.5-coder:1.5b-base`).
 - Builds and tasks through **Overseer** (also the cmake-tools executor/runner),
   with GPU-debugging task templates: compute-sanitizer, Vulkan validation layer,
   RenderDoc capture, debug GLSL builds, clang-tidy.
@@ -50,7 +50,7 @@ first on nvim's PATH.
 ```bash
 ollama pull qwen3.8:27b        # chat (default; pick others with :AIModels)
 ollama pull qwen3:8b           # inline edits / :CodeCompanionCmd
-ollama pull qwen2.5-coder:7b   # Minuet FIM ghost text
+ollama pull qwen2.5-coder:1.5b-base   # Minuet FIM ghost text
 ```
 
 ## AI
