@@ -1,0 +1,14 @@
+[Unit]
+Description=Companion reminders (practice due, study blocks, streak, cards)
+After=graphical-session.target
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/companion remind
+Nice=19
+IOSchedulingClass=idle
+# waits while the notification is up (10 minutes at most)
+TimeoutStartSec=15min
+
+[Install]
+WantedBy=default.target
