@@ -7,7 +7,7 @@
 //   Display    the display arranger (DisplayLayout, embedded), tiling layout, colour controls
 //   Network    Wi-Fi on/off, networks (connect / password / forget), wired state
 //   Bluetooth  the Bluetooth manager (embedded)
-//   Storage    mounted filesystems with usage bars
+//   Storage    mounted filesystems with usage bars; click one for what can be freed (syscheck)
 //   Configs    open config files in nvim
 //
 // Open: SUPER+comma, `ags request toggle-settings`, or the ⚙ button on SET.
@@ -1192,48 +1192,186 @@ function BluetoothPage(isActive: () => boolean) {
 }
 
 // ── Storage ──────────────────────────────────────────────────────────────────
+// Mounted filesystems with usage bars. Clicking one opens what can be freed on
+// that filesystem, from syscheck's report (~/.local/bin/syscheck, run once per
+// login by syscheck.timer; the report is read from disk, never re-scanned here
+// unless "Check now"). Root cleanups are copied as a command for a terminal;
+// only user-level ones (caches, rebuildable containers) run from here, after a
+// second "confirm" click. Data volumes and orphan removal are never buttons.
+
+const SYSCHECK = GLib.get_home_dir() + "/.local/bin/syscheck"
+const SYSCHECK_DIR = GLib.get_user_state_dir() + "/syscheck"
+const SYSCHECK_CHECKS = [
+  { id: "packages", label: "PACKAGES" },
+  { id: "logs", label: "LOGS" },
+  { id: "containers", label: "CONTAINERS" },
+  { id: "caches", label: "CACHES" },
+]
+const NOTIFY_STEPS = [0, 5, 10, 20, 50]   // GB; 0 = never notify
+
+interface SysItem {
+  group: string, id: string, label: string, bytes: number, mount: string,
+  root?: boolean, command?: string, clean?: string, report_only?: boolean, list?: string[]
+}
+
+function readJson<T>(path: string, fallback: T): T {
+  try { return JSON.parse(readText(path) || "") as T } catch { return fallback }
+}
 
 function StoragePage() {
-  const list = (<box vertical />) as Gtk.Box
+  const body = (<box vertical />) as Gtk.Box
   const human = (b: number) => {
     const u = ["B", "K", "M", "G", "T"]; let i = 0
     while (b >= 1024 && i < u.length - 1) { b /= 1024; i++ }
     return `${b.toFixed(i >= 3 ? 1 : 0)}${u[i]}`
   }
-  const rebuild = rebuilder(list, () => {})
-  function start() {
+  type Row = string[]
+  let rows: Row[] = []
+  let drive: string | null = null          // mount point shown in detail, null = list
+  let status = ""
+  let busy = false
+  let armed = ""                           // clean group waiting for its confirm click
+  const openLists = new Set<string>()
+
+  const report = () => readJson<{ checked?: number, items?: SysItem[] }>(SYSCHECK_DIR + "/report.json", {})
+  const config = () => {
+    const c = readJson<any>(SYSCHECK_DIR + "/config.json", {})
+    return { checks: { packages: true, logs: true, containers: true, caches: true, ...(c.checks ?? {}) },
+             notify_gb: c.notify_gb ?? 10 }
+  }
+  const saveConfig = (c: any) => {
+    GLib.mkdir_with_parents(SYSCHECK_DIR, 0o755)
+    const old = readJson<any>(SYSCHECK_DIR + "/config.json", {})
+    writeFile(SYSCHECK_DIR + "/config.json", JSON.stringify({ ...old, ...c }, null, 1) + "\n")
+  }
+  const freeable = (items: SysItem[]) => items.filter((i) => !i.report_only).reduce((a, i) => a + i.bytes, 0)
+  const say = (t: string) => { status = t; rebuild() }
+
+  function copy(text: string) {
+    Gtk.Clipboard.get_default(Gdk.Display.get_default()!).set_text(text, -1)
+    say("Copied. Paste it into a terminal.")
+  }
+
+  async function runSyscheck(args: string[], done: string) {
+    busy = true; armed = ""; say("Working…")
+    try {
+      const out = args.length ? await execAsync([SYSCHECK, ...args]) : ""
+      await execAsync([SYSCHECK, "--force"])
+      status = out.trim() || done
+    } catch (e) {
+      status = `syscheck failed: ${e}`
+    }
+    busy = false
+    loadDisks()
+  }
+
+  function diskList(items: SysItem[]) {
+    const box = (<box vertical />) as Gtk.Box
+    for (const [src, target, fs, size, used, pcent] of rows) {
+      const pct = Number(pcent.replace("%", "")) || 0
+      const bar = new Gtk.LevelBar({ min_value: 0, max_value: 100, value: pct, hexpand: true })
+      bar.set_name("st-level")
+      // no default offsets → no low/high/full block colours from the theme
+      for (const o of ["low", "high", "full"]) bar.remove_offset_value(o)
+      mono(bar)
+      if (pct >= 90) bar.get_style_context().add_class("nearfull")
+      const free = freeable(items.filter((i) => i.mount === target))
+      box.add(
+        <button name="st-disk-btn" onClicked={() => { drive = target; status = ""; armed = ""; rebuild() }}>
+          <box vertical name="st-disk">
+            <box>
+              <label name="st-disk-name" label={target} xalign={0} hexpand />
+              <label name="st-net-meta" label={`${human(Number(used))} / ${human(Number(size))}   ${pct}%`} />
+            </box>
+            {bar}
+            <box>
+              <label name="st-net-meta" label={`${src}  ·  ${fs}`} xalign={0} hexpand />
+              {free > 0 ? <label name="st-free" label={`${human(free)} can be freed  ›`} /> : <label name="st-net-meta" label="›" />}
+            </box>
+          </box>
+        </button> as Gtk.Widget)
+    }
+    return box
+  }
+
+  function itemRow(it: SysItem): Gtk.Widget {
+    const right = (<box halign={Gtk.Align.END} />) as Gtk.Box
+    right.add(<label name="st-net-meta" label={human(it.bytes)} /> as Gtk.Widget)
+    if (it.list?.length) right.add(pill(openLists.has(it.id) ? "Hide list" : "Show list", false, () => {
+      openLists.has(it.id) ? openLists.delete(it.id) : openLists.add(it.id); rebuild()
+    }))
+    if (it.root && it.command) right.add(pill("Copy command", false, () => copy(it.command!), !busy))
+    if (it.report_only) right.add(<label name="st-net-meta" label="  kept" /> as Gtk.Widget)
+    const below: Gtk.Widget[] = []
+    if (openLists.has(it.id) && it.list) {
+      below.push(<label name="st-list" label={it.list.join("  ")} xalign={0} wrap selectable /> as Gtk.Widget)
+      if (it.id === "orphans") below.push(<label name="st-list" xalign={0} wrap
+        label="Check before removing: toolchains you use directly (go, rust, …) are listed as orphans when nothing depends on them." /> as Gtk.Widget)
+    }
+    return kvRow(it.label, right, ...below)
+  }
+
+  function detail(items: SysItem[], checked?: number) {
+    const mine = items.filter((i) => i.mount === drive)
+    const when = checked ? GLib.DateTime.new_from_unix_local(checked).format("%a %H:%M") : "never"
+    const head = (<box name="st-kv">
+      <label name="st-disk-name" hexpand xalign={0}
+        label={`${drive}   ·   ${human(freeable(mine))} can be freed   ·   checked ${when}`} />
+    </box>) as Gtk.Box
+    const nav = (<box name="st-pills" />) as Gtk.Box
+    nav.add(pill("‹ Drives", false, () => { drive = null; status = ""; armed = ""; rebuild() }))
+    nav.add(pill(busy ? "Checking…" : "Check now", false, () => runSyscheck([], "Checked."), !busy))
+    const cards: Gtk.Widget[] = []
+    for (const g of SYSCHECK_CHECKS) {
+      const its = mine.filter((i) => i.group === g.id)
+      if (!its.length) continue
+      const rowsW = its.map(itemRow)
+      const cleanable = its.filter((i) => i.clean && !i.report_only)
+      if (cleanable.length) {
+        const kind = cleanable[0].clean!
+        const total = freeable(cleanable)
+        rowsW.push(kvRow(kind === "caches" ? "Delete these caches (they rebuild)" : "Prune unused images, rebuildable volumes, build cache",
+          pill(armed === kind ? `Confirm: free ${human(total)}` : "Clean", armed === kind,
+            () => armed === kind ? runSyscheck(["clean", kind], "Done.") : (armed = kind, rebuild()), !busy)))
+      }
+      cards.push(glassCard(g.label + (its.some((i) => i.root) ? "   ·   needs root" : ""), ...rowsW))
+    }
+    if (!cards.length) cards.push(glassCard("", <label name="st-net-meta" xalign={0}
+      label={checked ? "Nothing to clean on this drive." : "No report yet: press Check now."} /> as Gtk.Widget))
+
+    const cfg = config()
+    const checks = switchRow()
+    for (const c of SYSCHECK_CHECKS) checks.add(switchCard(c.label, cfg.checks[c.id as keyof typeof cfg.checks], () => {
+      saveConfig({ checks: { ...cfg.checks, [c.id]: !cfg.checks[c.id as keyof typeof cfg.checks] } }); rebuild()
+    }))
+    const notify = (<box name="st-pills" halign={Gtk.Align.END} />) as Gtk.Box
+    for (const gb of NOTIFY_STEPS) notify.add(pill(gb ? `${gb} GB` : "Off", cfg.notify_gb === gb, () => { saveConfig({ notify_gb: gb }); rebuild() }))
+
+    return [head, nav, ...(status ? [<label name="st-status" label={status} xalign={0} wrap /> as Gtk.Widget] : []),
+      ...cards,
+      glassCard("CHECK AT LOGIN", checks, kvRow("Notify when more can be freed than", notify))]
+  }
+
+  const rebuild = rebuilder(body, () => {
+    const r = report()
+    const items = r.items ?? []
+    if (drive) for (const w of detail(items, r.checked)) body.add(w)
+    else body.add(glassCard("FILESYSTEMS", diskList(items)))
+  })
+
+  function loadDisks() {
     execAsync(["df", "-B1", "--output=source,target,fstype,size,used,pcent",
       "-x", "tmpfs", "-x", "devtmpfs", "-x", "efivarfs", "-x", "overlay", "-x", "squashfs"])
       .then((o) => {
         const seen = new Set<string>()
-        const rows = o.trim().split("\n").slice(1).map((l) => l.trim().split(/\s+/))
+        rows = o.trim().split("\n").slice(1).map((l) => l.trim().split(/\s+/))
           .filter((r) => r.length >= 6 && !seen.has(r[0]) && seen.add(r[0]))
         rebuild()
-        createRoot(() => {
-          for (const [src, target, fs, size, used, pcent] of rows) {
-            const pct = Number(pcent.replace("%", "")) || 0
-            const bar = new Gtk.LevelBar({ min_value: 0, max_value: 100, value: pct, hexpand: true })
-            bar.set_name("st-level")
-            // no default offsets → no low/high/full block colours from the theme
-            for (const o of ["low", "high", "full"]) bar.remove_offset_value(o)
-            mono(bar)
-            if (pct >= 90) bar.get_style_context().add_class("nearfull")
-            list.add(
-              <box vertical name="st-disk">
-                <box>
-                  <label name="st-disk-name" label={target} xalign={0} hexpand />
-                  <label name="st-net-meta" label={`${human(Number(used))} / ${human(Number(size))}   ${pct}%`} />
-                </box>
-                {bar}
-                <label name="st-net-meta" label={`${src}  ·  ${fs}`} xalign={0} />
-              </box> as Gtk.Widget)
-          }
-        })
-        list.show_all()
       })
       .catch((e) => print(`settings: df failed: ${e}`))
   }
-  return { widget: (<box vertical name="st-page">{glassCard("FILESYSTEMS", list)}</box>) as Gtk.Widget, start, stop: () => {} }
+  function start() { loadDisks() }
+  return { widget: (<box vertical name="st-page">{body}</box>) as Gtk.Widget, start, stop: () => { drive = null; armed = "" } }
 }
 
 // ── Configs ──────────────────────────────────────────────────────────────────

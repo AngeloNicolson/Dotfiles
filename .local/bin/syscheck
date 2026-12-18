@@ -1,0 +1,384 @@
+#!/usr/bin/env python3
+"""syscheck: report disk space that can be reclaimed, per filesystem.
+
+    syscheck [--force] [--notify]   check (skipped if the last report is fresher
+                                    than max_age_h), write the report
+    syscheck show                   print the last report
+    syscheck clean caches           delete the user caches listed below
+    syscheck clean containers       prune unused images, rebuildable volumes,
+                                    build cache (data volumes are never touched)
+
+Read-only unless `clean` is given; never runs sudo. Root-only cleanups come
+back as a command to paste into a terminal. Works with pacman, apt, dnf and
+zypper, and Docker or Podman; anything missing is skipped.
+
+State: $XDG_STATE_HOME/syscheck/{config.json,report.json}. Settings → Storage
+reads the report and edits the config. Run at login by syscheck.timer.
+"""
+
+import fcntl
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+
+HOME = os.path.expanduser("~")
+STATE = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.join(HOME, ".local/state"), "syscheck")
+CONFIG = os.path.join(STATE, "config.json")
+REPORT = os.path.join(STATE, "report.json")
+DEFAULTS = {
+    "checks": {"packages": True, "containers": True, "caches": True, "logs": True},
+    "notify_gb": 10,
+    "max_age_h": 24,
+}
+JOURNAL_KEEP = 500 * 1024**2
+
+# User caches that rebuild themselves. Only these paths are ever deleted.
+CACHES = [
+    ("~/.cache/yay", "AUR builds (yay)"),
+    ("~/.cache/paru", "AUR builds (paru)"),
+    ("~/.npm/_cacache", "npm"),
+    ("~/.cache/pnpm", "pnpm"),
+    ("~/.cache/pip", "pip"),
+    ("~/.cache/uv", "uv"),
+    ("~/.cache/go-build", "Go build"),
+    ("~/.cargo/registry/cache", "Cargo downloads"),
+    ("~/.gradle/caches", "Gradle"),
+    ("~/.m2/repository", "Maven"),
+    ("~/.cache/node-gyp", "node-gyp"),
+    ("~/.cache/typescript", "TypeScript"),
+    ("~/.cache/dotslash", "dotslash"),
+    ("~/.cache/mozilla", "Firefox"),
+    ("~/.cache/zen", "Zen"),
+    ("~/.cache/chromium", "Chromium"),
+    ("~/.cache/google-chrome", "Chrome"),
+    ("~/.cache/BraveSoftware", "Brave"),
+    ("~/.cache/Google", "Android Studio"),
+    ("~/.cache/thumbnails", "Thumbnails"),
+    ("~/.nv/ComputeCache", "CUDA"),
+    ("~/.local/share/Trash", "Trash"),
+]
+# Container volumes with these names (or empty ones) come back on the next
+# `compose up`; everything else is treated as data and only reported.
+REBUILDABLE_VOLUME = re.compile(r"node_modules|_modules$|cache|_build$|_dist$|_tmp$", re.I)
+
+
+def run(argv, timeout=60):
+    """stdout of argv, or None if it is missing, fails or times out."""
+    if not shutil.which(argv[0]):
+        return None
+    try:
+        p = subprocess.run(argv, capture_output=True, text=True, timeout=timeout,
+                           env={**os.environ, "LC_ALL": "C"})
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return p.stdout if p.returncode == 0 else None
+
+
+def du(paths):
+    """{path: bytes on disk} in one `du` call; unreadable parts are skipped."""
+    paths = [p for p in paths if os.path.exists(p)]
+    if not paths:
+        return {}
+    try:
+        out = subprocess.run(["du", "-s", "-B1", "--", *paths], capture_output=True,
+                             text=True, timeout=300).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return {}
+    sizes = {}
+    for line in out.splitlines():
+        size, _, path = line.partition("\t")
+        if size.isdigit():
+            sizes[path] = int(size)
+    return sizes
+
+
+UNITS = {"": 1, "B": 1, "K": 1024, "KB": 1000, "KIB": 1024, "M": 1024**2, "MB": 1000**2,
+         "MIB": 1024**2, "G": 1024**3, "GB": 1000**3, "GIB": 1024**3, "T": 1024**4,
+         "TB": 1000**4, "TIB": 1024**4}
+
+
+def parse_size(text):
+    m = re.match(r"\s*([\d.]+)\s*([A-Za-z]*)", text or "")
+    if not m:
+        return 0
+    return int(float(m.group(1)) * UNITS.get(m.group(2).upper(), 1))
+
+
+def mount_of(path):
+    p = os.path.realpath(path)
+    while not os.path.ismount(p):
+        p = os.path.dirname(p)
+    return p
+
+
+def item(group, ident, label, size, where, **extra):
+    return {"group": group, "id": ident, "label": label, "bytes": int(size),
+            "mount": mount_of(where), **extra}
+
+
+# ── Packages ────────────────────────────────────────────────────────────────
+
+def rpm_sizes(names):
+    out = run(["rpm", "-q", "--qf", "%{SIZE}\n", *names]) if names else None
+    return sum(int(x) for x in (out or "").split() if x.isdigit())
+
+
+def check_packages():
+    items = []
+    if shutil.which("pacman"):
+        orphans = (run(["pacman", "-Qdtq"]) or "").split()
+        if orphans:
+            info = run(["pacman", "-Qi", *orphans]) or ""
+            size = sum(parse_size(s) for s in re.findall(r"^Installed Size\s*:\s*(.+)$", info, re.M))
+            items.append(item("packages", "orphans", f"Orphaned packages ({len(orphans)})", size, "/usr",
+                              root=True, list=orphans, command="sudo pacman -Rns " + " ".join(orphans)))
+        cache = "/var/cache/pacman/pkg"
+        m = re.search(r"^CacheDir\s*=\s*(\S+)", open("/etc/pacman.conf").read(), re.M) \
+            if os.path.exists("/etc/pacman.conf") else None
+        if m:
+            cache = m.group(1).rstrip("/")
+        if shutil.which("paccache"):
+            saved = 0
+            for args in (["-dk1"], ["-duk0"]):
+                out = run(["paccache", *args, "-c", cache]) or ""
+                m = re.search(r"disk space saved:\s*([\d.]+\s*\w+)", out)
+                saved += parse_size(m.group(1)) if m else 0
+            command = "sudo paccache -rk1 && sudo paccache -ruk0"
+        else:
+            saved = du([cache]).get(cache, 0)
+            command = "sudo pacman -Sc"
+        if saved:
+            items.append(item("packages", "pkg-cache", "Old package versions", saved, cache,
+                              root=True, command=command))
+    elif shutil.which("apt-get"):
+        out = run(["apt-get", "-s", "autoremove"]) or ""
+        orphans = re.findall(r"^Remv (\S+)", out, re.M)
+        if orphans:
+            sizes = run(["dpkg-query", "-W", "-f=${Installed-Size}\n", *orphans]) or ""
+            size = sum(int(x) * 1024 for x in sizes.split() if x.isdigit())
+            items.append(item("packages", "orphans", f"Orphaned packages ({len(orphans)})", size, "/usr",
+                              root=True, list=orphans, command="sudo apt-get autoremove"))
+        cache = "/var/cache/apt/archives"
+        size = du([cache]).get(cache, 0)
+        if size > 1024**2:
+            items.append(item("packages", "pkg-cache", "Downloaded packages", size, cache,
+                              root=True, command="sudo apt-get clean"))
+    elif shutil.which("dnf"):
+        orphans = (run(["dnf", "repoquery", "--unneeded", "-q", "--qf", "%{name}\n"], timeout=120) or "").split()
+        if orphans:
+            items.append(item("packages", "orphans", f"Orphaned packages ({len(orphans)})", rpm_sizes(orphans),
+                              "/usr", root=True, list=orphans, command="sudo dnf autoremove"))
+        cache = next((c for c in ("/var/cache/libdnf5", "/var/cache/dnf") if os.path.isdir(c)), None)
+        size = du([cache]).get(cache, 0) if cache else 0
+        if size > 1024**2:
+            items.append(item("packages", "pkg-cache", "Package cache", size, cache,
+                              root=True, command="sudo dnf clean all"))
+    elif shutil.which("zypper"):
+        out = run(["zypper", "--quiet", "--no-refresh", "packages", "--unneeded"], timeout=120) or ""
+        orphans = sorted({cols[2].strip() for line in out.splitlines()
+                          if len(cols := line.split("|")) > 3 and cols[2].strip() not in ("", "Name")})
+        if orphans:
+            items.append(item("packages", "orphans", f"Orphaned packages ({len(orphans)})", rpm_sizes(orphans),
+                              "/usr", root=True, list=orphans,
+                              command="sudo zypper rm --clean-deps " + " ".join(orphans)))
+        cache = "/var/cache/zypp/packages"
+        size = du([cache]).get(cache, 0)
+        if size > 1024**2:
+            items.append(item("packages", "pkg-cache", "Package cache", size, cache,
+                              root=True, command="sudo zypper clean --all"))
+    return items
+
+
+# ── Logs ────────────────────────────────────────────────────────────────────
+
+def check_logs():
+    out = run(["journalctl", "--disk-usage"])
+    m = re.search(r"take up ([\d.]+\s*[A-Za-z]*)", out or "")
+    if not m:
+        return []
+    extra = parse_size(m.group(1)) - JOURNAL_KEEP
+    if extra <= 0:
+        return []
+    path = "/var/log/journal" if os.path.isdir("/var/log/journal") else "/run/log/journal"
+    return [item("logs", "journal", "System logs (keep 500 MB)", extra, path, root=True,
+                 command="sudo journalctl --vacuum-size=500M")]
+
+
+# ── Containers ──────────────────────────────────────────────────────────────
+
+def container_cli():
+    """docker or podman, whichever answers (a stopped daemon is skipped fast)."""
+    for cli in ("docker", "podman"):
+        if shutil.which(cli) and run([cli, "info", "--format", "{{json .}}"], timeout=8) is not None:
+            return cli
+    return None
+
+
+def container_state(cli):
+    """(unused images, rebuildable volumes, data volumes, build cache bytes, root dir)."""
+    root = (run([cli, "info", "-f", "{{.DockerRootDir}}" if cli == "docker" else "{{.Store.GraphRoot}}"]) or "").strip()
+    raw = run([cli, "system", "df", "-v", "--format", "{{json .}}" if cli == "docker" else "json"], timeout=180)
+    try:
+        df = json.loads(raw or "{}")
+    except json.JSONDecodeError:
+        df = {}
+    images = [i for i in df.get("Images") or [] if str(i.get("Containers", "0")) in ("0", "")]
+    volumes = [v for v in df.get("Volumes") or [] if str(v.get("Links", "0")) == "0"]
+    size = lambda v: parse_size(v.get("Size") if isinstance(v.get("Size"), str) else f"{v.get('Size', 0)}")
+    rebuild = [v for v in volumes if REBUILDABLE_VOLUME.search(v.get("Name", "")) or size(v) == 0]
+    data = [v for v in volumes if v not in rebuild]
+    build = sum(parse_size(b.get("Size", "0")) for b in df.get("BuildCache") or []
+                if str(b.get("InUse", "false")).lower() != "true")
+    return images, rebuild, data, build, root or "/var/lib/" + cli
+
+
+def check_containers():
+    cli = container_cli()
+    if not cli:
+        return []
+    images, rebuild, data, build, root = container_state(cli)
+    size = lambda xs, key="Size": sum(parse_size(x.get(key) or "0") for x in xs)
+    img_bytes = sum(parse_size(i.get("UniqueSize") or i.get("Size") or "0") for i in images)
+    items = []
+    if images:
+        items.append(item("containers", "images", f"Unused images ({len(images)})", img_bytes, root, clean="containers",
+                          list=[f"{i.get('Repository')}:{i.get('Tag')}" for i in images]))
+    if size(rebuild):
+        items.append(item("containers", "volumes", f"Rebuildable volumes ({len(rebuild)})", size(rebuild), root,
+                          clean="containers", list=[v["Name"] for v in rebuild]))
+    if build:
+        items.append(item("containers", "build-cache", "Build cache", build, root, clean="containers"))
+    if data:
+        items.append(item("containers", "data", f"Data volumes, kept ({len(data)})", size(data), root,
+                          report_only=True, list=[v["Name"] for v in data]))
+    for it in items:
+        it["cli"] = cli
+    return items
+
+
+def clean_containers():
+    cli = container_cli()
+    if not cli:
+        print("no docker or podman answering")
+        return 1
+    _, rebuild, _, _, _ = container_state(cli)
+    run([cli, "image", "prune", "-a", "-f"], timeout=600)
+    if rebuild:
+        run([cli, "volume", "rm", *[v["Name"] for v in rebuild]], timeout=300)
+    if cli == "docker":
+        run([cli, "builder", "prune", "-f"], timeout=600)
+    print(f"pruned unused {cli} images, {len(rebuild)} rebuildable volumes, build cache")
+    return 0
+
+
+# ── Caches ──────────────────────────────────────────────────────────────────
+
+def cache_paths():
+    return [(os.path.expanduser(p), label) for p, label in CACHES]
+
+
+def check_caches():
+    paths = cache_paths()
+    sizes = du([p for p, _ in paths])
+    return [item("caches", "cache:" + label, label, sizes[p], p, clean="caches", path=p)
+            for p, label in paths if sizes.get(p, 0) > 1024**2]
+
+
+def clean_caches():
+    freed = 0
+    sizes = du([p for p, _ in cache_paths()])
+    for path, _ in cache_paths():
+        if not os.path.isdir(path):
+            continue
+        targets = [os.path.join(path, d) for d in ("files", "info", "expunged")] \
+            if path.endswith("/Trash") else [path]
+        for t in targets:
+            if not os.path.lexists(t):
+                continue
+            # some tools (dotslash) store read-only trees; make them removable
+            for root, dirs, _ in os.walk(t):
+                for d in dirs:
+                    try:
+                        os.chmod(os.path.join(root, d), 0o755)
+                    except OSError:
+                        pass
+            shutil.rmtree(t, ignore_errors=True)
+            if t.endswith(("/files", "/info")):
+                os.makedirs(t, exist_ok=True)
+        freed += sizes.get(path, 0)
+    print(f"freed about {freed / 1024**3:.1f} GB of caches")
+    return 0
+
+
+# ── Main ────────────────────────────────────────────────────────────────────
+
+def load_json(path, default):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return default
+
+
+def config():
+    cfg = load_json(CONFIG, {})
+    merged = {**DEFAULTS, **cfg}
+    merged["checks"] = {**DEFAULTS["checks"], **cfg.get("checks", {})}
+    return merged
+
+
+def write_report(report):
+    os.makedirs(STATE, exist_ok=True)
+    tmp = REPORT + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(report, f, indent=1)
+    os.replace(tmp, REPORT)
+
+
+def check(force, notify):
+    cfg = config()
+    last = load_json(REPORT, {})
+    if not force and time.time() - last.get("checked", 0) < cfg["max_age_h"] * 3600:
+        return 0
+    checks = {"packages": check_packages, "logs": check_logs,
+              "containers": check_containers, "caches": check_caches}
+    items, errors = [], []
+    for name, fn in checks.items():
+        if not cfg["checks"].get(name, True):
+            continue
+        try:
+            items += fn()
+        except Exception as e:  # one broken check must not lose the others
+            errors.append(f"{name}: {e}")
+    report = {"checked": int(time.time()), "items": items, "errors": errors}
+    write_report(report)
+    total = sum(i["bytes"] for i in items if not i.get("report_only"))
+    if notify and cfg["notify_gb"] and total >= cfg["notify_gb"] * 1e9 and shutil.which("notify-send"):
+        subprocess.run(["notify-send", "-a", "Storage", "-i", "drive-harddisk",
+                        f"{total / 1e9:.0f} GB can be freed", "Settings → Storage → pick a drive"])
+    return 0
+
+
+def main(argv):
+    os.makedirs(STATE, exist_ok=True)
+    if argv[:1] == ["show"]:
+        print(json.dumps(load_json(REPORT, {}), indent=1))
+        return 0
+    with open(os.path.join(STATE, ".lock"), "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)  # one run or clean at a time
+        if argv[:1] == ["clean"] and argv[1:2] == ["caches"]:
+            return clean_caches()
+        if argv[:1] == ["clean"] and argv[1:2] == ["containers"]:
+            return clean_containers()
+        if argv and argv[0] not in ("--force", "--notify"):
+            print(__doc__.strip())
+            return 2
+        return check("--force" in argv, "--notify" in argv)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

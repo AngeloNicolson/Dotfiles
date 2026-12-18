@@ -1111,6 +1111,18 @@ const STATIC_CSS = `
     #st-disk {
       margin-bottom: 14px;
     }
+    #st-disk-btn {
+      background: none;
+      border: 1px solid transparent;
+      box-shadow: none;
+      padding: 8px 10px;
+      margin: 0 -10px 4px -10px;
+    }
+    #st-disk-btn:hover, #st-disk-btn:focus { border-color: alpha(@fg, 0.25); }
+    #st-disk-btn #st-disk { margin-bottom: 0; }
+    #st-free { font-size: 13px; color: @yellow; }
+    #st-list { font-size: 12px; color: @fg_dim; margin: 2px 0 8px 0; }
+    #st-status { font-size: 13px; color: @fg_dim; margin: 0 0 12px 2px; }
     #st-disk-name {
       font-size: 13px;
       color: @fg_bright;
