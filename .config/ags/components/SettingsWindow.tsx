@@ -136,10 +136,11 @@ function kvRow(key: string, value: Gtk.Widget, ...below: Gtk.Widget[]): Gtk.Widg
 }
 
 // Mockup segmented choice: outlined pill, solid theme highlight when active.
-function pill(label: string, active: boolean, onClick: () => void, sensitive = true): Gtk.Widget {
+// `raw` keeps the label as written (units like "GB" must not become "Gb").
+function pill(label: string, active: boolean, onClick: () => void, sensitive = true, raw = false): Gtk.Widget {
   return (
     <button name="st-pill" class={active ? "active" : ""} sensitive={sensitive} onClicked={onClick}>
-      <label label={label.toLowerCase().replace(/(^|\s)\S/g, (c) => c.toUpperCase())} />
+      <label label={raw ? label : label.toLowerCase().replace(/(^|\s)\S/g, (c) => c.toUpperCase())} />
     </button>
   ) as Gtk.Widget
 }
@@ -1350,10 +1351,11 @@ function StoragePage() {
       saveConfig({ checks: { ...cfg.checks, [c.id]: !cfg.checks[c.id as keyof typeof cfg.checks] } }); rebuild()
     }))
     const notify = (<box name="st-pills" halign={Gtk.Align.END} valign={Gtk.Align.CENTER} />) as Gtk.Box
-    for (const gb of NOTIFY_STEPS) notify.add(pill(gb ? `${gb} GB` : "Off", cfg.notify_gb === gb, () => { saveConfig({ notify_gb: gb }); rebuild() }))
+    for (const gb of NOTIFY_STEPS) notify.add(pill(gb ? `${gb} GB` : "Off", cfg.notify_gb === gb, () => { saveConfig({ notify_gb: gb }); rebuild() }, true, true))
 
-    return [head, ...cards,
-      glassCard("CHECK AT LOGIN", checks, kvRow("Notify when more can be freed than", notify))]
+    // settings first, then this drive's findings
+    return [glassCard("CHECK AT LOGIN", checks, kvRow("Notify when more can be freed than", notify)),
+      head, ...cards]
   }
 
   const rebuild = rebuilder(body, () => {
