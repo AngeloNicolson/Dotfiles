@@ -1,18 +1,8 @@
-function fish_prompt -d "Write out the prompt"
-    # This shows up as USER@HOST /home/user/ >, with the directory colored
-    # $USER and $hostname are set by fish, so you can just use them
-    # instead of using `whoami` and `hostname`
-    printf '%s@%s %s%s%s > ' $USER $hostname \
-        (set_color $fish_color_cwd) (prompt_pwd) (set_color normal)
-end
-
+# Prompt comes from starship (~/.config/starship.toml).
 if status is-interactive
-    # Commands to run in interactive sessions can go here
     set fish_greeting
-
+    starship init fish | source
 end
-
-starship init fish | source
 
 #if test -f ~/.cache/ags/user/generated/terminal/sequences.txt
 #    cat ~/.cache/ags/user/generated/terminal/sequences.txt
@@ -42,11 +32,11 @@ test -d /usr/lib/jvm/default; and set -gx JAVA_HOME (readlink -f /usr/lib/jvm/de
 set -x GOPATH $HOME/.local/share/go
 set -x GOBIN $HOME/.local/bin
 
-# CUDA
-set -gx CUDA_HOME /opt/cuda
-set -gx PATH /opt/cuda/bin $PATH
-set -gx LD_LIBRARY_PATH /opt/cuda/lib64 $LD_LIBRARY_PATH
+# CUDA (libraries come from /etc/ld.so.conf.d/cuda.conf, no LD_LIBRARY_PATH)
+if test -d /opt/cuda
+    set -gx CUDA_HOME /opt/cuda
+    fish_add_path -g /opt/cuda/bin
+end
 
-
-# Added by Antigravity CLI installer
-set -gx PATH "/home/Angel/.local/bin" $PATH
+# Local bin (fish_add_path is idempotent: nested shells don't stack duplicates)
+fish_add_path -g ~/.local/bin

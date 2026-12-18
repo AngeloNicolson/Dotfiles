@@ -265,8 +265,13 @@ return {
 		-- The installer only runs on VimEnter, which has already passed by the time
 		-- this lazy-loaded config runs, so missing tools were never fetched.
 		vim.schedule(function() pcall(vim.cmd, "MasonToolsInstall") end)
+		-- Servers that run a distro binary when present: don't also fetch Mason's.
+		local system_bin = { clangd = "/usr/bin/clangd" }
+		local mason_servers = vim.tbl_filter(function(name)
+			return not (system_bin[name] and vim.fn.executable(system_bin[name]) == 1)
+		end, vim.tbl_keys(servers))
 		require("mason-lspconfig").setup({
-			ensure_installed = vim.tbl_keys(servers),
+			ensure_installed = mason_servers,
 			automatic_enable = false,
 		})
 		vim.lsp.enable(vim.tbl_keys(servers))

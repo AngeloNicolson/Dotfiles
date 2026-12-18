@@ -22,4 +22,6 @@ vim.opt.rtp:prepend(lazypath)
 -- Setup lazy.nvim
 require("lazy").setup("plugins", {
 	rocks = { enabled = false }, -- nothing here needs luarocks; silences :checkhealth lazy
+	-- Daily background check feeds lualine's update counter; no popup.
+	checker = { enabled = true, notify = false, frequency = 86400 },
 })

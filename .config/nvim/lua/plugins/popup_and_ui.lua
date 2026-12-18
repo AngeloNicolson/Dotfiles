@@ -1,6 +1,6 @@
 return {
-	-- Popup UI/Floating Window
-	"MunifTanjim/nui.nvim",
+	-- Popup UI/Floating Window (library; loaded by whatever depends on it)
+	{ "MunifTanjim/nui.nvim", lazy = true },
 
 	-- Noice for enhanced UI
 	{

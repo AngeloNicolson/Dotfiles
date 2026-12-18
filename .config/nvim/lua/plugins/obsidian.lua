@@ -1,18 +1,27 @@
+-- obsidian-nvim/obsidian.nvim: the maintained community fork of the archived
+-- epwalsh/obsidian.nvim. Loads only for markdown inside the vaults (or via the
+-- <leader>n keys from anywhere), not for every markdown file.
+local VAULT_ROOT = vim.fn.expand("~/study/knowledge_vault")
+
 return {
-	"epwalsh/obsidian.nvim",
+	"obsidian-nvim/obsidian.nvim",
 	version = "*",
-	lazy = true,
-	ft = "markdown",
+	event = {
+		"BufReadPre " .. VAULT_ROOT .. "/**.md",
+		"BufNewFile " .. VAULT_ROOT .. "/**.md",
+	},
 	dependencies = {
-		"nvim-lua/plenary.nvim",
-		"hrsh7th/nvim-cmp",
+		-- optional in the fork; telescope is the picker below
 		"nvim-telescope/telescope.nvim",
 		"nvim-treesitter/nvim-treesitter",
 	},
 	opts = {
+		-- New `:Obsidian <subcommand>` form only (the old :ObsidianX names go in 4.0)
+		legacy_commands = false,
+
 		workspaces = {
-			{ name = "study",    path = "~/study/knowledge_vault/Study-Vault" },
-			{ name = "bible",    path = "~/study/knowledge_vault/Bible_Vault" },
+			{ name = "study", path = VAULT_ROOT .. "/Study-Vault" },
+			{ name = "bible", path = VAULT_ROOT .. "/Bible_Vault" },
 		},
 
 		-- Use telescope for pickers
@@ -29,6 +38,7 @@ return {
 		-- New notes (<leader>nn) are created in the folder you are in, named by
 		-- their title (no timestamp ids), and linked as plain [[Title]] — the
 		-- vault's rules (Study-Vault/Notes Rules.md) rely on unique note titles.
+		-- (link.style/format replace the old wiki_link_func = "use_alias_only".)
 		new_notes_location = "current_dir",
 		note_id_func = function(title)
 			if title and title ~= "" then
@@ -36,7 +46,10 @@ return {
 			end
 			return os.date("%Y-%m-%d %H%M")
 		end,
-		wiki_link_func = "use_alias_only",
+		link = {
+			style = "wiki",
+			format = "shortest",
+		},
 
 		-- Templates
 		templates = {
@@ -45,44 +58,39 @@ return {
 			time_format = "%H:%M",
 		},
 
-		-- Follow markdown links with gf
-		follow_url_func = function(url)
-			vim.fn.jobstart({ "xdg-open", url })
-		end,
-
-		-- Completion
+		-- URLs open with vim.ui.open (xdg-open) by default.
+		-- Completion comes from the plugin's built-in LSP server (cmp-nvim-lsp
+		-- picks it up); the old completion.nvim_cmp switch is gone.
 		completion = {
-			nvim_cmp = true,
 			min_chars = 2,
 		},
 
-		-- UI
+		-- Checkbox glyphs are the plugin defaults; this is the toggle cycle.
+		checkbox = {
+			order = { " ", "x", ">", "~" },
+		},
+
 		ui = {
-			enable = true,
-			checkboxes = {
-				[" "] = { char = "󰄱", hl_group = "ObsidianTodo" },
-				["x"] = { char = "", hl_group = "ObsidianDone" },
-				[">"] = { char = "", hl_group = "ObsidianRightArrow" },
-				["~"] = { char = "󰰱", hl_group = "ObsidianTilde" },
-			},
+			enabled = true,
 		},
 	},
 	keys = {
 		-- Prefix ownership: <leader>n (Notes)
-		{ "<leader>nn", "<cmd>ObsidianNew<cr>",          desc = "New note" },
-		{ "<leader>no", "<cmd>ObsidianOpen<cr>",         desc = "Open in Obsidian app" },
-		{ "<leader>nf", "<cmd>ObsidianQuickSwitch<cr>",  desc = "Find note" },
-		{ "<leader>ns", "<cmd>ObsidianSearch<cr>",       desc = "Search notes" },
-		{ "<leader>nb", "<cmd>ObsidianBacklinks<cr>",    desc = "Backlinks" },
-		{ "<leader>nt", "<cmd>ObsidianTags<cr>",         desc = "Tags" },
-		{ "<leader>nm", "<cmd>ObsidianTemplate<cr>",     desc = "Insert template" },
-		{ "<leader>nd", "<cmd>ObsidianToday<cr>",        desc = "Daily note (today)" },
-		{ "<leader>ny", "<cmd>ObsidianYesterday<cr>",    desc = "Daily note (yesterday)" },
-		{ "<leader>nw", "<cmd>ObsidianWorkspace<cr>",    desc = "Switch workspace" },
-		{ "<leader>nl", "<cmd>ObsidianLinks<cr>",        desc = "List links" },
-		{ "<leader>ni", "<cmd>ObsidianPasteImg<cr>",     desc = "Paste image" },
-		{ "<leader>nk", "<cmd>ObsidianFollowLink<cr>",   desc = "Follow link" },
-		{ "<leader>nL", "<cmd>ObsidianLinkNew<cr>",      desc = "Link selection to new note",  mode = "v" },
-		{ "<leader>ne", "<cmd>ObsidianExtractNote<cr>",  desc = "Extract selection to note",   mode = "v" },
+		{ "<leader>nn", "<cmd>Obsidian new<cr>",          desc = "New note" },
+		{ "<leader>no", "<cmd>Obsidian open<cr>",         desc = "Open in Obsidian app" },
+		{ "<leader>nf", "<cmd>Obsidian quick_switch<cr>", desc = "Find note" },
+		{ "<leader>ns", "<cmd>Obsidian search<cr>",       desc = "Search notes" },
+		{ "<leader>nb", "<cmd>Obsidian backlinks<cr>",    desc = "Backlinks" },
+		{ "<leader>nt", "<cmd>Obsidian tags<cr>",         desc = "Tags" },
+		{ "<leader>nm", "<cmd>Obsidian template<cr>",     desc = "Insert template" },
+		{ "<leader>nd", "<cmd>Obsidian today<cr>",        desc = "Daily note (today)" },
+		{ "<leader>ny", "<cmd>Obsidian yesterday<cr>",    desc = "Daily note (yesterday)" },
+		{ "<leader>nw", "<cmd>Obsidian workspace<cr>",    desc = "Switch workspace" },
+		{ "<leader>nl", "<cmd>Obsidian links<cr>",        desc = "List links" },
+		{ "<leader>ni", "<cmd>Obsidian paste_img<cr>",    desc = "Paste image" },
+		{ "<leader>nk", "<cmd>Obsidian follow_link<cr>",  desc = "Follow link" },
+		-- Visual: `:` (not <Cmd>) so the command gets the '<,'> range it reads the selection from
+		{ "<leader>nL", ":Obsidian link_new<cr>",         desc = "Link selection to new note", mode = "v" },
+		{ "<leader>ne", ":Obsidian extract_note<cr>",     desc = "Extract selection to note",  mode = "v" },
 	},
 }
