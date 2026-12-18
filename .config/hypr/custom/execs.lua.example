@@ -23,6 +23,14 @@ hl.on("hyprland.start", function()
   -- hl.exec_cmd("nm-applet --indicator")   -- network-manager-applet
   -- hl.exec_cmd("wl-gammarelay-rs")        -- gamma/temperature (display component)
 
+  -- Wacom tablet (component "tablet", OpenTabletDriver): map the tablet to the
+  -- focused screen and follow focus / hotplug. tablet_detect_screens.sh rewrites
+  -- ~/.config/OpenTabletDriver/settings.json (tracked) with this machine's screen.
+  -- hl.exec_cmd("~/.config/hypr/scripts/tablet_detect_screens.sh")
+  -- hl.exec_cmd("otd-daemon")
+  -- hl.exec_cmd("sleep 2 && ~/.config/hypr/scripts/tablet_map_focused.sh")
+  -- hl.exec_cmd("~/.config/hypr/scripts/tablet_event_listener.sh")
+
   -- Multi-monitor focus workaround: focus + warp the cursor to a window that
   -- opens on an empty workspace of another monitor.
   -- hl.exec_cmd("~/.config/hypr/scripts/autofocus_new_window.sh")

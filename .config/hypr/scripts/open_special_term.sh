@@ -12,7 +12,7 @@ TITLE=${2:-$NAME}
 CMD=${3:-}
 WORKSPACE="special:$NAME"
 APP_ID="$NAME-terminal"
-source "$(dirname "$0")/hypr-compat.sh"   # hypr_dispatch: .conf + Lua sessions
+source "$(dirname "$0")/hypr-compat.sh"   # hypr_dispatch (Lua IPC helper)
 
 toggle() { hypr_dispatch "togglespecialworkspace $NAME" "hl.dsp.workspace.toggle_special(\"$NAME\")" 2>/dev/null || true; }
 

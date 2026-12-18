@@ -113,11 +113,11 @@ bind("MOD5", "F",      dsp.exec_cmd("firefox"))
 -- then reveals the overlay. SUPER+B remains the plain show/hide toggle.
 -- (qutebrowser is still reachable through the Right-Alt+W profile chord.)
 bind("MOD5", "B",      dsp.exec_cmd("$HOME/.local/bin/zen-overlay"))
-bind("MOD5", "E",      dsp.exec_cmd("nemo"))
+bind("MOD5", "E",      dsp.exec_cmd("nemo"))  -- optional app, not in the package lists (pacman -S nemo)
 bind("MOD5", "A",      dsp.exec_cmd("$HOME/.local/bin/armorpaint"))
 
 -- Browser profiles — leader chord: Right-Alt+W, then w=work / p=personal / d=dev
-local qb = "QT_QPA_PLATFORM=wayland QT_WAYLAND_DISABLE_WINDOWDECORATION=1 qutebrowser"
+-- (qutebrowser is an optional app, not in the package lists: pacman -S qutebrowser)
 bind("MOD5", "W", dsp.submap("browser"))
 hl.define_submap("browser", function()
   local function launch(key, cmd)
@@ -140,9 +140,9 @@ hl.define_submap("browser", function()
   hl.bind("escape", dsp.submap("reset"))
 end)
 
-bind("MOD5", "Y",  dsp.exec_cmd("foot -e ttyper"))
+bind("MOD5", "Y",  dsp.exec_cmd("foot -e ttyper"))  -- optional app, not in the package lists (pacman -S ttyper)
 bind("MOD5", "V",  dsp.exec_cmd("~/.config/hypr/scripts/yt-x.sh"))  -- yt-x: YouTube in the terminal
-bind("MOD5", "N",  dsp.exec_cmd("blender"))
+bind("MOD5", "N",  dsp.exec_cmd("blender"))        -- optional app, not in the package lists (pacman -S blender)
 bind("MOD5", "C",  dsp.window.cycle_next())
 bind("MOD5", "X",  dsp.window.close())
 bind("MOD5", "F4", dsp.exec_cmd("hyprctl kill"))
@@ -152,7 +152,7 @@ bind("MOD5", "F4", dsp.exec_cmd("hyprctl kill"))
 -- Blur cycle (light → default → heavy) — "transparency button"
 bind("", "XF86Calculator", lib.cycle_blur)
 
--- Rotate external monitor (DP-1) landscape <-> portrait
+-- Rotate the external monitor (auto-detected, first non-laptop output) landscape <-> portrait
 bind("SUPER + SHIFT", "XF86Assistant", dsp.exec_cmd("~/.config/hypr/scripts/rotate_external.sh"))
 bind("SUPER + SHIFT", "code:201",      dsp.exec_cmd("~/.config/hypr/scripts/rotate_external.sh"))
 
@@ -161,7 +161,10 @@ bind("", "XF86MonBrightnessUp",   dsp.exec_cmd("~/.config/hypr/scripts/brightnes
 bind("", "XF86MonBrightnessDown", dsp.exec_cmd("~/.config/hypr/scripts/brightnesscontrol.sh d"), { repeating = true, locked = true })
 
 -- Lid switch: bound in hyprland.lua (scripts/lid-switch.sh)
-bind("", "XF86PowerOff", dsp.exec_cmd("systemctl suspend"))  -- hypridle locks before sleep
+-- Power key: suspend (hypridle's before_sleep_cmd locks first). logind's own
+-- HandlePowerKey (poweroff) is inhibited by scripts/lid-inhibit.sh, so this is
+-- the only action; locked = true keeps it working on the lock screen.
+bind("", "XF86PowerOff", dsp.exec_cmd("systemctl suspend"), { locked = true })
 
 -- Lock screen: scripts/lock.sh enters this submap for as long as hyprlock runs
 -- and resets it when the locker exits. Space is swallowed here (locked = true so

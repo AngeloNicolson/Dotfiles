@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Lid open/close handler. Monitor names and resolutions are auto-detected, so this
-# works on any laptop. Optional host overrides (set in custom/env.conf):
+# works on any laptop. Optional host overrides (set in custom/env.lua):
 #   LAPTOP_SCALE  laptop panel scale on re-enable (default: auto = DPI-based)
 #   LAPTOP_MODE   laptop panel mode on re-enable  (default: preferred)
 #
@@ -16,7 +16,7 @@
 #                         the lid was shut, and the panel comes back if the
 #                         external is pulled while docked.
 source "$(dirname "$0")/monitor-helpers.sh"
-source "$(dirname "$0")/hypr-compat.sh"   # hypr_monitor / hypr_dispatch: .conf + Lua sessions
+source "$(dirname "$0")/hypr-compat.sh"   # hypr_monitor / hypr_dispatch (Lua IPC helpers)
 
 LAPTOP="$(mon_laptop)"
 [ -z "$LAPTOP" ] && exit 0   # no internal panel (desktop) — nothing to do
