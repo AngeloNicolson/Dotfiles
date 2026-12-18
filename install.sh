@@ -8,7 +8,7 @@
 #   doctor       = check this machine against what the config expects
 #   update       = git pull, then re-run only the modules whose inputs changed
 # Modules: packages symlinks scripts templates dirs services omen ags theme nvim
-#          tmux shell wallpapers hostconfig update firefox ollama doctor lock
+#          tmux shell wallpapers hostconfig update firefox ollama printing doctor lock
 
 set +e
 
@@ -45,6 +45,7 @@ COMPONENTS=(
     "neovim|y|Neovim: editor with LSP/Treesitter, plugins pinned by lazy-lock.json"
     "tmux|y|Tmux: multiplexer with powerline + tpm plugins"
     "zathura|y|Zathura: PDF viewer"
+    "printing|y|Printing: CUPS + driverless USB/network printers (ipp-usb, Ghostscript), USB printer added automatically"
     "media|y|Media: mpv, live video wallpapers (mpvpaper), cava visualiser, pavucontrol"
     "display|y|Display controls: colour temperature/gamma (wl-gammarelay), shaders (hyprshade)"
     "wallpapers|n|Wallpaper pack: download ~2 GB of images/videos from the GitHub release"
@@ -721,6 +722,37 @@ mod_ollama() {
     success "Model installed"
 }
 
+mod_printing() {
+    header "Printing"
+
+    if ! command -v lpadmin &>/dev/null || ! command -v ipp-usb &>/dev/null; then
+        warn "cups / ipp-usb not installed — run the packages module first"
+        return 0
+    fi
+
+    local svc
+    for svc in cups.service ipp-usb.service; do
+        if systemctl is-enabled "$svc" &>/dev/null && systemctl is-active "$svc" &>/dev/null; then
+            skip "$svc"
+        else
+            run sudo systemctl enable --now "$svc" && success "Enabled: $svc"
+        fi
+    done
+
+    # A USB printer that speaks IPP-over-USB shows up at localhost:60000 via
+    # ipp-usb. Add it once (driverless "everywhere" model) and make it the
+    # default if there is none; an existing queue for that URI is left alone.
+    local uri="ipp://localhost:60000/ipp/print"
+    if lpstat -v 2>/dev/null | grep -q "localhost:60000"; then
+        skip "USB printer queue already set up"
+    elif [[ "$DRY_RUN" != "1" ]] && ! curl -s -o /dev/null --max-time 3 "http://localhost:60000/"; then
+        info "No USB printer found (plug one in, then: ./install.sh printing)"
+    else
+        run sudo lpadmin -p USB_Printer -E -v "$uri" -m everywhere && success "Added printer: USB_Printer"
+        lpstat -d 2>/dev/null | grep -q "system default destination" || run sudo lpadmin -d USB_Printer
+    fi
+}
+
 mod_omen() {
     header "HP Omen Max 16"
 
@@ -1136,7 +1168,7 @@ mod_doctor() {
     done
     # Component binaries: required only if the component was chosen
     local cid cbin
-    for cid in lockscreen:hyprlock idle:hypridle neovim:nvim tmux:tmux zathura:zathura media:mpv display:hyprshade; do
+    for cid in lockscreen:hyprlock idle:hypridle neovim:nvim tmux:tmux zathura:zathura printing:lp media:mpv display:hyprshade; do
         cbin="${cid#*:}"; cid="${cid%%:*}"
         if chosen "$cid"; then
             command -v "$cbin" &>/dev/null && d_ok "$cbin ($cid)" || d_bad "$cbin missing but component '$cid' is on — run: ./install.sh packages"
@@ -1361,6 +1393,7 @@ run_module() {
         theme)     mod_theme ;;
         firefox)   mod_firefox ;;
         ollama)    mod_ollama ;;
+        printing)  mod_printing ;;
         omen|keyboard-rgb) mod_omen ;;
         tablet)    header "Tablet"; skip "Handled by symlinked configs (OpenTabletDriver)" ;;
         nvim)      mod_nvim ;;
@@ -1446,6 +1479,7 @@ if [[ $# -eq 0 ]]; then
     chosen tmux    && OPTIONAL_MODULES+=(tmux)
     chosen firefox && OPTIONAL_MODULES+=(firefox)
     chosen ollama  && OPTIONAL_MODULES+=(ollama)
+    chosen printing && OPTIONAL_MODULES+=(printing)
     chosen tablet  && OPTIONAL_MODULES+=(tablet)
 
     ALL_MODULES=("${CORE_MODULES[@]}" "${OPTIONAL_MODULES[@]}" doctor)
