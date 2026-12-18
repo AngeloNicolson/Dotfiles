@@ -25,9 +25,6 @@ let pendingCRs = 0
 // Track last synced file for footer display
 export const [lastSyncedFile, setLastSyncedFile] = createState("")
 export const [lastSyncTime, setLastSyncTime] = createState("")
-// Only the setter is used (nothing reads the state yet); keep the pair so a
-// consumer can import daemonRunning later without re-plumbing.
-export const [daemonRunning, setDaemonRunning] = createState(false)
 
 function updateState() {
   setSyncConnected(connectedPeers.size > 0)
@@ -45,9 +42,6 @@ export const syncDaemon = caps.plansync ? createSubprocess(
       const ev: SyncEvent = JSON.parse(line)
 
       switch (ev.type) {
-        case "daemon_ready":
-          setDaemonRunning(true)
-          break
         case "connected":
           if (ev.peer) connectedPeers.add(ev.peer)
           updateState()
@@ -88,30 +82,29 @@ export const syncDaemon = caps.plansync ? createSubprocess(
   },
 ) : null
 
-// CLI helper — run plansync commands through the daemon's IPC
-export async function plansyncCmd(cmd: string): Promise<any> {
+// CLI helper — run plansync commands through the daemon's IPC. argv, no
+// shell: an invite URI is pasted in by the user.
+async function plansyncCmd(args: string[]): Promise<any> {
   try {
-    const out = await execAsync(`plansync ${cmd}`)
+    const out = await execAsync(["plansync", ...args])
     return JSON.parse(out.trim())
   } catch (e) {
-    print(`[plansync] command failed: ${cmd} — ${e}`)
+    print(`[plansync] command failed: ${args.join(" ")} — ${e}`)
     return null
   }
 }
 
 export async function generateInvite(role: string = "paired", files?: string[]): Promise<any> {
-  let cmd = `invite --role ${role}`
-  if (files && files.length > 0) {
-    cmd += ` --files ${files.join(",")}`
-  }
-  return plansyncCmd(cmd)
+  const args = ["invite", "--role", role]
+  if (files && files.length > 0) args.push("--files", files.join(","))
+  return plansyncCmd(args)
 }
 
 export async function acceptInvite(uri: string): Promise<any> {
-  return plansyncCmd(`accept ${uri}`)
+  return plansyncCmd(["accept", uri])
 }
 
 export async function getPeers(): Promise<any> {
-  return plansyncCmd("peers")
+  return plansyncCmd(["peers"])
 }
 

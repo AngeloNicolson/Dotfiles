@@ -12,7 +12,7 @@ import GLib from "gi://GLib"
 import Gdk from "gi://Gdk?version=3.0"
 import Gtk from "gi://Gtk?version=3.0"
 import Bluetooth from "gi://AstalBluetooth"
-import { bluetoothWindowVisible, setBluetoothWindowVisible, bluetoothPlacement } from "../state"
+import { bluetoothWindowVisible, setBluetoothWindowVisible, bluetoothOpens } from "../state"
 import { makeClip, clickedOutside } from "../flyout"
 import { px } from "../scale"
 import {
@@ -381,7 +381,7 @@ export default function BluetoothWindow(gdkMonitor: number | any) {
       name="bluetooth"
       namespace="bluetooth"
       visible={bluetoothWindowVisible}
-      monitor={bluetoothPlacement.as((p) => p.monitor ?? focusedMonitor())}
+      monitor={bluetoothOpens.as(focusedMonitor)}
       anchor={TOP | LEFT | BOTTOM | RIGHT}
       exclusivity={Astal.Exclusivity.IGNORE}
       keymode={Astal.Keymode.EXCLUSIVE}

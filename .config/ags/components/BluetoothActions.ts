@@ -20,15 +20,6 @@ export function deviceSortKey(dev: Bluetooth.Device): number {
   return 2
 }
 
-export function deviceStatus(dev: Bluetooth.Device): string {
-  if (dev.connecting) return "LINKING…"
-  if (dev.connected) {
-    const b = dev.battery_percentage
-    return b > 0 ? `◆ ${Math.round(b * 100)}%` : "◆ LINK"
-  }
-  return dev.paired ? "PAIRED" : "NEW"
-}
-
 export function deviceClass(dev: Bluetooth.Device): string {
   if (dev.connected) return "connected"
   if (dev.connecting) return "connecting"

@@ -3,7 +3,7 @@
 //
 //   System     spinning wallpaper disc, OS/WM/kernel/uptime, live CPU/GPU/RAM graphs
 //   Audio      output devices, master volume, per-app volume, microphones
-//   Bar Studio bar style (sidebar / frame / shield) and its options
+//   Bar Studio bar style (frame / shield / nanosuit) and its options
 //   Display    the display arranger (DisplayLayout, embedded), tiling layout, colour controls
 //   Network    Wi-Fi on/off, networks (connect / password / forget), wired state
 //   Bluetooth  the Bluetooth manager (embedded)
@@ -24,12 +24,13 @@
 import app from "ags/gtk3/app"
 import { Astal } from "ags/gtk3"
 import { execAsync } from "ags/process"
-import { readFile, writeFile } from "ags/file"
+import { writeFile } from "ags/file"
 import { createRoot } from "gnim"
 import cairo from "cairo"
 import GLib from "gi://GLib"
 import Gdk from "gi://Gdk?version=3.0"
 import Gtk from "gi://Gtk?version=3.0"
+import { rgbaOf, LIGHT_FALLBACK } from "../colors"
 import GdkPixbuf from "gi://GdkPixbuf"
 import Wp from "gi://AstalWp"
 import Network from "gi://AstalNetwork"
@@ -37,8 +38,9 @@ import { settingsVisible, setSettingsVisible, settingsPage, setSettingsPage } fr
 import { px } from "../scale"
 import { switchCard, trackFocusCards, markFocusCard, switchRow } from "./glass"
 import { spatialNav, isTyping, ARROWS } from "./vimNav"
-import caps from "../capabilities"
-import { hyprSetOption } from "../compositor"
+import caps, { powerSource } from "../capabilities"
+import { listDir, readText, hwmonByName } from "../fsutil"
+import { hyprSetOption, hyprJson } from "../compositor"
 import { onPowerModeChange } from "../powerAuto"
 import { DisplayLayout } from "./DisplayLayout"
 import { ColourSettings } from "./DisplayEQ"
@@ -65,15 +67,6 @@ const PAGES = [
 export const SETTINGS_PAGE_IDS = PAGES.map((p) => p.id)
 
 // ── small helpers ────────────────────────────────────────────────────────────
-
-function read(path: string): string {
-  try { return readFile(path) || "" } catch { return "" }
-}
-
-function colorOf(w: Gtk.Widget, name: string, alpha = 1): [number, number, number, number] {
-  const [ok, c] = w.get_style_context().lookup_color(name)
-  return ok ? [c.red, c.green, c.blue, alpha] : [0.85, 0.85, 0.85, alpha]
-}
 
 // Rebuild a container's children inside a fresh gnim scope (they're rebuilt
 // from signal/timer callbacks, which have no tracking context of their own).
@@ -159,7 +152,7 @@ function Sparkline(samples: number[]) {
   da.connect("draw", (_w: any, cr: any) => {
     const W = da.get_allocated_width(), H = da.get_allocated_height()
     cr.rectangle(0, 0, W, H)
-    cr.setSourceRGBA(...colorOf(da, "fg", 0.04))
+    cr.setSourceRGBA(...rgbaOf(da, "fg", 0.04, LIGHT_FALLBACK))
     cr.fill()
     if (samples.length < 2) return false
     const n = 60
@@ -173,16 +166,16 @@ function Sparkline(samples: number[]) {
     for (const [x, y] of pts) cr.lineTo(x, y)
     cr.lineTo(pts[pts.length - 1][0], H)
     cr.closePath()
-    cr.setSourceRGBA(...colorOf(da, "fg", 0.12))
+    cr.setSourceRGBA(...rgbaOf(da, "fg", 0.12, LIGHT_FALLBACK))
     cr.fill()
     cr.moveTo(pts[0][0], pts[0][1])
     for (const [x, y] of pts) cr.lineTo(x, y)
-    cr.setSourceRGBA(...colorOf(da, "fg_bright", 0.9))
+    cr.setSourceRGBA(...rgbaOf(da, "fg_bright", 0.9, LIGHT_FALLBACK))
     cr.setLineWidth(1.6)
     cr.stroke()
     cr.selectFontFace(FONT, cairo.FontSlant.NORMAL, cairo.FontWeight.NORMAL)
     cr.setFontSize(px(8))
-    cr.setSourceRGBA(...colorOf(da, "fg_dim", 0.7))
+    cr.setSourceRGBA(...rgbaOf(da, "fg_dim", 0.7, LIGHT_FALLBACK))
     cr.moveTo(W - px(28), px(10)); cr.showText("100%")
     cr.moveTo(W - px(16), H - px(3)); cr.showText("0%")
     return false
@@ -222,36 +215,30 @@ const THEMES_DIR = HOME + "/.config/themes"
 const KEYBOARD_THEME_FILE = HOME + "/.local/state/themes/keyboard"
 const POLKIT_HINT = "Needs a one-time permission: ./install.sh omen"
 
-function firstMatch(dirPath: string, test: (name: string) => boolean): string[] {
-  const out: string[] = []
-  try {
-    const dir = GLib.Dir.open(dirPath, 0)
-    let n: string | null
-    while ((n = dir.read_name()) !== null) if (test(n)) out.push(`${dirPath}/${n}`)
-    dir.close()
-  } catch {}
-  return out.sort()
-}
+// Full paths of a directory's entries whose name passes `test`, sorted.
+const firstMatch = (dir: string, test: (name: string) => boolean) =>
+  listDir(dir).filter(test).map((n) => `${dir}/${n}`)
 
 const NVIDIA_PCI = firstMatch("/sys/bus/pci/devices", () => true)
-  .find((d) => read(`${d}/vendor`).trim() === "0x10de" && read(`${d}/class`).startsWith("0x03"))
+  .find((d) => readText(`${d}/vendor`).trim() === "0x10de" && readText(`${d}/class`).startsWith("0x03"))
 
-const num = (path: string) => { const v = parseFloat(read(path)); return Number.isFinite(v) ? v : NaN }
+// nvidia-smi wakes a runtime-suspended dGPU, so it's only run while awake.
+const dgpuAwake = () => !NVIDIA_PCI || readText(`${NVIDIA_PCI}/power/runtime_status`).trim() === "active"
+
+const num = (path: string) => { const v = parseFloat(readText(path)); return Number.isFinite(v) ? v : NaN }
 
 // hwmon numbers change between boots, so sensors are found by driver name.
-const hwmon = (name: string) => firstMatch("/sys/class/hwmon", () => true)
-  .filter((d) => read(`${d}/name`).trim() === name)
-const CORETEMP = hwmon("coretemp")[0] ?? hwmon("k10temp")[0]
+const CORETEMP = hwmonByName("coretemp")[0] ?? hwmonByName("k10temp")[0]
 const CORE_TEMPS = CORETEMP
-  ? firstMatch(CORETEMP, (n) => /^temp\d+_input$/.test(n)).filter((f) => /^Core/.test(read(f.replace("_input", "_label"))))
+  ? firstMatch(CORETEMP, (n) => /^temp\d+_input$/.test(n)).filter((f) => /^Core/.test(readText(f.replace("_input", "_label"))))
   : []
 // hp-wmi: fan1 = CPU, fan2 = GPU. Plain ACPI fans otherwise.
-const HP_FANS = hwmon("hp")[0]
+const HP_FANS = hwmonByName("hp")[0]
 const FAN_INPUTS = HP_FANS
   ? firstMatch(HP_FANS, (n) => /^fan\d+_input$/.test(n))
-  : hwmon("acpi_fan").map((d) => `${d}/fan1_input`)
-const NVME_TEMP = hwmon("nvme").map((d) => `${d}/temp1_input`)
-const RAM_TEMPS = hwmon("spd5118").map((d) => `${d}/temp1_input`)
+  : hwmonByName("acpi_fan").map((d) => `${d}/fan1_input`)
+const NVME_TEMP = hwmonByName("nvme").map((d) => `${d}/temp1_input`)
+const RAM_TEMPS = hwmonByName("spd5118").map((d) => `${d}/temp1_input`)
 const CPU_FREQS = firstMatch("/sys/devices/system/cpu", (n) => /^cpu\d+$/.test(n))
   .map((d) => `${d}/cpufreq/scaling_cur_freq`)
 const HOT_C = 90
@@ -271,9 +258,8 @@ function readBattery(): BatteryReading | null {
   const b = caps.battery
   if (!b) return null
   const level = num(`${b}/capacity`) || 0
-  const status = read(`${b}/status`).trim() || "Unknown"
-  const mains = caps.mains ? read(`${caps.mains}/online`).trim() === "1" : false
-  const usbc = caps.usbcSources.some((u) => read(`${u}/online`).trim() === "1")
+  const status = readText(`${b}/status`).trim() || "Unknown"
+  const src = powerSource()
   const chargeMode = GLib.file_test(`${b}/charge_now`, GLib.FileTest.EXISTS)
   const now = num(chargeMode ? `${b}/charge_now` : `${b}/energy_now`)
   const full = num(chargeMode ? `${b}/charge_full` : `${b}/energy_full`)
@@ -284,8 +270,8 @@ function readBattery(): BatteryReading | null {
   if (rate > 0 && status === "Discharging") hours = now / rate
   else if (rate > 0 && status === "Charging") hours = (full - now) / rate
   return {
-    level, status, plugged: mains || usbc,
-    source: usbc ? "USB-C" : mains ? "AC ADAPTER" : "BATTERY",
+    level, status, plugged: src !== null,
+    source: src === "usbc" ? "USB-C" : src === "mains" ? "AC ADAPTER" : "BATTERY",
     watts: status === "Discharging" ? -watts : watts,
     hours, health: design > 0 ? (full / design) * 100 : NaN,
     cycles: num(`${b}/cycle_count`) || 0,
@@ -308,11 +294,11 @@ function BatteryGauge(get: () => BatteryReading | null) {
     const W = da.get_allocated_width(), H = da.get_allocated_height()
     const nub = px(7), body = W - nub
     cr.rectangle(0.5, 0.5, body - 1, H - 1)
-    cr.setSourceRGBA(...colorOf(da, "fg_dim", 0.7))
+    cr.setSourceRGBA(...rgbaOf(da, "fg_dim", 0.7, LIGHT_FALLBACK))
     cr.setLineWidth(1)
     cr.stroke()
     cr.rectangle(body, H * 0.32, nub, H * 0.36)
-    cr.setSourceRGBA(...colorOf(da, "fg_dim", 0.7))
+    cr.setSourceRGBA(...rgbaOf(da, "fg_dim", 0.7, LIGHT_FALLBACK))
     cr.fill()
     const n = 20, pad = px(5), gap = px(3)
     const segW = (body - pad * 2 - gap * (n - 1)) / n
@@ -320,7 +306,7 @@ function BatteryGauge(get: () => BatteryReading | null) {
     const low = !!r && r.level <= 20 && !r.plugged
     for (let i = 0; i < n; i++) {
       cr.rectangle(pad + i * (segW + gap), pad, segW, H - pad * 2)
-      cr.setSourceRGBA(...(i < lit ? colorOf(da, low ? "red" : "fg_bright", 0.9) : colorOf(da, "fg", 0.06)))
+      cr.setSourceRGBA(...(i < lit ? rgbaOf(da, low ? "red" : "fg_bright", 0.9, LIGHT_FALLBACK) : rgbaOf(da, "fg", 0.06, LIGHT_FALLBACK)))
       cr.fill()
     }
     return false
@@ -337,7 +323,7 @@ function PowerGraph(samples: number[]) {
   da.connect("draw", (_w: any, cr: any) => {
     const W = da.get_allocated_width(), H = da.get_allocated_height()
     cr.rectangle(0, 0, W, H)
-    cr.setSourceRGBA(...colorOf(da, "fg", 0.04))
+    cr.setSourceRGBA(...rgbaOf(da, "fg", 0.04, LIGHT_FALLBACK))
     cr.fill()
     if (samples.length < 2) return false
     const max = Math.max(20, Math.ceil(Math.max(...samples) / 10) * 10)
@@ -348,16 +334,16 @@ function PowerGraph(samples: number[]) {
     for (const [x, y] of pts) cr.lineTo(x, y)
     cr.lineTo(pts[pts.length - 1][0], H)
     cr.closePath()
-    cr.setSourceRGBA(...colorOf(da, "fg", 0.12))
+    cr.setSourceRGBA(...rgbaOf(da, "fg", 0.12, LIGHT_FALLBACK))
     cr.fill()
     cr.moveTo(pts[0][0], pts[0][1])
     for (const [x, y] of pts) cr.lineTo(x, y)
-    cr.setSourceRGBA(...colorOf(da, "fg_bright", 0.9))
+    cr.setSourceRGBA(...rgbaOf(da, "fg_bright", 0.9, LIGHT_FALLBACK))
     cr.setLineWidth(1.6)
     cr.stroke()
     cr.selectFontFace(FONT, cairo.FontSlant.NORMAL, cairo.FontWeight.NORMAL)
     cr.setFontSize(px(8))
-    cr.setSourceRGBA(...colorOf(da, "fg_dim", 0.7))
+    cr.setSourceRGBA(...rgbaOf(da, "fg_dim", 0.7, LIGHT_FALLBACK))
     cr.moveTo(W - px(30), px(10)); cr.showText(`${max} W`)
     return false
   })
@@ -408,7 +394,6 @@ export function PowerPage() {
     for (const m of GPU_MODES) gpuRow.add(card(m.label, m.level, m.id === gpuMode, () => setGpuMode(m.id), !gpuBusy))
   })
 
-
   // ── Battery ──
   function showBattery() {
     battery = readBattery()
@@ -441,7 +426,7 @@ export function PowerPage() {
   let lastGpuPoll = 0
   async function pollGpu(force = false) {
     if (!caps.nvidia) return
-    const awake = NVIDIA_PCI ? read(`${NVIDIA_PCI}/power/runtime_status`).trim() === "active" : true
+    const awake = dgpuAwake()
     gpuAwake = awake
     if (!awake) { gpuWatts = 0; gpuTempC = gpuClock = gpuUtil = NaN; return }
     const now = GLib.get_monotonic_time()
@@ -564,7 +549,7 @@ export function PowerPage() {
   }
 
   // At login: re-apply a remembered ECO (the service starts enabled at boot).
-  if (caps.nvidia && read(GPU_MODE_FILE).trim() === "eco") {
+  if (caps.nvidia && readText(GPU_MODE_FILE).trim() === "eco") {
     execAsync(["systemctl", "is-active", "nvidia-powerd"])
       .then((st) => st.trim() === "active"
         ? execAsync(["systemctl", "--no-ask-password", "stop", "nvidia-powerd"]) : "")
@@ -638,29 +623,20 @@ function SystemPage() {
   const ramStat = (<label name="st-stat" label="" xalign={0} />) as Gtk.Label
   const uptime = (<label name="st-info-value" label="" xalign={0} />) as Gtk.Label
 
-  const os = read("/etc/os-release").match(/^PRETTY_NAME="?([^"\n]+)/m)?.[1] ?? "Linux"
-  const kernel = read("/proc/sys/kernel/osrelease").trim()
-  const host = (read("/sys/class/dmi/id/product_name").trim() || GLib.get_host_name())
-  const cpuModel = (read("/proc/cpuinfo").match(/model name\s*:\s*(.+)/)?.[1] ?? "CPU").replace(/\s+/g, " ")
+  const os = readText("/etc/os-release").match(/^PRETTY_NAME="?([^"\n]+)/m)?.[1] ?? "Linux"
+  const kernel = readText("/proc/sys/kernel/osrelease").trim()
+  const host = (readText("/sys/class/dmi/id/product_name").trim() || GLib.get_host_name())
+  const cpuModel = (readText("/proc/cpuinfo").match(/model name\s*:\s*(.+)/)?.[1] ?? "CPU").replace(/\s+/g, " ")
   let wm = "Hyprland"
-  execAsync(["hyprctl", "version", "-j"]).then((o) => { wm = `Hyprland ${JSON.parse(o).version}`; wmLabel.set_label(wm) }).catch(() => {})
+  hyprJson("version").then((v) => { wm = `Hyprland ${v.version}`; wmLabel.set_label(wm) }).catch(() => {})
   const wmLabel = (<label name="st-info-value" label={wm} xalign={0} />) as Gtk.Label
 
   // coretemp (Intel) / k10temp (AMD) package temperature
-  let tempPath = ""
-  try {
-    const dir = GLib.Dir.open("/sys/class/hwmon", 0)
-    let n: string | null
-    while ((n = dir.read_name()) !== null) {
-      const name = read(`/sys/class/hwmon/${n}/name`).trim()
-      if (name === "coretemp" || name === "k10temp") { tempPath = `/sys/class/hwmon/${n}/temp1_input`; break }
-    }
-    dir.close()
-  } catch {}
+  const tempPath = CORETEMP ? `${CORETEMP}/temp1_input` : ""
 
   let prevIdle = 0, prevTotal = 0
   function sampleCpu(): number {
-    const f = read("/proc/stat").split("\n")[0].split(/\s+/).slice(1).map(Number)
+    const f = readText("/proc/stat").split("\n")[0].split(/\s+/).slice(1).map(Number)
     const idle = f[3] + (f[4] || 0), total = f.reduce((a, b) => a + b, 0)
     const d = total - prevTotal, di = idle - prevIdle
     prevIdle = idle; prevTotal = total
@@ -670,6 +646,12 @@ function SystemPage() {
   let gpuName = "GPU"
   function sampleGpu() {
     if (!caps.nvidia) { gpuStat.set_label("no NVIDIA GPU / nvidia-smi"); return }
+    if (!dgpuAwake()) {
+      gpuHist.push(0); if (gpuHist.length > 120) gpuHist.shift()
+      gpuStat.set_label("GPU asleep")
+      gpuGraph.queue_draw()
+      return
+    }
     execAsync(["nvidia-smi", "--query-gpu=name,utilization.gpu,temperature.gpu", "--format=csv,noheader,nounits"])
       .then((o) => {
         const [name, util, temp] = o.trim().split("\n")[0].split(",").map((x) => x.trim())
@@ -681,18 +663,24 @@ function SystemPage() {
       .catch(() => gpuStat.set_label("nvidia-smi unavailable"))
   }
 
+  // Sampled always (history); labels/graphs only touched while showing.
+  let shown = false
+  let cpuNow = 0, memUsed = 0, memTotal = 0
   function tick() {
-    const cpu = sampleCpu()
-    cpuHist.push(cpu); if (cpuHist.length > 120) cpuHist.shift()
-    const t = tempPath ? Math.round(Number(read(tempPath)) / 1000) : null
-    cpuStat.set_label(`${cpuModel}   ${Math.round(cpu)}%${t ? `   ${t}°C` : ""}`)
-    const mi = read("/proc/meminfo")
+    cpuNow = sampleCpu()
+    cpuHist.push(cpuNow); if (cpuHist.length > 120) cpuHist.shift()
+    const mi = readText("/proc/meminfo")
     const kb = (k: string) => Number(mi.match(new RegExp(`^${k}:\\s+(\\d+)`, "m"))?.[1] ?? 0)
-    const total = kb("MemTotal"), avail = kb("MemAvailable"), used = total - avail
-    const pct = total ? used / total * 100 : 0
-    ramHist.push(pct); if (ramHist.length > 120) ramHist.shift()
-    ramStat.set_label(`${(used / 1048576).toFixed(1)} GiB / ${(total / 1048576).toFixed(1)} GiB   ${Math.round(pct)}%`)
-    const up = Number(read("/proc/uptime").split(" ")[0])
+    memTotal = kb("MemTotal"); memUsed = memTotal - kb("MemAvailable")
+    ramHist.push(memTotal ? memUsed / memTotal * 100 : 0); if (ramHist.length > 120) ramHist.shift()
+    if (shown) render()
+  }
+  function render() {
+    const t = tempPath ? Math.round(Number(readText(tempPath)) / 1000) : null
+    cpuStat.set_label(`${cpuModel}   ${Math.round(cpuNow)}%${t ? `   ${t}°C` : ""}`)
+    const pct = memTotal ? memUsed / memTotal * 100 : 0
+    ramStat.set_label(`${(memUsed / 1048576).toFixed(1)} GiB / ${(memTotal / 1048576).toFixed(1)} GiB   ${Math.round(pct)}%`)
+    const up = Number(readText("/proc/uptime").split(" ")[0])
     const h = Math.floor(up / 3600), m = Math.floor((up % 3600) / 60)
     uptime.set_label(`up ${h ? `${h} h ` : ""}${m} min`)
     cpuGraph.queue_draw(); ramGraph.queue_draw()
@@ -728,13 +716,13 @@ function SystemPage() {
       cr.arc(-r * 0.3, -r * 0.3, r * 0.9, 0, 2 * Math.PI)
       cr.fill()
     } else {
-      cr.setSourceRGBA(...colorOf(disc, "bg_light"))
+      cr.setSourceRGBA(...rgbaOf(disc, "bg_light", 1, LIGHT_FALLBACK))
       cr.paint()
     }
-    cr.setSourceRGBA(...colorOf(disc, "bg_dark"))
+    cr.setSourceRGBA(...rgbaOf(disc, "bg_dark", 1, LIGHT_FALLBACK))
     cr.arc(0, 0, r * 0.1, 0, 2 * Math.PI)
     cr.fill()
-    cr.setSourceRGBA(...colorOf(disc, "fg_dim", 0.5))
+    cr.setSourceRGBA(...rgbaOf(disc, "fg_dim", 0.5, LIGHT_FALLBACK))
     cr.setLineWidth(1)
     cr.arc(0, 0, r, 0, 2 * Math.PI)
     cr.stroke()
@@ -753,19 +741,21 @@ function SystemPage() {
 
   // CPU/RAM history is kept all the time (two tiny /proc reads a second) so
   // the graphs are already full when the page opens. GPU is polled only while
-  // showing: nvidia-smi wakes the dGPU.
+  // showing, and only while the dGPU is awake: nvidia-smi wakes it.
   tick()
   GLib.timeout_add(GLib.PRIORITY_LOW, 1000, () => { tick(); return GLib.SOURCE_CONTINUE })
 
   let timer = 0, spin = 0
   function start() {
+    shown = true
     loadDisc()
     sampleGpu()
-    cpuGraph.queue_draw(); ramGraph.queue_draw()
+    render()
     if (!timer) timer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 1000, () => { sampleGpu(); return GLib.SOURCE_CONTINUE })
     if (!spin) spin = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 33, () => { angle += 0.004; disc.queue_draw(); return GLib.SOURCE_CONTINUE })
   }
   function stop() {
+    shown = false
     if (timer) { GLib.source_remove(timer); timer = 0 }
     if (spin) { GLib.source_remove(spin); spin = 0 }
   }
@@ -948,7 +938,7 @@ function LayoutDiagram(id: string) {
     const g = px(4)
     const tile = (x: number, y: number, w: number, h: number, a = 0.18) => {
       cr.rectangle(x + g / 2, y + g / 2, w - g, h - g)
-      cr.setSourceRGBA(...colorOf(da, "fg", a))
+      cr.setSourceRGBA(...rgbaOf(da, "fg", a, LIGHT_FALLBACK))
       cr.fill()
     }
     // scrolling's strip runs past the screen, so its screen is inset
@@ -969,7 +959,7 @@ function LayoutDiagram(id: string) {
       }
     }
     cr.rectangle(sx + 0.5, 0.5, sw - 1, H - 1)
-    cr.setSourceRGBA(...colorOf(da, "fg_dim", 0.6))
+    cr.setSourceRGBA(...rgbaOf(da, "fg_dim", 0.6, LIGHT_FALLBACK))
     cr.setLineWidth(1)
     cr.stroke()
     return false
@@ -1002,7 +992,7 @@ function TilingTab() {
       `hl.config({ general = { layout = "${id}" } })\n`)
   }
   async function load() {
-    try { cur = JSON.parse(await execAsync(["hyprctl", "getoption", "general:layout", "-j"])).str } catch { cur = "dwindle" }
+    try { cur = (await hyprJson("getoption", "general:layout")).str } catch { cur = "dwindle" }
     build()
   }
   const widget = (
@@ -1086,14 +1076,26 @@ function NetworkPage() {
       .catch(() => {})
   }
 
-  function connect(ssid: string, password?: string) {
+  // A new secured network's password goes to NetworkManager over D-Bus
+  // (AstalNetwork creates a wpa-psk profile and activates it), never on a
+  // command line, where any process could read it from /proc.
+  function connect(ap: any, password?: string) {
+    const ssid: string = ap.ssid
     notice.set_label(`CONNECTING TO ${ssid.toUpperCase()}…`)
+    const done = () => { notice.set_label(`CONNECTED TO ${ssid.toUpperCase()}`); expanded = ""; refreshSaved().then(rebuild) }
+    const fail = (e: any) => notice.set_label(`FAILED: ${String(e?.message ?? e).replace(/^.*Error: /, "").slice(0, 80)}`)
+    if (password && !saved.has(ssid)) {
+      try {
+        ap.activate(password, (_: any, res: any) => {
+          try { ap.activate_finish(res); done() } catch (e) { fail(e) }
+        })
+      } catch (e) { fail(e) }
+      return
+    }
     const cmd = saved.has(ssid)
       ? ["nmcli", "connection", "up", "id", ssid]
-      : ["nmcli", "device", "wifi", "connect", ssid, ...(password ? ["password", password] : [])]
-    execAsync(cmd)
-      .then(() => { notice.set_label(`CONNECTED TO ${ssid.toUpperCase()}`); expanded = ""; refreshSaved().then(rebuild) })
-      .catch((e) => notice.set_label(`FAILED: ${String(e).replace(/^.*Error: /, "").slice(0, 80)}`))
+      : ["nmcli", "device", "wifi", "connect", ssid]
+    execAsync(cmd).then(done).catch(fail)
   }
 
   // Same switch cards as the Bluetooth adapter row (components/glass.tsx).
@@ -1138,7 +1140,7 @@ function NetworkPage() {
           <label label="DISCONNECT" /></button> as Gtk.Widget)
       } else {
         row.add(<button name="st-mini-btn" class="primary" onClicked={() => {
-          if (saved.has(ap.ssid) || !secure) connect(ap.ssid)
+          if (saved.has(ap.ssid) || !secure) connect(ap)
           else { expanded = expanded === ap.ssid ? "" : ap.ssid; rebuildList() }
         }}><label label="CONNECT" /></button> as Gtk.Widget)
       }
@@ -1151,10 +1153,10 @@ function NetworkPage() {
       if (expanded === ap.ssid) {
         const entry = new Gtk.Entry({ visibility: false, placeholder_text: `password for ${ap.ssid}`, hexpand: true })
         entry.set_name("st-entry")
-        entry.connect("activate", () => connect(ap.ssid, entry.get_text()))
+        entry.connect("activate", () => connect(ap, entry.get_text()))
         const pw = (<box name="st-pw-row" />) as Gtk.Box
         pw.add(entry)
-        pw.add(<button name="st-mini-btn" class="primary" onClicked={() => connect(ap.ssid, entry.get_text())}><label label="JOIN" /></button> as Gtk.Widget)
+        pw.add(<button name="st-mini-btn" class="primary" onClicked={() => connect(ap, entry.get_text())}><label label="JOIN" /></button> as Gtk.Widget)
         list.add(pw)
         GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => { entry.grab_focus(); return GLib.SOURCE_REMOVE })
       }
@@ -1325,10 +1327,10 @@ function ThemePage() {
   const kbList = (<box vertical />) as Gtk.Box
   const kbMsg = (<label name="st-layout-hint" xalign={0} label="" />) as Gtk.Label
   const say = (text: string) => { kbMsg.label = text; kbMsg.set_visible(!!text) }
-  const kbOverride = () => (read(KEYBOARD_THEME_FILE) || "").trim()
+  const kbOverride = () => (readText(KEYBOARD_THEME_FILE) || "").trim()
   const kbColours = (name: string): string[] => {
     try {
-      const t = JSON.parse(read(`${THEMES_DIR}/${name}.json`))
+      const t = JSON.parse(readText(`${THEMES_DIR}/${name}.json`))
       const c = t.colors ?? {}, look = t.look ?? {}
       const style = look.keyboardStyle ?? "theme"
       if (style === "drpepper") return ["#C01010", "#C01010", "#C01010", c.accent]
@@ -1379,7 +1381,7 @@ function ThemePage() {
   let barBusy = false
   const buildBar = rebuilder(barRow, () => {
     const on = barMode === "on"
-    if (caps.lightbar) barRow.add(switchCard("FRONT LIGHT", on, barBusy ? null : () => setBarMode(on ? "off" : "on"), "The light bar on the front edge"))
+    if (caps.lightbar) barRow.add(switchCard("FRONT LIGHT_FALLBACK", on, barBusy ? null : () => setBarMode(on ? "off" : "on"), "The light bar on the front edge"))
     if (caps.keyboardRgb) {
       const over = kbOverride()
       const t = listThemes().find((t) => t.name === (over || currentTheme.get()))
@@ -1388,7 +1390,7 @@ function ThemePage() {
     }
   })
   function loadBarMode() {
-    if (caps.lightbar) barMode = read(LIGHTBAR_STATE_FILE).trim() === "on" ? "on" : "off"
+    if (caps.lightbar) barMode = readText(LIGHTBAR_STATE_FILE).trim() === "on" ? "on" : "off"
     buildBar()
   }
   async function setBarMode(id: string) {

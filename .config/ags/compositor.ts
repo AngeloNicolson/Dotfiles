@@ -80,10 +80,6 @@ export function getFocusedMonitor(): MonitorInfo | null {
   return fromGdk(0)
 }
 
-export function getFocusedMonitorName(): string | null {
-  return getFocusedMonitor()?.name ?? null
-}
-
 // Map a compositor monitor to its GDK monitor index by matching the logical
 // origin (x,y). Robust across machines — GDK index order is not guaranteed to
 // match the compositor's.
@@ -109,29 +105,27 @@ export function onMonitorsChanged(cb: () => void): void {
   d?.connect("monitor-removed", () => cb())
 }
 
-// Fires when focus may have moved to another monitor. No-op on the GDK
-// fallback (no focus concept without compositor IPC).
+// Fires when the focused workspace changes — and so focus may have moved to
+// another monitor. No-op on the GDK fallback (no focus concept without
+// compositor IPC).
 export function onFocusChanged(cb: () => void): void {
   hypr?.connect("notify::focused-workspace", () => cb())
 }
 
-// ── Runtime config / dispatch ────────────────────────────────────────────────
-// Hyprland ≥ 0.55 reads a Lua config (hyprland.lua). Under it `hyprctl keyword`
-// no longer exists and `hyprctl dispatch` takes Lua (hl.dsp.*) syntax; the
-// hyprlang (.conf) manager — still used until 0.57 — only understands the old
-// forms. Probe once, then speak whichever dialect the running session wants.
-
-let luaConfig: Promise<boolean> | null = null
-export function hyprConfigIsLua(): Promise<boolean> {
-  if (!hypr) return Promise.resolve(false)
-  if (!luaConfig)
-    luaConfig = execAsync(["hyprctl", "eval", "do end"])
-      .then(out => out.trim() === "ok")
-      .catch(() => false)
-  return luaConfig
+// Raw compositor events (Hyprland socket2: name + comma-separated args), for
+// things the typed signals miss, e.g. special-workspace toggles. No-op on the
+// GDK fallback.
+export function onCompositorEvent(cb: (event: string, args: string) => void): void {
+  hypr?.connect("event", (_h: any, event: string, args: string) => cb(event, args))
 }
 
-function luaStr(s: string): string {
+// ── Runtime config / dispatch ────────────────────────────────────────────────
+// Hyprland reads a Lua config (hyprland.lua): `hyprctl eval` runs Lua, and
+// `hyprctl dispatch` takes Lua (hl.dsp.*) dispatcher expressions. Everything is
+// argv — no shell. On the GDK fallback the setters are no-ops and the queries
+// reject.
+
+export function luaStr(s: string): string {
   return `"${s.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\n/g, "\\n")}"`
 }
 
@@ -142,25 +136,46 @@ function luaValue(v: string | number | boolean): string {
   return luaStr(v)
 }
 
+function noHypr(): Promise<never> {
+  return Promise.reject(new Error("Hyprland is not running"))
+}
+
+// Run a Lua chunk in the compositor; resolves to hyprctl's trimmed reply.
+export async function hyprEval(lua: string): Promise<string> {
+  if (!hypr) return noHypr()
+  // A leading "do end" stops a chunk that starts with "--" being read as a flag.
+  return (await execAsync(["hyprctl", "eval", lua.startsWith("-") ? "do end\n" + lua : lua])).trim()
+}
+
+// hyprJson("monitors", "all") → parsed `hyprctl monitors all -j`.
+export async function hyprJson(...args: string[]): Promise<any> {
+  if (!hypr) return noHypr()
+  return JSON.parse(await execAsync(["hyprctl", ...args, "-j"]))
+}
+
 // hyprSetOption("general:col.active_border", "rgb(ff0000)") — keyword-style key,
 // ':' and '.' both nest (→ hl.config({ general = { col = { active_border = … } } })).
 export async function hyprSetOption(key: string, value: string | number | boolean): Promise<void> {
   if (!hypr) return
-  if (await hyprConfigIsLua()) {
-    const parts = key.split(/[:.]/)
-    const last = parts.pop()!
-    const expr = parts.map(p => `${p} = { `).join("") + `${last} = ${luaValue(value)}` + " }".repeat(parts.length)
-    await execAsync(["hyprctl", "eval", `hl.config({ ${expr} })`])
-  } else {
-    await execAsync(["hyprctl", "keyword", key, String(value)])
-  }
+  const parts = key.split(/[:.]/)
+  const last = parts.pop()!
+  const expr = parts.map(p => `${p} = { `).join("") + `${last} = ${luaValue(value)}` + " }".repeat(parts.length)
+  await hyprEval(`hl.config({ ${expr} })`)
 }
 
-// hyprDispatch("exit", "hl.dsp.exit()") — legacy args vs Lua dispatcher expression.
-export async function hyprDispatch(legacy: string, lua: string): Promise<void> {
+// hyprDispatch("hl.dsp.exit()") — a Lua dispatcher expression.
+export async function hyprDispatch(lua: string): Promise<void> {
   if (!hypr) return
-  if (await hyprConfigIsLua()) await execAsync(["hyprctl", "dispatch", lua])
-  else await execAsync(["hyprctl", "dispatch", ...legacy.split(" ")])
+  await execAsync(["hyprctl", "dispatch", lua])
+}
+
+export async function hyprSetCursor(theme: string, size: number): Promise<void> {
+  if (!hypr) return
+  await execAsync(["hyprctl", "setcursor", theme, String(size)])
+}
+
+export function exitSession(): void {
+  hyprDispatch("hl.dsp.exit()").catch((e) => printerr(`compositor: exit failed: ${e}`))
 }
 
 // ── Workspaces ───────────────────────────────────────────────────────────────
@@ -188,7 +203,7 @@ export function onWorkspacesChanged(cb: () => void): () => void {
 }
 
 export function focusWorkspace(id: number): void {
-  hyprDispatch(`workspace ${id}`, `hl.dsp.focus({ workspace = ${id} })`).catch(() => {})
+  hyprDispatch(`hl.dsp.focus({ workspace = ${id} })`).catch(() => {})
 }
 
 // Workspace switch animation direction. animations.lua sets the default
@@ -196,15 +211,10 @@ export function focusWorkspace(id: number): void {
 // every config reload.
 export function setWorkspaceSlide(vertical: boolean): void {
   if (!hypr) return
-  hyprConfigIsLua().then((lua) => {
-    const style = vertical ? "slidevert" : "slide"
-    const cmd = lua
-      ? ["hyprctl", "eval", `hl.animation({ leaf = "workspaces", enabled = true, speed = 3, bezier = "workIn", style = "${style}" })`]
-      : ["hyprctl", "keyword", "animation", `workspaces,1,3,workIn,${style}`]
-    return execAsync(cmd)
-  }).catch(() => {})
+  const style = vertical ? "slidevert" : "slide"
+  hyprEval(`hl.animation({ leaf = "workspaces", enabled = true, speed = 3, bezier = "workIn", style = "${style}" })`).catch(() => {})
 }
 
 export function onConfigReloaded(cb: () => void): void {
-  hypr?.connect("event", (_h: any, event: string) => { if (event === "configreloaded") cb() })
+  onCompositorEvent((event) => { if (event === "configreloaded") cb() })
 }

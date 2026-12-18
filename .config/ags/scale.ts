@@ -16,7 +16,7 @@
 // *smallest* connected monitor's factor) plus, for every other monitor size, a
 // copy of the px-bearing rules scaled for it and scoped to a window class
 // (`.ui-u169` etc.). Each AGS window carries the class of the monitor it's on
-// (trackWindowScale), so a sidebar on a 4K TV is sized for the TV while the
+// (trackWindowScale), so a bar on a 4K TV is sized for the TV while the
 // laptop's stays laptop-sized. JS px() values use `U` unless built inside withU().
 
 import { getMonitors, getFocusedMonitor, gdkIndexFor, type MonitorInfo } from "./compositor"

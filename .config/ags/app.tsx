@@ -15,6 +15,7 @@ import FrameBar from "./components/FrameBar"
 import ShieldBar from "./components/ShieldBar"
 import NanosuitBar from "./components/NanosuitBar"
 import PlannerWindow from "./components/PlannerWindow"
+import { startTaskNotifier } from "./components/Planner"
 import DestinationWindow from "./components/DestinationWindow"
 import GalaxyWindow from "./components/GalaxyWindow"
 import { galaxyFocus } from "./components/GalaxyOverlay"
@@ -126,6 +127,7 @@ app.start({
   main() {
     initTheme()
     startPowerAuto()   // unplugged → Power Saver + GPU ECO, plugged in → restore
+    startTaskNotifier()   // planner "Up next" notifications, UI or not
 
     // GDK index of the focused monitor — overlays bind to this so they always
     // appear on the screen the user is looking at, not a hardcoded monitor 0.

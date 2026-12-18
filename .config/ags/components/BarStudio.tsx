@@ -3,6 +3,7 @@
 // Also: `ags request bar-style <frame|shield>`.
 
 import Gtk from "gi://Gtk?version=3.0"
+import { rgbaOf, LIGHT_FALLBACK } from "../colors"
 import { createRoot } from "gnim"
 import {
   barStyle, setBarStyle, type BarStyle,
@@ -17,18 +18,13 @@ const STYLES: { id: BarStyle, label: string, desc: string }[] = [
   { id: "nanosuit", label: "NANOSUIT", desc: "Suit HUD: mode tiles, suit energy, honeycomb workspaces" },
 ]
 
-function colorOf(w: Gtk.Widget, name: string, alpha = 1): [number, number, number, number] {
-  const [ok, c] = w.get_style_context().lookup_color(name)
-  return ok ? [c.red, c.green, c.blue, alpha] : [0.85, 0.85, 0.85, alpha]
-}
-
 // Miniature of each style inside a screen outline.
 function StyleDiagram(id: BarStyle) {
   const da = new Gtk.DrawingArea()
   da.set_size_request(px(200), px(110))
   da.connect("draw", (_w: any, cr: any) => {
     const W = da.get_allocated_width(), H = da.get_allocated_height()
-    const fg = (a: number) => cr.setSourceRGBA(...colorOf(da, "fg", a))
+    const fg = (a: number) => cr.setSourceRGBA(...rgbaOf(da, "fg", a, LIGHT_FALLBACK))
     const win = (x: number, y: number, w: number, h: number) => { cr.rectangle(x, y, w, h); fg(0.14); cr.fill() }
     if (id === "frame") {
       cr.setFillRule(1) // EVEN_ODD: band with a hole
@@ -41,19 +37,19 @@ function StyleDiagram(id: BarStyle) {
     } else if (id === "nanosuit") {
       // band across the top: tiles left, energy bar centre, panel right
       cr.rectangle(0, 0, W, 16); fg(0.18); cr.fill()
-      for (let i = 0; i < 3; i++) { cr.rectangle(5 + i * 13, 3, 11, 10); cr.setSourceRGBA(...colorOf(da, i === 1 ? "highlight" : "fg", i === 1 ? 0.9 : 0.4)); cr.fill() }
+      for (let i = 0; i < 3; i++) { cr.rectangle(5 + i * 13, 3, 11, 10); cr.setSourceRGBA(...rgbaOf(da, i === 1 ? "highlight" : "fg", i === 1 ? 0.9 : 0.4, LIGHT_FALLBACK)); cr.fill() }
       cr.moveTo(W * 0.32, 4); cr.lineTo(W * 0.7, 4); cr.lineTo(W * 0.68, 9); cr.lineTo(W * 0.3, 9); cr.closePath()
-      cr.setSourceRGBA(...colorOf(da, "highlight", 0.9)); cr.fill()
+      cr.setSourceRGBA(...rgbaOf(da, "highlight", 0.9, LIGHT_FALLBACK)); cr.fill()
       cr.rectangle(W * 0.78, 3, W * 0.2, 10); fg(0.4); cr.fill()
       win(4, 20, W - 8, H - 24)
     } else {
       const sw = W * 0.5, sx = (W - sw) / 2, sh = 9
       cr.moveTo(sx, 3); cr.lineTo(sx + sw, 3); cr.lineTo(sx + sw - sh, 3 + sh); cr.lineTo(sx + sh, 3 + sh); cr.closePath()
-      cr.setSourceRGBA(...colorOf(da, "accent", 0.85)); cr.fill()
+      cr.setSourceRGBA(...rgbaOf(da, "accent", 0.85, LIGHT_FALLBACK)); cr.fill()
       win(4, 18, W - 8, H - 22)
     }
     cr.rectangle(0.5, 0.5, W - 1, H - 1)
-    cr.setSourceRGBA(...colorOf(da, "fg_dim", 0.6))
+    cr.setSourceRGBA(...rgbaOf(da, "fg_dim", 0.6, LIGHT_FALLBACK))
     cr.setLineWidth(1)
     cr.stroke()
     return false

@@ -8,15 +8,15 @@
 
 import app from "ags/gtk3/app"
 import { Astal } from "ags/gtk3"
-import { execAsync } from "ags/process"
 import { readFile, writeFile } from "ags/file"
 import cairo from "cairo"
 import GLib from "gi://GLib"
 import Gdk from "gi://Gdk?version=3.0"
 import Gtk from "gi://Gtk?version=3.0"
-import { displaysVisible, setDisplaysVisible, displaysPlacement } from "../state"
+import { rgbaOf } from "../colors"
+import { displaysVisible, setDisplaysVisible, displaysOpens } from "../state"
 import { makeClip } from "../flyout"
-import { hyprConfigIsLua } from "../compositor"
+import { hyprEval, hyprJson, luaStr } from "../compositor"
 import { px } from "../scale"
 import { createRoot } from "gnim"
 
@@ -134,10 +134,6 @@ function normalize(mons: Mon[]) {
 
 // ── Hyprland I/O ─────────────────────────────────────────────────────────────
 
-function luaStr(s: string): string {
-  return `"${s.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`
-}
-
 function monitorLua(m: Mon): string {
   if (!m.enabled) return `hl.monitor({ output = ${luaStr(m.name)}, disabled = true })`
   const scale = Number(m.scale.toFixed(6))
@@ -182,14 +178,6 @@ function renderLuaFile(mons: Mon[], allSaved: Record<string, SavedMon>, ws: Reco
   return lines.join("\n") + "\n"
 }
 
-async function hyprEval(chunk: string): Promise<string> {
-  return (await execAsync(["hyprctl", "eval", chunk])).trim()
-}
-
-async function hyprJson(what: string): Promise<any> {
-  return JSON.parse(await execAsync(["hyprctl", what, "-j"]))
-}
-
 function loadSaved(): Saved {
   try {
     const s = JSON.parse(readFile(JSON_PATH) || "{}")
@@ -204,7 +192,7 @@ function readOr(path: string): string | null {
 }
 
 async function probeMonitors(): Promise<Mon[]> {
-  const raw: any[] = JSON.parse(await execAsync(["hyprctl", "monitors", "all", "-j"]))
+  const raw: any[] = await hyprJson("monitors", "all")
   const saved = loadSaved().monitors
   return raw.map((r) => {
     const modes: string[] = (r.availableModes ?? []).map((s: string) => s.replace(/Hz$/, ""))
@@ -288,10 +276,7 @@ export function DisplayLayout(embed = false) {
     }
   }
 
-  function color(name: string, alpha = 1): [number, number, number, number] {
-    const [ok, c] = canvas.get_style_context().lookup_color(name)
-    return ok ? [c.red, c.green, c.blue, alpha] : [0.6, 0.7, 0.8, alpha]
-  }
+  const color = (name: string, alpha = 1) => rgbaOf(canvas, name, alpha, [0.6, 0.7, 0.8])
 
   function roundRect(cr: any, x: number, y: number, w: number, h: number, r: number) {
     cr.newSubPath()
@@ -594,10 +579,6 @@ export function DisplayLayout(embed = false) {
   }
 
   async function apply() {
-    if (!(await hyprConfigIsLua())) {
-      setStatus("NEEDS THE LUA CONFIG (hyprland.lua)")
-      return
-    }
     try {
       const live = await probeMonitors()
       undo = { mons: live, pins: await probeWorkspaces(), lua: readOr(LUA_PATH), json: readOr(JSON_PATH) }
@@ -767,7 +748,7 @@ export default function DisplayLayoutWindow(gdkMonitor: number | any) {
       name="displays"
       namespace="displays"
       visible={displaysVisible}
-      monitor={displaysPlacement.as((p) => p.monitor ?? focusedMonitor())}
+      monitor={displaysOpens.as(focusedMonitor)}
       anchor={TOP | LEFT | BOTTOM | RIGHT}
       exclusivity={Astal.Exclusivity.IGNORE}
       keymode={Astal.Keymode.EXCLUSIVE}

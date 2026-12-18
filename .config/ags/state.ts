@@ -1,7 +1,6 @@
 import { createState } from "ags"
 import { readFile, writeFile } from "ags/file"
 import GLib from "gi://GLib"
-import { CENTERED, type Placement } from "./flyout"
 
 // Persisted UI state — survives AGS restart / reboot. Lives in the XDG state
 // dir (machine-local), NOT the config dir, which is a symlink into the dotfiles
@@ -87,7 +86,7 @@ export const [pendingChangeRequests, setPendingChangeRequests] = createState(0)
 export const [syncDialogVisible, setSyncDialogVisible] = createState(false)
 
 // ── Bar style (Settings → Bar Studio) ───────────────────────────────────────
-// frame:   Sumi-style band round the desktop + left rail (no page sidebar)
+// frame:   Sumi-style band round the desktop + left rail
 // shield:  Halo-themed top bar: three pills, workspace compass in the centre
 // nanosuit: suit-HUD strip (mode tiles, suit energy, honeycomb workspaces)
 export type BarStyle = "frame" | "shield" | "nanosuit"
@@ -137,20 +136,20 @@ export const [shieldPanel, setShieldPanel] = createState<ShieldPanel>(null)
 // Bluetooth manager overlay visibility state
 export const [bluetoothWindowVisible, setBluetoothWindowVisible] = createState(false)
 
-// Which monitor each overlay opens on (CENTERED = the focused one). Always a
-// fresh object so the window's monitor binding re-evaluates on every open.
-export const [bluetoothPlacement, setBluetoothPlacement] = createState<Placement>(CENTERED)
-export const [displaysPlacement, setDisplaysPlacement] = createState<Placement>(CENTERED)
+// Bumped on every open so the overlay's monitor binding re-reads the focused
+// monitor then (and only then — not while it closes).
+export const [bluetoothOpens, setBluetoothOpens] = createState(0)
+export const [displaysOpens, setDisplaysOpens] = createState(0)
 
-export function toggleBluetoothWindow(placement: Placement = CENTERED) {
+export function toggleBluetoothWindow() {
   if (bluetoothWindowVisible.get()) return setBluetoothWindowVisible(false)
-  setBluetoothPlacement({ ...placement })
+  setBluetoothOpens(bluetoothOpens.get() + 1)
   setBluetoothWindowVisible(true)
 }
 
-export function toggleDisplays(placement: Placement = CENTERED) {
+export function toggleDisplays() {
   if (displaysVisible.get()) return setDisplaysVisible(false)
-  setDisplaysPlacement({ ...placement })
+  setDisplaysOpens(displaysOpens.get() + 1)
   setDisplaysVisible(true)
 }
 

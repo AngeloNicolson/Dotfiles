@@ -17,6 +17,9 @@ export type ThemeColorName = typeof THEME_COLOR_NAMES[number]
 export type Palette = Record<ThemeColorName, RGB>
 
 const FALLBACK: RGB = [0.05, 0.05, 0.05]
+// For foreground-ish drawings (previews, graphs) that should stay visible if a
+// colour is ever missing.
+export const LIGHT_FALLBACK: RGB = [0.85, 0.85, 0.85]
 
 export function rgbOf(w: Gtk.Widget, name: string, fallback: RGB = FALLBACK): RGB {
   const [ok, c] = w.get_style_context().lookup_color(name)

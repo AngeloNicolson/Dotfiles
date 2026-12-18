@@ -8,12 +8,6 @@
 import Gtk from "gi://Gtk?version=3.0"
 import Gdk from "gi://Gdk?version=3.0"
 
-export interface Placement {
-  monitor: number | null  // GDK index; null = follow the focused monitor
-}
-
-export const CENTERED: Placement = { monitor: null }
-
 export function makeClip(panel: Gtk.Widget): Gtk.ScrolledWindow {
   const clip = new Gtk.ScrolledWindow({
     hscrollbar_policy: Gtk.PolicyType.NEVER,

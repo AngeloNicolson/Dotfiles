@@ -27,6 +27,7 @@ import Gio from "gi://Gio"
 import Gdk from "gi://Gdk?version=3.0"
 import Gtk from "gi://Gtk?version=3.0"
 import { SETTINGS_PAGE_IDS } from "./SettingsWindow"
+import { BAR_STYLES } from "../state"
 
 export const [cmdlineVisible, setCmdlineVisible] = createState(false)
 export function toggleCmdline() { setCmdlineVisible(!cmdlineVisible.get()) }
@@ -165,7 +166,7 @@ function completions(text: string): [number, string[]] {
   if (cmd === "e" || cmd === "edit") return [start, pathCompletions(last)]
   if (cmd === "theme" && words.length === 2) return [start, themeNames().filter((t) => t.startsWith(last))]
   if ((cmd === "bar" || cmd === "bar-style") && words.length === 2)
-    return [start, ["sidebar", "frame", "shield"].filter((t) => t.startsWith(last))]
+    return [start, BAR_STYLES.filter((t) => t.startsWith(last))]
   if ((cmd === "settings" || cmd === "toggle-settings") && words.length === 2)
     return [start, SETTINGS_PAGE_IDS.filter((p) => p.startsWith(last))]
   return [start, []]

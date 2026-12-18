@@ -9,8 +9,7 @@
 //   gg / G     first / last row
 //   on a scroll area registered with navScroll (the planner's day), j / k
 //   scroll it; past its top / bottom they move on to the next control
-//   Enter/Space  GTK activates the focused button; widgets that are not
-//              buttons (an event tile, say) register with navActivate
+//   Enter/Space  GTK activates the focused button
 // The focused control is scrolled into view inside its ScrolledWindow.
 
 import Gtk from "gi://Gtk?version=3.0"
@@ -18,15 +17,9 @@ import Gdk from "gi://Gdk?version=3.0"
 import { px } from "../scale"
 import { markFocusCard } from "./glass"
 
-const activators = new WeakMap<Gtk.Widget, () => void>()
 const adjusters = new WeakMap<Gtk.Widget, (dir: 1 | -1) => void>()
 const scrollers = new WeakMap<Gtk.Widget, () => number>()
 
-// Make a non-button widget reachable with hjkl; Enter / Space runs `fn`.
-export function navActivate(w: Gtk.Widget, fn: () => void) {
-  w.set_can_focus(true)
-  activators.set(w, fn)
-}
 // Make a widget reachable with hjkl; h / l run `fn(-1)` / `fn(1)`.
 export function navAdjust(w: Gtk.Widget, fn: (dir: 1 | -1) => void) {
   w.set_can_focus(true)
@@ -44,7 +37,7 @@ export interface NavItem { w: Gtk.Widget, x: number, y: number, width: number, h
 export const isTyping = (w: any) => w instanceof Gtk.Entry || w instanceof Gtk.TextView
 const isControl = (w: any) =>
   w instanceof Gtk.Button || w instanceof Gtk.Switch || w instanceof Gtk.Range || w instanceof Gtk.ComboBox
-  || activators.has(w) || adjusters.has(w) || scrollers.has(w)
+  || adjusters.has(w) || scrollers.has(w)
 
 // Arrow keys behave as hjkl.
 export const ARROWS: Record<number, number> = {
@@ -152,11 +145,7 @@ export function spatialNav(root: () => Gtk.Widget | null, opts: NavOptions = {})
       else if (opts.onEdge?.(k)) return true
       return true
     }
-    if (activate) {
-      const fn = activators.get(it.w)
-      if (fn) { fn(); return true }
-      return false   // GTK activates the focused control itself
-    }
+    if (activate) return false   // GTK activates the focused control itself
     const rows = rowsOf(list)
     const r = rows.findIndex((row) => row.includes(it))
     const c = rows[r].indexOf(it)

@@ -1,9 +1,10 @@
 import { createState } from "ags"
-import { createPoll } from "ags/time"
 import { execAsync } from "ags/process"
 import { writeFile, readFile } from "ags/file"
 import { type Accessor } from "gnim"
 import GLib from "gi://GLib"
+import caps from "../capabilities"
+import { readText } from "../fsutil"
 import Gtk from "gi://Gtk"
 
 const TEMP_MIN = 2500
@@ -212,13 +213,19 @@ export function applyProfile(key: string) {
   persistSettings()
 }
 
-const brightness = createPoll(1, 1000, () => {
-  return execAsync("brightnessctl -c backlight get")
-    .then((cur) => execAsync("brightnessctl -c backlight max").then((max) => parseInt(cur) / parseInt(max)))
-    .catch(() => 1)
-})
+// Panel brightness, read straight from sysfs. Polled only while the Colour
+// controls are on screen (brightness keys change it behind our back).
+const [brightness, setBrightnessState] = createState(1)
+function readBrightness() {
+  if (!caps.backlight) return
+  const cur = parseInt(readText(`${caps.backlight}/brightness`))
+  const max = parseInt(readText(`${caps.backlight}/max_brightness`))
+  if (max > 0 && Number.isFinite(cur)) setBrightnessState(cur / max)
+}
 function setBrightness(val: number) {
-  execAsync(`brightnessctl -c backlight set ${Math.round(val * 100)}%`).catch(() => {})
+  if (!caps.backlight) return
+  const dev = caps.backlight.split("/").pop()!
+  execAsync(["brightnessctl", "-d", dev, "set", `${Math.round(val * 100)}%`]).catch(() => {})
 }
 
 // ── Settings → Display → Colour: glass cards with slider rows.
@@ -276,7 +283,7 @@ export function ColourSettings(): Gtk.Widget {
   const noRelay = relayAvailable.as((a) => !a)
   const relayTip = "Needs hyprsunset running"
   const pct = (v: number) => `${Math.round(v * 100)}%`
-  return (
+  const widget = (
     <box vertical name="st-colour">
       {card("PRESET",
         <box name="st-kv"><label name="st-kv-key" label="Profile" xalign={0} hexpand />{pills}</box> as Gtk.Widget)}
@@ -291,4 +298,11 @@ export function ColourSettings(): Gtk.Widget {
         row("Blue", RGB_MIN, RGB_MAX, 0.01, rgbB, setBChannel, pct))}
     </box>
   ) as Gtk.Widget
+  let poll = 0
+  widget.connect("map", () => {
+    readBrightness()
+    if (!poll) poll = GLib.timeout_add(GLib.PRIORITY_LOW, 1000, () => { readBrightness(); return GLib.SOURCE_CONTINUE })
+  })
+  widget.connect("unmap", () => { if (poll) { GLib.source_remove(poll); poll = 0 } })
+  return widget
 }

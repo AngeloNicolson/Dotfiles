@@ -16,6 +16,7 @@
 import app from "ags/gtk3/app"
 import { Astal } from "ags/gtk3"
 import Gtk from "gi://Gtk?version=3.0"
+import { rgbaOf } from "../colors"
 import cairo from "cairo"
 import { frameConfig } from "../state"
 import { px } from "../scale"
@@ -23,11 +24,6 @@ import { panelAlpha } from "../theme"
 import { Clock, StatusGlyphs } from "./BarWidgets"
 import { passThrough } from "../layer"
 import { WorkspaceCompass } from "./ShieldBar"
-
-function colorOf(w: Gtk.Widget, name: string, alpha = 1): [number, number, number, number] {
-  const [ok, c] = w.get_style_context().lookup_color(name)
-  return ok ? [c.red, c.green, c.blue, alpha] : [0.05, 0.05, 0.05, alpha]
-}
 
 function roundedRect(cr: any, x: number, y: number, w: number, h: number, r: number) {
   r = Math.max(0, Math.min(r, w / 2, h / 2))
@@ -55,11 +51,11 @@ function Backdrop(gdkMonitor: number) {
     cr.setFillRule(cairo.FillRule.EVEN_ODD)
     cr.rectangle(0, 0, W, H)
     roundedRect(cr, rail, t, W - rail - t, H - 2 * t, r)
-    cr.setSourceRGBA(...colorOf(da, "bg_dark", a))
+    cr.setSourceRGBA(...rgbaOf(da, "bg_dark", a))
     cr.fill()
     // ink line round the hole
     roundedRect(cr, rail + 0.5, t + 0.5, W - rail - t - 1, H - 2 * t - 1, r)
-    cr.setSourceRGBA(...colorOf(da, "fg_dim", 0.25 * a))
+    cr.setSourceRGBA(...rgbaOf(da, "fg_dim", 0.25 * a))
     cr.setLineWidth(1)
     cr.stroke()
     return false
