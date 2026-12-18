@@ -49,10 +49,10 @@
       ],
       "AbsoluteModeSettings": {
         "Display": {
-          "Width": 3840,
-          "Height": 2160,
-          "X": 1920,
-          "Y": 1080,
+          "Width": 2560,
+          "Height": 1600,
+          "X": 1280,
+          "Y": 1880,
           "Rotation": 0.0
         },
         "Tablet": {
