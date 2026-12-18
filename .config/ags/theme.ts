@@ -1122,7 +1122,8 @@ const STATIC_CSS = `
     #st-disk-btn #st-disk { margin-bottom: 0; }
     #st-free { font-size: 13px; color: @yellow; }
     #st-list { font-size: 12px; color: @fg_dim; margin: 2px 0 8px 0; }
-    #st-status { font-size: 13px; color: @fg_dim; margin: 0 0 12px 2px; }
+    #st-status { font-size: 13px; color: @fg_dim; margin: 0 0 10px 0; }
+    #st-kv #st-pills #st-net-meta { margin-left: 12px; }
     #st-disk-name {
       font-size: 13px;
       color: @fg_bright;
