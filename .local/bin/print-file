@@ -1,0 +1,56 @@
+#!/bin/bash
+# print-file [-n copies] [file ...]
+# Print PDFs / JPEGs on the USB printer by sending JPEG pages straight to it
+# over IPP (ipp-usb, localhost:60000). With no file: the newest PDF in ~/Downloads.
+#
+# Why not plain `lp`: the Canon PIXMA TR160 aborts every job CUPS renders for
+# it (PDF -> PWG raster, "aborted-by-system", 0 pages), but prints JPEG sent
+# directly. pdftocairo (poppler) renders each page, ipptool (cups) submits it.
+# Other file types fall back to `lp`. Override the printer with PRINTER_URI.
+
+set -euo pipefail
+
+URI="${PRINTER_URI:-ipp://localhost:60000/ipp/print}"
+copies=1
+if [[ "${1:-}" == "-n" ]]; then copies="${2:?-n needs a number}"; shift 2; fi
+[[ "$copies" =~ ^[1-9][0-9]?$ ]] || { echo "copies must be 1-99" >&2; exit 2; }
+
+if [[ $# -eq 0 ]]; then
+    newest="$(ls -t "$HOME"/Downloads/*.pdf 2>/dev/null | head -n1 || true)"
+    [[ -n "$newest" ]] || { echo "no PDF in ~/Downloads" >&2; exit 1; }
+    set -- "$newest"
+fi
+
+for tool in pdftocairo ipptool; do
+    command -v "$tool" >/dev/null || { echo "$tool missing (poppler / cups) — ./install.sh packages" >&2; exit 1; }
+done
+
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+
+send_jpeg() {
+    local i
+    for ((i = 0; i < copies; i++)); do
+        ipptool -q -f "$1" -d filetype=image/jpeg "$URI" print-job.test \
+            || { echo "printer refused the job (is it on and plugged in?)" >&2; return 1; }
+    done
+}
+
+sent=0
+for file in "$@"; do
+    [[ -f "$file" ]] || { echo "not a file: $file" >&2; exit 1; }
+    case "${file,,}" in
+        *.pdf)
+            rm -f "$tmp"/page*
+            pdftocairo -jpeg -r 300 "$file" "$tmp/page"
+            for page in $(ls "$tmp"/page*.jpg | sort -V); do
+                send_jpeg "$page"; sent=$((sent + 1))
+            done ;;
+        *.jpg|*.jpeg)
+            send_jpeg "$file"; sent=$((sent + 1)) ;;
+        *)
+            lp -n "$copies" "$file" >/dev/null; sent=$((sent + 1)) ;;
+    esac
+done
+
+echo "sent $sent page(s) x$copies: $(basename "$1")$([[ $# -gt 1 ]] && echo " +$(($# - 1)) more")"

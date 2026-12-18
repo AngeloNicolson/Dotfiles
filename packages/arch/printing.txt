@@ -1,0 +1,9 @@
+# Printing: CUPS + driverless printers (IPP Everywhere / AirPrint).
+# ipp-usb makes USB printers (e.g. Canon PIXMA TR160) answer on localhost:60000
+# so no vendor driver is needed; Ghostscript turns PDFs into printer raster.
+# poppler: print-file renders PDF pages to JPEG (the TR160 aborts CUPS raster).
+cups
+cups-filters
+ghostscript
+ipp-usb
+poppler

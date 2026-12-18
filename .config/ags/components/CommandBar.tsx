@@ -4,6 +4,7 @@
 //   :settings [page]   :wall   :theme <name>   :bar <style>   … every `ags request` command
 //   :!prog args        run a program with no terminal (argv only, no shell)
 //   :e <path>          open a file in nvim (foot)
+//   :print [file]      print a PDF/JPEG (print-file); Tab lists ~/Downloads PDFs, newest first
 //   :q                 close
 //
 // Keys — INSERT (default): Enter run · Tab/S-Tab complete · ↑↓ / C-p C-n history ·
@@ -52,7 +53,7 @@ const ALIASES: Record<string, string[]> = {
   "vol+": ["audio-up"],
   "vol-": ["audio-down"],
 }
-const BUILTINS = ["q", "quit", "e", "edit", "help", "!"]
+const BUILTINS = ["q", "quit", "e", "edit", "print", "help", "!"]
 
 // ── Shell policy ──
 const ROOT_TOOLS = new Set(["sudo", "doas", "su", "pkexec", "run0"])
@@ -128,6 +129,21 @@ function pathCompletions(partial: string): string[] {
   } catch { return [] }
 }
 
+// Quick picks for :print — PDFs in ~/Downloads, newest first, as ~/Downloads/<name>.
+function downloadPdfs(): string[] {
+  try {
+    const dir = Gio.File.new_for_path(GLib.get_home_dir() + "/Downloads")
+    const it = dir.enumerate_children("standard::name,time::modified", Gio.FileQueryInfoFlags.NONE, null)
+    const out: [string, number][] = []
+    let info
+    while ((info = it.next_file(null))) {
+      const n = info.get_name()
+      if (n.toLowerCase().endsWith(".pdf")) out.push([n, info.get_attribute_uint64("time::modified")])
+    }
+    return out.sort((a, b) => b[1] - a[1]).slice(0, 30).map(([n]) => "~/Downloads/" + n)
+  } catch { return [] }
+}
+
 // Candidates for the word under completion. Returns [start index of the word, matches].
 function completions(text: string): [number, string[]] {
   const words = text.split(" ")
@@ -139,6 +155,13 @@ function completions(text: string): [number, string[]] {
     return [start, all.filter((c) => c.startsWith(last))]
   }
   const cmd = words[0]
+  // :print takes one path that may contain spaces: complete everything after "print ".
+  if (cmd === "print") {
+    const arg = text.slice(6)
+    if (!arg || "~/Downloads/".startsWith(arg) || arg.startsWith("~/Downloads/"))
+      return [6, downloadPdfs().filter((f) => f.startsWith(arg))]
+    return [6, pathCompletions(arg)]
+  }
   if (cmd === "e" || cmd === "edit") return [start, pathCompletions(last)]
   if (cmd === "theme" && words.length === 2) return [start, themeNames().filter((t) => t.startsWith(last))]
   if ((cmd === "bar" || cmd === "bar-style") && words.length === 2)
@@ -346,8 +369,15 @@ export default function CommandBarWindow(gdkMonitor: number | any) {
       } catch (e: any) { say({ ok: false, text: String(e?.message ?? e) }) }
       return
     }
+    if (head === "print") {
+      const file = rest.join(" ")
+      setMode("RUNNING")
+      say({ ok: true, text: `printing ${file ? GLib.path_get_basename(expandHome(file)) : "newest PDF in ~/Downloads"}…` })
+      runShell(file ? `print-file ${GLib.shell_quote(expandHome(file))}` : "print-file", finish)
+      return
+    }
     if (head === "help") {
-      say({ ok: true, text: ":settings [page]  :wall  :theme <name>  :bar <style>  :!prog args  :e <path>  :q   (Tab lists all)" })
+      say({ ok: true, text: ":settings [page]  :wall  :theme <name>  :bar <style>  :!prog args  :e <path>  :print [file]  :q   (Tab lists all)" })
       return
     }
     const argv = ALIASES[head] ? [...ALIASES[head], ...rest] : [head, ...rest]
