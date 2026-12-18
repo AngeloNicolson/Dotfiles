@@ -4,18 +4,21 @@ Unified theme management for consistent colors across all applications.
 
 ## Usage
 
-Apply a theme:
+Switch themes from the AGS theme picker (CORE page, SUPER+W carousel) or:
 ```bash
-./apply-theme.sh mech
-./apply-theme.sh halo
-./apply-theme.sh halloween
+ags request theme mech
+ags request theme halo
+ags request theme halloween
 ```
 
-The current theme is stored in `.current` and automatically applied to:
-- **Foot** - Terminal emulator colors
-- **GTK** - System theme, icons, cursor
-- **Hyprland** - Window borders, gaps, rounding
-- **Neovim** - Colorscheme (auto-synced on startup)
+AGS (`ags/theme.ts`) does most of the switch: shell CSS, foot colours
+(`~/.config/foot/colors.ini`), GTK gsettings, `hypr/custom/theme.lua`, the
+Firefox chrome, and `.current`. It then runs `apply-theme.sh <name>`, which
+handles what is left: dunst colours, recolouring open foot terminals (OSC
+escapes), repainting TUIs and keyboard lighting. Run `apply-theme.sh` by hand
+only to re-trigger those hooks — it does not switch the theme.
+
+Neovim watches `.current` and reloads its colorscheme live.
 
 ## Theme Files
 
@@ -93,16 +96,12 @@ CSS uses `@highlight`, `@highlight_fg`, `@glass_panel`, `@glass_card`,
 
 1. Copy an existing theme JSON file
 2. Modify colors and settings
-3. Create matching Neovim colorscheme in `~/.config/nvim/colors/`
-4. Update colorscheme map in `~/.config/nvim/lua/plugins/themesetup.lua`
+3. Neovim needs nothing: `colors/system.lua` builds a scheme from the JSON
+   palette. Only for a hand-made scheme, add it to `~/.config/nvim/colors/`
+   and to the map in `~/.config/nvim/lua/plugins/themesetup.lua`
 
 ## Neovim Integration
 
-Neovim automatically detects the current theme by reading `.current` file.
-
-After changing theme, reload in Neovim:
-```vim
-:ReloadSystemTheme
-```
-
-Or restart Neovim to apply changes.
+Neovim reads `.current` at startup and watches it, so a theme switch recolours
+running instances automatically. `:ReloadSystemTheme` forces a reload (e.g.
+after editing a theme's JSON palette without switching).
