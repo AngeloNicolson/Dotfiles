@@ -3,7 +3,7 @@
 # Usage: apply-theme.sh <theme-name>
 #
 # The AGS theme switcher (ags/theme.ts applyTheme — CORE page, SUPER+W carousel,
-# `ags request theme <name>`) writes the shell CSS, foot.ini, GTK gsettings,
+# `ags request theme <name>`) writes the shell CSS, foot/colors.ini, GTK gsettings,
 # hypr/custom/theme.lua (+ live hyprctl eval), the Firefox chrome and
 # themes/.current itself, then runs this script (ThemeSelector.tsx) for what
 # is left: dunst colours and the live-reload hooks for running apps.
@@ -47,16 +47,34 @@ fi
 
 # --- Live reload running apps ---
 
-echo "  Reloading foot..."
-killall -USR1 foot 2>/dev/null
+# foot has no config reload (since 1.23 SIGUSR1 only toggles colors-dark/light),
+# so recolour open terminals with OSC 4/10/11 written to the tty of every
+# foot child (works through tmux too: its client runs on that tty). New
+# terminals read ~/.config/foot/colors.ini, which theme.ts has already written.
+echo "  Recolouring open foot terminals..."
+FOOT_COLORS="$HOME/.config/foot/colors.ini"
+if [[ -f "$FOOT_COLORS" ]]; then
+  osc=$(awk -F= '
+    /^\[/ { sect = $0; next }
+    sect != "[colors-dark]" { next }
+    { gsub(/[ \t]/, "", $1); gsub(/[ \t]|#.*/, "", $2) }
+    $1 == "foreground" { printf "\033]10;#%s\033\\", $2 }
+    $1 == "background" { printf "\033]11;#%s\033\\", $2 }
+    $1 ~ /^regular[0-7]$/ { printf "\033]4;%d;#%s\033\\", substr($1, 8),     $2 }
+    $1 ~ /^bright[0-7]$/  { printf "\033]4;%d;#%s\033\\", substr($1, 7) + 8, $2 }
+  ' "$FOOT_COLORS")
+  declare -A seen=()
+  for foot_pid in $(pgrep -u "$UID" -x foot); do
+    for child in $(pgrep -P "$foot_pid"); do
+      tty=$(readlink "/proc/$child/fd/0" 2>/dev/null) || continue
+      [[ $tty == /dev/pts/* && -O $tty && -z ${seen[$tty]} ]] || continue
+      seen[$tty]=1
+      printf '%s' "$osc" > "$tty" 2>/dev/null
+    done
+  done
+fi
 
-# nvim's server socket is a flat file: $XDG_RUNTIME_DIR/nvim.<pid>.0
-# (older builds: /tmp/nvim.<user>/<random>/nvim.<pid>.0)
-echo "  Reloading nvim..."
-for sock in "${XDG_RUNTIME_DIR:-/tmp}"/nvim.*.0 /tmp/nvim.*/*/nvim.*.0; do
-  [[ -S "$sock" ]] || continue
-  nvim --server "$sock" --remote-send '<Cmd>ReloadSystemTheme<CR>' 2>/dev/null
-done
+# nvim needs no hook: themesetup.lua watches ~/.config/themes/.current.
 
 echo "  Repainting TUIs..."
 for app in ncmpcpp grimoire candor; do
