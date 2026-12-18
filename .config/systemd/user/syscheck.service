@@ -1,0 +1,11 @@
+[Unit]
+Description=Check for reclaimable disk space (syscheck, report only)
+Documentation=file://%h/.local/bin/syscheck
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/syscheck --notify
+# Background chore: never competes with the session for CPU or disk.
+Nice=19
+CPUSchedulingPolicy=idle
+IOSchedulingClass=idle

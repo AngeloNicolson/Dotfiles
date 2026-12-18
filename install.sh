@@ -48,6 +48,7 @@ COMPONENTS=(
     "neovim|y|Neovim: editor with LSP/Treesitter, plugins pinned by lazy-lock.json"
     "tmux|y|Tmux: multiplexer with powerline + tpm plugins"
     "zathura|y|Zathura: PDF viewer"
+    "maintenance|y|Maintenance: syscheck reports reclaimable disk space (orphans, package cache, containers, caches) once per login, shown in Settings → Storage"
     "printing|y|Printing: CUPS + driverless USB/network printers (ipp-usb, Ghostscript), USB printer added automatically"
     "media|y|Media: mpv, live video wallpapers (mpvpaper), cava visualiser, pavucontrol"
     "display|y|Display controls: colour temperature/gamma (wl-gammarelay), shaders (hyprshade)"
@@ -701,6 +702,8 @@ mod_services() {
     #                                  plan changes (+ once at login) — only where the
     #                                  `companion` tool is installed (built from its own repo)
     #   keyboard-reactive.service      Omen Max 16 only (machine profile)
+    #   syscheck.timer                 once per login: reclaimable-space report for
+    #                                  Settings → Storage (maintenance component)
     #   lore-rerank.socket             opt-in: Lore's GPU reranker, started on demand and stopped after
     #                                  10 idle minutes; needs a CUDA llama-server in ~/.local/share/lore/llama
     #                                  and the model in ~/.local/share/lore/models
@@ -709,6 +712,7 @@ mod_services() {
     # enabled set comes from this list, never from another machine's links.
     local -a units=(bluetooth-autoconnect.service lore-reindex.timer docs-refresh.timer)
     command -v companion &>/dev/null && units+=(companion-remind.path companion-remind.service)
+    chosen maintenance && units+=(syscheck.timer)
     is_omen && units+=(keyboard-reactive.service)
     local svc
     for svc in "${units[@]}"; do
@@ -1256,7 +1260,7 @@ mod_doctor() {
     done
     # Component binaries: required only if the component was chosen
     local cid cbin
-    for cid in lockscreen:hyprlock idle:hypridle neovim:nvim tmux:tmux zathura:zathura printing:lp media:mpv display:hyprshade; do
+    for cid in lockscreen:hyprlock idle:hypridle neovim:nvim tmux:tmux zathura:zathura printing:lp maintenance:syscheck media:mpv display:hyprshade; do
         cbin="${cid#*:}"; cid="${cid%%:*}"
         if chosen "$cid"; then
             command -v "$cbin" &>/dev/null && d_ok "$cbin ($cid)" || d_bad "$cbin missing but component '$cid' is on — run: ./install.sh packages"

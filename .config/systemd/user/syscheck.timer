@@ -1,0 +1,8 @@
+[Unit]
+Description=syscheck once per login (skips itself if the last report is under a day old)
+
+[Timer]
+OnStartupSec=5min
+
+[Install]
+WantedBy=timers.target

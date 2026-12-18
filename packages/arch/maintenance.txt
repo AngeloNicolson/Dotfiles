@@ -1,0 +1,3 @@
+# Maintenance: syscheck (Settings → Storage) reports reclaimable space at login.
+# paccache measures old package versions exactly (without it, the whole cache is reported).
+pacman-contrib
