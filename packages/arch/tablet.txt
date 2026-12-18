@@ -1,2 +1,5 @@
-# Wacom tablet support
+# Wacom tablet support. bc: the focus-follow mapping script
+# (hypr/scripts/tablet_map_focused.sh, enabled in custom/execs.lua) does its
+# area maths with it.
 opentabletdriver
+bc

@@ -1,6 +1,9 @@
 # Locked AUR package versions — generated from working system
-# Format: package=version
-# Update by running: ./install.sh lock
+# Format: package=version [sha256=<hex of the .pkg.tar.zst in the pkg-v1 release>]
+#   install.sh downloads ONLY <package>-<version>-<arch>.pkg.tar.zst from the
+#   release; with sha256= it also refuses a file whose hash differs. To add one:
+#   sha256sum ~/.cache/yay/<package>/<package>-<version>-*.pkg.tar.zst
+# Update by running: ./install.sh lock (keeps sha256 while the version is unchanged)
 aylurs-gtk-shell-git=3.1.2.r0.gbbee2f1-2
 libastal-meta=1-8
 mpvpaper=1.8-1

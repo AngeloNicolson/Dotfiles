@@ -1,3 +1,6 @@
 # Neovim editor + plugin tooling (plugins pinned by nvim/lazy-lock.json)
 neovim
 ripgrep
+tree-sitter-cli   # nvim-treesitter (main branch) compiles parsers with it
+yazi              # file manager, opened from nvim and the shell
+lazygit           # git TUI (nvim <leader>g, fish alias lg)
