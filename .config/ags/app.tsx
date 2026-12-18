@@ -26,7 +26,7 @@ import WorkspaceOsdWindow from "./components/WorkspaceOsd"
 import DisplayLayoutWindow from "./components/DisplayLayout"
 import BluetoothWindow from "./components/BluetoothWindow"
 import WallpaperCarouselWindow from "./components/WallpaperCarousel"
-import SettingsWindow from "./components/SettingsWindow"
+import SettingsWindow, { openStorageDrive } from "./components/SettingsWindow"
 import CommandBarWindow, { toggleCmdline, connectRegistry } from "./components/CommandBar"
 import { toggleHwMute, stepHwVolume } from "./components/AudioEQ"
 import { switchTheme } from "./components/ThemeSelector"
@@ -62,9 +62,10 @@ const commands: Record<string, (args: string[]) => string> = {
     toggleWallpapers()
     return "wallpapers toggled"
   },
-  "toggle-settings": ([page]) => {
+  "toggle-settings": ([page, drive]) => {
     toggleSettings(page)
-    return page ? `settings: ${page}` : "settings toggled"
+    if (page === "storage" && drive) openStorageDrive(drive)
+    return page ? `settings: ${page}${drive ? " " + drive : ""}` : "settings toggled"
   },
   "bar-style": ([style]) => {
     if (!style) return `bar style: ${barStyle.get()} (options: ${BAR_STYLES.join(", ")})`

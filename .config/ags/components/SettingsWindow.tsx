@@ -1218,6 +1218,10 @@ function readJson<T>(path: string, fallback: T): T {
   try { return JSON.parse(readText(path) || "") as T } catch { return fallback }
 }
 
+// `ags request toggle-settings storage <mount>` / `:settings storage /` opens a drive.
+let openDrive: ((mount: string) => void) | null = null
+export function openStorageDrive(mount: string) { openDrive?.(mount) }
+
 function StoragePage() {
   const body = (<box vertical />) as Gtk.Box
   const human = (b: number) => {
@@ -1295,13 +1299,13 @@ function StoragePage() {
   }
 
   function itemRow(it: SysItem): Gtk.Widget {
-    const right = (<box halign={Gtk.Align.END} />) as Gtk.Box
-    right.add(<label name="st-net-meta" label={human(it.bytes)} /> as Gtk.Widget)
+    const right = (<box name="st-pills" halign={Gtk.Align.END} valign={Gtk.Align.CENTER} />) as Gtk.Box
+    right.add(<label name="st-net-meta" label={human(it.bytes)} valign={Gtk.Align.CENTER} /> as Gtk.Widget)
     if (it.list?.length) right.add(pill(openLists.has(it.id) ? "Hide list" : "Show list", false, () => {
       openLists.has(it.id) ? openLists.delete(it.id) : openLists.add(it.id); rebuild()
     }))
     if (it.root && it.command) right.add(pill("Copy command", false, () => copy(it.command!), !busy))
-    if (it.report_only) right.add(<label name="st-net-meta" label="  kept" /> as Gtk.Widget)
+    if (it.report_only) right.add(<label name="st-net-meta" label="kept" valign={Gtk.Align.CENTER} /> as Gtk.Widget)
     const below: Gtk.Widget[] = []
     if (openLists.has(it.id) && it.list) {
       below.push(<label name="st-list" label={it.list.join("  ")} xalign={0} wrap selectable /> as Gtk.Widget)
@@ -1314,13 +1318,12 @@ function StoragePage() {
   function detail(items: SysItem[], checked?: number) {
     const mine = items.filter((i) => i.mount === drive)
     const when = checked ? GLib.DateTime.new_from_unix_local(checked).format("%a %H:%M") : "never"
-    const head = (<box name="st-kv">
-      <label name="st-disk-name" hexpand xalign={0}
-        label={`${drive}   ·   ${human(freeable(mine))} can be freed   ·   checked ${when}`} />
-    </box>) as Gtk.Box
-    const nav = (<box name="st-pills" />) as Gtk.Box
+    const nav = (<box name="st-pills" halign={Gtk.Align.END} valign={Gtk.Align.CENTER} />) as Gtk.Box
     nav.add(pill("‹ Drives", false, () => { drive = null; status = ""; armed = ""; rebuild() }))
     nav.add(pill(busy ? "Checking…" : "Check now", false, () => runSyscheck([], "Checked."), !busy))
+    const head = glassCard(`DRIVE  ${drive}   ·   CHECKED ${when.toUpperCase()}`,
+      kvRow(`${human(freeable(mine))} can be freed`, nav,
+        ...(status ? [<label name="st-status" label={status} xalign={0} wrap /> as Gtk.Widget] : [])))
     const cards: Gtk.Widget[] = []
     for (const g of SYSCHECK_CHECKS) {
       const its = mine.filter((i) => i.group === g.id)
@@ -1331,8 +1334,10 @@ function StoragePage() {
         const kind = cleanable[0].clean!
         const total = freeable(cleanable)
         rowsW.push(kvRow(kind === "caches" ? "Delete these caches (they rebuild)" : "Prune unused images, rebuildable volumes, build cache",
-          pill(armed === kind ? `Confirm: free ${human(total)}` : "Clean", armed === kind,
-            () => armed === kind ? runSyscheck(["clean", kind], "Done.") : (armed = kind, rebuild()), !busy)))
+          (<box name="st-pills" halign={Gtk.Align.END} valign={Gtk.Align.CENTER}>
+            {pill(armed === kind ? `Confirm: free ${human(total)}` : "Clean", armed === kind,
+              () => armed === kind ? runSyscheck(["clean", kind], "Done.") : (armed = kind, rebuild()), !busy)}
+          </box>) as Gtk.Widget))
       }
       cards.push(glassCard(g.label + (its.some((i) => i.root) ? "   ·   needs root" : ""), ...rowsW))
     }
@@ -1344,11 +1349,10 @@ function StoragePage() {
     for (const c of SYSCHECK_CHECKS) checks.add(switchCard(c.label, cfg.checks[c.id as keyof typeof cfg.checks], () => {
       saveConfig({ checks: { ...cfg.checks, [c.id]: !cfg.checks[c.id as keyof typeof cfg.checks] } }); rebuild()
     }))
-    const notify = (<box name="st-pills" halign={Gtk.Align.END} />) as Gtk.Box
+    const notify = (<box name="st-pills" halign={Gtk.Align.END} valign={Gtk.Align.CENTER} />) as Gtk.Box
     for (const gb of NOTIFY_STEPS) notify.add(pill(gb ? `${gb} GB` : "Off", cfg.notify_gb === gb, () => { saveConfig({ notify_gb: gb }); rebuild() }))
 
-    return [head, nav, ...(status ? [<label name="st-status" label={status} xalign={0} wrap /> as Gtk.Widget] : []),
-      ...cards,
+    return [head, ...cards,
       glassCard("CHECK AT LOGIN", checks, kvRow("Notify when more can be freed than", notify))]
   }
 
@@ -1371,6 +1375,7 @@ function StoragePage() {
       .catch((e) => print(`settings: df failed: ${e}`))
   }
   function start() { loadDisks() }
+  openDrive = (mount) => { drive = mount; status = ""; armed = ""; rebuild() }
   return { widget: (<box vertical name="st-page">{body}</box>) as Gtk.Widget, start, stop: () => { drive = null; armed = "" } }
 }
 
