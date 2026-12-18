@@ -1,0 +1,4 @@
+# Keep Intel BE200 Bluetooth (8087:0036) and HP True Vision FHD Camera (30c9:00d9)
+# out of USB autosuspend — suspends drop BT headset audio/mic and the webcam mid-call.
+ACTION=="add|change", SUBSYSTEM=="usb", ATTR{idVendor}=="8087", ATTR{idProduct}=="0036", TEST=="power/control", ATTR{power/control}="on"
+ACTION=="add|change", SUBSYSTEM=="usb", ATTR{idVendor}=="30c9", ATTR{idProduct}=="00d9", TEST=="power/control", ATTR{power/control}="on"
