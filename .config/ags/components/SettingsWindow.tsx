@@ -238,6 +238,24 @@ const NVIDIA_PCI = firstMatch("/sys/bus/pci/devices", () => true)
 
 const num = (path: string) => { const v = parseFloat(read(path)); return Number.isFinite(v) ? v : NaN }
 
+// hwmon numbers change between boots, so sensors are found by driver name.
+const hwmon = (name: string) => firstMatch("/sys/class/hwmon", () => true)
+  .filter((d) => read(`${d}/name`).trim() === name)
+const CORETEMP = hwmon("coretemp")[0] ?? hwmon("k10temp")[0]
+const CORE_TEMPS = CORETEMP
+  ? firstMatch(CORETEMP, (n) => /^temp\d+_input$/.test(n)).filter((f) => /^Core/.test(read(f.replace("_input", "_label"))))
+  : []
+// hp-wmi: fan1 = CPU, fan2 = GPU. Plain ACPI fans otherwise.
+const HP_FANS = hwmon("hp")[0]
+const FAN_INPUTS = HP_FANS
+  ? firstMatch(HP_FANS, (n) => /^fan\d+_input$/.test(n))
+  : hwmon("acpi_fan").map((d) => `${d}/fan1_input`)
+const NVME_TEMP = hwmon("nvme").map((d) => `${d}/temp1_input`)
+const RAM_TEMPS = hwmon("spd5118").map((d) => `${d}/temp1_input`)
+const CPU_FREQS = firstMatch("/sys/devices/system/cpu", (n) => /^cpu\d+$/.test(n))
+  .map((d) => `${d}/cpufreq/scaling_cur_freq`)
+const HOT_C = 90
+
 interface BatteryReading {
   level: number
   status: string          // sysfs status
@@ -370,7 +388,12 @@ export function PowerPage() {
   let gpuMode = ""
   let gpuBusy = false
   let gpuWatts = 0
+  let gpuTempC = NaN, gpuClock = NaN, gpuUtil = NaN, gpuAwake = false
 
+  const cpuTemp = (<label name="st-power-split" label="—" xalign={1} />) as Gtk.Label
+  const gpuTemp = (<label name="st-power-split" label="—" xalign={1} />) as Gtk.Label
+  const fanLabel = (<label name="st-power-split" label="—" xalign={1} />) as Gtk.Label
+  const otherTemp = (<label name="st-power-split" label="—" xalign={1} />) as Gtk.Label
 
   const say = (l: Gtk.Label, text: string) => { l.label = text; l.set_visible(!!text) }
 
@@ -419,13 +442,16 @@ export function PowerPage() {
   async function pollGpu(force = false) {
     if (!caps.nvidia) return
     const awake = NVIDIA_PCI ? read(`${NVIDIA_PCI}/power/runtime_status`).trim() === "active" : true
-    if (!awake) { gpuWatts = 0; return }
+    gpuAwake = awake
+    if (!awake) { gpuWatts = 0; gpuTempC = gpuClock = gpuUtil = NaN; return }
     const now = GLib.get_monotonic_time()
     if (!visible || (!force && now - lastGpuPoll < 10e6)) return
     lastGpuPoll = now
     try {
-      const out = await execAsync(["nvidia-smi", "--query-gpu=power.draw", "--format=csv,noheader,nounits"])
-      gpuWatts = parseFloat(out) || 0
+      const out = await execAsync(["nvidia-smi", "--query-gpu=power.draw,temperature.gpu,clocks.gr,utilization.gpu", "--format=csv,noheader,nounits"])
+      const [w, t, c, u] = out.split("\n")[0].split(",").map((x) => parseFloat(x))
+      gpuWatts = w || 0
+      gpuTempC = t; gpuClock = c; gpuUtil = u
     } catch {}
   }
 
@@ -444,6 +470,39 @@ export function PowerPage() {
     history.push(sum)
     if (history.length > GRAPH_SAMPLES) history.shift()
     graph.queue_draw()
+  }
+
+  // ── Thermals ── (only read while the page is open)
+  const degC = (path: string) => num(path) / 1000
+  const maxOf = (vals: number[]) => { const ok = vals.filter(Number.isFinite); return ok.length ? Math.max(...ok) : NaN }
+  const fmtC = (c: number) => Number.isFinite(c) ? `${Math.round(c)}°C${c >= HOT_C ? " HOT" : ""}` : ""
+
+  function showThermals() {
+    const pkg = CORETEMP ? degC(`${CORETEMP}/temp1_input`) : NaN
+    const core = maxOf(CORE_TEMPS.map(degC))
+    const ghz = maxOf(CPU_FREQS.map(num)) / 1e6
+    const avg = CPU_FREQS.map(num).filter(Number.isFinite)
+    const avgGhz = avg.length ? avg.reduce((a, b) => a + b, 0) / avg.length / 1e6 : NaN
+    cpuTemp.label = [fmtC(pkg) || "—",
+      Number.isFinite(core) ? `HOTTEST CORE ${Math.round(core)}°C` : "",
+      Number.isFinite(avgGhz) ? `${avgGhz.toFixed(1)} GHz AVG · ${ghz.toFixed(1)} MAX` : ""]
+      .filter(Boolean).join("  ·  ")
+
+    if (!caps.nvidia) gpuTemp.label = "—"
+    else if (!gpuAwake) gpuTemp.label = "ASLEEP"
+    else gpuTemp.label = [fmtC(gpuTempC) || "…",
+      Number.isFinite(gpuClock) ? `${gpuClock} MHz` : "",
+      Number.isFinite(gpuUtil) ? `${gpuUtil}% LOAD` : ""].filter(Boolean).join("  ·  ")
+
+    const rpm = FAN_INPUTS.map(num)
+    const names = HP_FANS ? ["CPU", "GPU"] : []
+    fanLabel.label = rpm.length
+      ? rpm.map((r, i) => `${names[i] ?? `FAN ${i + 1}`} ${Number.isFinite(r) ? `${r} RPM` : "—"}`).join("  ·  ")
+      : "—"
+
+    const nvme = maxOf(NVME_TEMP.map(degC)), ram = maxOf(RAM_TEMPS.map(degC))
+    otherTemp.label = [Number.isFinite(nvme) ? `SSD ${Math.round(nvme)}°C` : "",
+      Number.isFinite(ram) ? `RAM ${Math.round(ram)}°C` : ""].filter(Boolean).join("  ·  ") || "—"
   }
 
   // ── Profile ──
@@ -518,7 +577,7 @@ export function PowerPage() {
     showBattery()
     pollGpu()
     showPower()
-    if (visible) showProfileWarn()
+    if (visible) { showProfileWarn(); showThermals() }
     return GLib.SOURCE_CONTINUE
   }
   tick()
@@ -558,6 +617,12 @@ export function PowerPage() {
           status)}
         {glassCard("POWER USE", kvRow("Total", total), kvRow("Split", split), graph)}
       </box>
+
+      {glassCard("THERMALS",
+        kvRow("CPU", cpuTemp),
+        caps.nvidia ? kvRow("GPU", gpuTemp) : <box />,
+        kvRow("Fans", fanLabel),
+        kvRow("Drive · Memory", otherTemp))}
     </box>
   ) as Gtk.Widget
   return { widget, start, stop }
