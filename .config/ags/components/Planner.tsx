@@ -5,42 +5,24 @@ import { Astal } from "ags/gtk3"
 import app from "ags/gtk3/app"
 import { readFile, writeFile } from "ags/file"
 import GLib from "gi://GLib"
+import Gio from "gi://Gio"
+import { execAsync } from "ags/process"
 import { createState } from "ags"
 import { syncConnected, syncPeerCount, pendingChangeRequests, syncDialogVisible, setSyncDialogVisible } from "../state"
 import { lastSyncedFile, lastSyncTime, generateInvite, acceptInvite, getPeers } from "./SyncIndicator"
-import { U } from "../scale"
+import { U, trackWindowScale } from "../scale"
 import Pomodoro from "./Pomodoro"
 import { navScroll } from "./vimNav"
+import { listDir } from "../fsutil"
 
 const PLANS_DIR = GLib.get_home_dir() + "/.config/plans"
-
-function gtkRGBA(r: number, g: number, b: number, a: number = 1) {
-  const c = new Gdk.RGBA()
-  c.red = r; c.green = g; c.blue = b; c.alpha = a
-  return c
-}
-
-// Resolve a theme colour (a @define-color key from theme.ts, e.g. "fg_bright")
-// through the widget's style context so forced colours follow the active theme.
-// Looked up at call time: the card-detail modal rebuilds on open, so a theme
-// switch is picked up the next time it is shown.
-function themeRGBA(w: Gtk.Widget, name: string): Gdk.RGBA {
-  const [ok, c] = w.get_style_context().lookup_color(name)
-  return ok ? c : gtkRGBA(1, 1, 1)
-}
-
-
-function forceColor(w: Gtk.Widget, fg?: string, bg?: string) {
-  if (fg) w.override_color(Gtk.StateFlags.NORMAL, themeRGBA(w, fg))
-  if (bg) w.override_background_color(Gtk.StateFlags.NORMAL, themeRGBA(w, bg))
-}
 
 const START_H = 4
 const END_H = 22
 // Row heights scale with the display, so the calendar keeps the same fraction
 // of the panel on any screen. START_H/END_H are clock hours, not px. The px
-// values are computed per Planner instance (below) because each sidebar is
-// built for its own monitor's size factor.
+// values are computed per Planner instance (below) from the size factor it was
+// built with.
 
 const DAYS = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"]
 const MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN",
@@ -65,20 +47,7 @@ function dirExists(path: string): boolean {
 }
 
 function loadPlanFiles(): string[] {
-  if (!dirExists(PLANS_DIR)) return []
-  try {
-    const dir = GLib.Dir.open(PLANS_DIR, 0)
-    const files: string[] = []
-    let name: string | null
-    while ((name = dir.read_name()) !== null) {
-      if (name.endsWith(".plan")) files.push(name)
-    }
-    files.sort()
-    return files
-  } catch (e) {
-    print(`Error reading plans dir: ${e}`)
-    return []
-  }
+  return listDir(PLANS_DIR).filter((n) => n.endsWith(".plan"))
 }
 
 interface PlanEvent {
@@ -257,6 +226,59 @@ function isToday(date: Date): boolean {
     date.getDate() === now.getDate()
 }
 
+function loadEventsForDate(date: Date): PlanEvent[] {
+  const dateStr = getDateStr(date)
+  const scheduleEvents = getScheduleEventsForDate(parseScheduleFile(), dateStr, date)
+  return [...scheduleEvents, ...parsePlanFile(dateStr)]
+}
+
+// ── "Up next" notifications ──
+// A shell-wide service (started from app.tsx), independent of the planner UI:
+// it reads today's plan itself, so it works before the planner is ever opened
+// and whatever day the planner is showing. Re-checked every 30 s and on any
+// change under ~/.config/plans (external edits, PlanSync).
+let lastTaskDesc = ""
+let plansMonitor: Gio.FileMonitor | null = null
+
+function currentTaskDesc(): string {
+  const now = new Date()
+  const nowMin = now.getHours() * 60 + now.getMinutes()
+  for (const ev of loadEventsForDate(now)) {
+    if (nowMin >= ev.startMin && nowMin < ev.endMin) return ev.desc
+  }
+  return ""
+}
+
+function checkTaskSwitch() {
+  const desc = currentTaskDesc()
+  if (desc && desc !== lastTaskDesc) {
+    execAsync(["notify-send", "-a", "Planner", "-i", "x-office-calendar", "Up next", desc])
+      .catch((e) => print(`Planner notify-send failed: ${e}`))
+  }
+  lastTaskDesc = desc
+}
+
+export function startTaskNotifier() {
+  // Whatever is already running at startup is not "up next".
+  lastTaskDesc = currentTaskDesc()
+  GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 30, () => { checkTaskSwitch(); return GLib.SOURCE_CONTINUE })
+  try {
+    plansMonitor = Gio.File.new_for_path(PLANS_DIR).monitor_directory(Gio.FileMonitorFlags.NONE, null)
+    let pending = 0
+    plansMonitor.connect("changed", () => {
+      // An editor save is several events; settle first.
+      if (pending) GLib.source_remove(pending)
+      pending = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 500, () => {
+        pending = 0
+        checkTaskSwitch()
+        return GLib.SOURCE_REMOVE
+      })
+    })
+  } catch (e) {
+    print(`Planner: cannot watch ${PLANS_DIR}: ${e}`)
+  }
+}
+
 const PLAN_HEADER = [
   "# ── .plan format ──────────────────────",
   "#",
@@ -289,10 +311,8 @@ function createPlansDir() {
 }
 
 export default function Planner() {
-  // This sidebar's size factor, captured at build time (app.tsx builds each
-  // bar inside withU(monitor factor)). Everything below — including layout
-  // recomputed later from timers/signals — sizes with it, matching the
-  // per-monitor stylesheet copy this window gets.
+  // The size factor at build time. Everything below — including layout
+  // recomputed later from timers/signals — sizes with it.
   const planU = U
   const px = (n: number) => Math.round(n * planU)
   const DEFAULT_ROW_H = px(72)
@@ -315,14 +335,6 @@ export default function Planner() {
   let eventOverlays: Gtk.Widget[] = []
   let nowLineWidget: Gtk.Widget | null = null
 
-  function loadEventsForDate(date: Date): PlanEvent[] {
-    const dateStr = getDateStr(date)
-    const sections = parseScheduleFile()
-    const scheduleEvents = getScheduleEventsForDate(sections, dateStr, date)
-    const dateEvents = parsePlanFile(dateStr)
-    return [...scheduleEvents, ...dateEvents]
-  }
-
   function reload() {
     const exists = dirExists(PLANS_DIR)
     setPlansExist(exists)
@@ -333,57 +345,6 @@ export default function Planner() {
       setEvents([])
     }
   }
-
-  // ── Task-switch notification: fire a system notification when the current calendar event changes ──
-  let lastActiveTaskDesc = ""
-
-  function getCurrentTaskDesc(): string {
-    if (!isToday(currentDate.get())) return ""
-    const now = new Date()
-    const nowMin = now.getHours() * 60 + now.getMinutes()
-    const evList = events.get()
-    for (const ev of evList) {
-      if (nowMin >= ev.startMin && nowMin < ev.endMin) return ev.desc
-    }
-    return ""
-  }
-
-  function checkTaskSwitch() {
-    const desc = getCurrentTaskDesc()
-    if (desc && desc !== lastActiveTaskDesc) {
-      lastActiveTaskDesc = desc
-      if (startupDone) {
-        try {
-          GLib.spawn_command_line_async(
-            `notify-send -a Planner -i x-office-calendar "Up next" ${GLib.shell_quote(desc)}`
-          )
-        } catch (e) {
-          print(`Planner notify-send failed: ${e}`)
-        }
-      }
-    } else if (!desc) {
-      lastActiveTaskDesc = ""
-    }
-  }
-
-  // Suppress notification during startup — wait for events to settle
-  let startupDone = false
-  lastActiveTaskDesc = getCurrentTaskDesc()
-
-  GLib.timeout_add(GLib.PRIORITY_DEFAULT, 5000, () => {
-    lastActiveTaskDesc = getCurrentTaskDesc()
-    startupDone = true
-    return GLib.SOURCE_REMOVE
-  })
-
-  // Check every 30 seconds
-  GLib.timeout_add(GLib.PRIORITY_DEFAULT, 30000, () => {
-    checkTaskSwitch()
-    return GLib.SOURCE_CONTINUE
-  })
-
-  // Also re-check when events change (e.g. file edit)
-  events.subscribe(() => { if (startupDone) checkTaskSwitch() })
 
   // Y coordinate to minutes (snapped to 15min)
   function yToMin(y: number): number {
@@ -1379,18 +1340,21 @@ export default function Planner() {
         const center = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, halign: Gtk.Align.CENTER, valign: Gtk.Align.CENTER })
         const modalEB = new Gtk.EventBox({ visible_window: true })
         modalEB.add_events(Gdk.EventMask.BUTTON_PRESS_MASK)
+        modalEB.set_name("sync-modal-card")
         modalEB.connect("button-press-event", () => true)
-        forceColor(modalEB, undefined, "bg_dark")
 
         const modal = (<box name="sync-modal" vertical $={(modalSelf) => {
+          // Subscriptions made by the last build, released before the next
+          // so destroyed labels are not updated.
+          let unsubs: (() => void)[] = []
           function rebuild() {
+            unsubs.forEach((u) => u())
+            unsubs = []
             modalSelf.get_children().forEach((c: Gtk.Widget) => c.destroy())
-            forceColor(modalEB, undefined, "bg_dark")
 
             // Title
             const title = new Gtk.Label({ label: "PLANSYNC" })
             title.set_name("sync-modal-title")
-            forceColor(title, "fg_bright")
             modalSelf.pack_start(title as Gtk.Widget, false, false, 8)
 
             // Status
@@ -1400,24 +1364,22 @@ export default function Planner() {
               const connected = syncConnected.get()
               const count = syncPeerCount.get()
               statusLabel.set_label(connected ? `Connected · ${count} peer${count !== 1 ? "s" : ""}` : "No peers connected")
-              forceColor(statusLabel, connected ? "green" : "fg_dim")
+              const ctx = statusLabel.get_style_context()
+              if (connected) ctx.add_class("connected"); else ctx.remove_class("connected")
             }
-            syncConnected.subscribe(updateStatus)
-            syncPeerCount.subscribe(updateStatus)
+            unsubs.push(syncConnected.subscribe(updateStatus), syncPeerCount.subscribe(updateStatus))
             updateStatus()
             modalSelf.pack_start(statusLabel as Gtk.Widget, false, false, 4)
 
             // Last sync info
             const syncInfoLabel = new Gtk.Label()
             syncInfoLabel.set_name("sync-modal-info")
-            forceColor(syncInfoLabel, "fg_dim")
             function updateSyncInfo() {
               const file = lastSyncedFile.get()
               const time = lastSyncTime.get()
               syncInfoLabel.set_label(file ? `Last: ${file} at ${time}` : "No syncs yet")
             }
-            lastSyncedFile.subscribe(updateSyncInfo)
-            lastSyncTime.subscribe(updateSyncInfo)
+            unsubs.push(lastSyncedFile.subscribe(updateSyncInfo), lastSyncTime.subscribe(updateSyncInfo))
             updateSyncInfo()
             modalSelf.pack_start(syncInfoLabel as Gtk.Widget, false, false, 4)
 
@@ -1427,7 +1389,7 @@ export default function Planner() {
             // Generate invite section
             const inviteTitle = new Gtk.Label({ label: "PAIR DEVICE" })
             inviteTitle.set_halign(Gtk.Align.START)
-            forceColor(inviteTitle, "fg_bright")
+            inviteTitle.set_name("sync-modal-heading")
             modalSelf.pack_start(inviteTitle as Gtk.Widget, false, false, 4)
 
             const inviteRow = new Gtk.Box({ orientation: Gtk.Orientation.HORIZONTAL, spacing: 8 })
@@ -1468,7 +1430,6 @@ export default function Planner() {
               uriLabel.set_selectable(true)
               uriLabel.set_line_wrap(true)
               uriLabel.set_max_width_chars(60)
-              forceColor(uriLabel, "accent")
               modalSelf.pack_start(uriLabel as Gtk.Widget, false, false, 4)
 
               // QR code image if available
@@ -1495,7 +1456,7 @@ export default function Planner() {
             // Accept invite section
             const acceptTitle = new Gtk.Label({ label: "ACCEPT INVITE" })
             acceptTitle.set_halign(Gtk.Align.START)
-            forceColor(acceptTitle, "fg_bright")
+            acceptTitle.set_name("sync-modal-heading")
             modalSelf.pack_start(acceptTitle as Gtk.Widget, false, false, 4)
 
             const acceptRow = new Gtk.Box({ orientation: Gtk.Orientation.HORIZONTAL, spacing: 8 })
@@ -1530,7 +1491,7 @@ export default function Planner() {
             // Peers list
             const peersTitle = new Gtk.Label({ label: "PEERS" })
             peersTitle.set_halign(Gtk.Align.START)
-            forceColor(peersTitle, "fg_bright")
+            peersTitle.set_name("sync-modal-heading")
             modalSelf.pack_start(peersTitle as Gtk.Widget, false, false, 4)
 
             getPeers().then((resp: any) => {
@@ -1538,11 +1499,11 @@ export default function Planner() {
                 for (const peer of resp.data) {
                   const peerRow = new Gtk.Box({ orientation: Gtk.Orientation.HORIZONTAL, spacing: 8 })
                   const idLabel = new Gtk.Label({ label: peer.device_id })
-                  forceColor(idLabel, "fg_bright")
+                  idLabel.set_name("sync-peer-id")
                   const roleLabel = new Gtk.Label({ label: `[${peer.role}]` })
-                  forceColor(roleLabel, "fg_dim")
+                  roleLabel.set_name("sync-peer-dim")
                   const statusDot = new Gtk.Label({ label: peer.connected ? "●" : "○" })
-                  forceColor(statusDot, peer.connected ? "green" : "fg_dim")
+                  statusDot.set_name(peer.connected ? "sync-peer-on" : "sync-peer-dim")
                   peerRow.pack_start(statusDot as Gtk.Widget, false, false, 0)
                   peerRow.pack_start(idLabel as Gtk.Widget, false, false, 0)
                   peerRow.pack_start(roleLabel as Gtk.Widget, false, false, 0)
@@ -1550,7 +1511,7 @@ export default function Planner() {
                 }
                 if (resp.data.length === 0) {
                   const noPeers = new Gtk.Label({ label: "No peers yet" })
-                  forceColor(noPeers, "fg_dim")
+                  noPeers.set_name("sync-peer-dim")
                   modalSelf.pack_start(noPeers as Gtk.Widget, false, false, 2)
                 }
               }
@@ -1567,7 +1528,8 @@ export default function Planner() {
             modalSelf.show_all()
           }
 
-          syncDialogVisible.subscribe((visible: boolean) => { if (visible) rebuild() })
+          // Accessor.subscribe callbacks get no arguments: read the state.
+          syncDialogVisible.subscribe(() => { if (syncDialogVisible.get()) rebuild() })
         }} />) as Gtk.Widget
 
         modalEB.add(modal)
@@ -1578,6 +1540,7 @@ export default function Planner() {
       }} />
     </window>
   )
+  trackWindowScale(syncDialog)
 
   innerStack.add_named(emptyView, "empty")
   innerStack.add_named(contentView, "content")

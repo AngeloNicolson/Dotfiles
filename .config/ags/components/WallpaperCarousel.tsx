@@ -15,11 +15,13 @@
 import app from "ags/gtk3/app"
 import { Astal } from "ags/gtk3"
 import { execAsync } from "ags/process"
+import { hyprEval } from "../compositor"
 import { createRoot } from "gnim"
 import GLib from "gi://GLib"
 import Gio from "gi://Gio"
 import Gdk from "gi://Gdk?version=3.0"
 import Gtk from "gi://Gtk?version=3.0"
+import { rgbaOf } from "../colors"
 import GdkPixbuf from "gi://GdkPixbuf"
 import { createState } from "ags"
 import { wallpapersVisible, setWallpapersVisible } from "../state"
@@ -102,10 +104,7 @@ function WallpaperCarousel() {
   subRow.set_name("wc-subfilters")
   subRow.set_no_show_all(true)
 
-  function color(name: string, alpha = 1): [number, number, number, number] {
-    const [ok, c] = canvas.get_style_context().lookup_color(name)
-    return ok ? [c.red, c.green, c.blue, alpha] : [0.9, 0.9, 0.9, alpha]
-  }
+  const color = (name: string, alpha = 1) => rgbaOf(canvas, name, alpha, [0.9, 0.9, 0.9])
 
   // ── Thumbnails ──
   let inflight = 0
@@ -487,8 +486,7 @@ export default function WallpaperCarouselWindow(gdkMonitor: number | any) {
   const [backdropVisible, setBackdropVisible] = createState(false)
   let restoreTimer = 0
   const setLayerFade = (speed: number) =>
-    execAsync(["hyprctl", "eval",
-      `hl.animation({ leaf = "fadeLayersIn", enabled = true, speed = ${speed}, bezier = "${speed === LAYER_FADE ? "default" : "carouselFade"}" })`])
+    hyprEval(`hl.animation({ leaf = "fadeLayersIn", enabled = true, speed = ${speed}, bezier = "${speed === LAYER_FADE ? "default" : "carouselFade"}" })`)
       .catch((e) => print(`carousel: layer fade: ${e}`))
   wallpapersVisible.subscribe(() => {
     if (!wallpapersVisible.get()) { setBackdropVisible(false); return }

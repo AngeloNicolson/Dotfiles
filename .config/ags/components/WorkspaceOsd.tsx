@@ -1,12 +1,12 @@
 import app from "ags/gtk3/app"
 import { Astal } from "ags/gtk3"
 import { createState } from "ags"
-import AstalHyprland from "gi://AstalHyprland"
+import { onCompositorEvent } from "../compositor"
 import GLib from "gi://GLib"
 import { barStyle } from "../state"
 
 // Brief HUD readout showing which workspace just came up. Listens to raw
-// Hyprland socket2 events so special-workspace toggles are caught too
+// compositor (Hyprland socket2) events so special-workspace toggles are caught too
 // (they don't always fire notify::focused-workspace).
 
 const HOLD_MS = 1200
@@ -37,8 +37,7 @@ function flash(label: string) {
 }
 
 function initListener() {
-  const hyprland = AstalHyprland.get_default()
-  hyprland.connect("event", (_h, event: string, args: string) => {
+  onCompositorEvent((event, args) => {
     if (event === "workspacev2") {
       // args: "ID,NAME"
       // The SHIELD compass and NANOSUIT honeycomb already show regular workspaces.

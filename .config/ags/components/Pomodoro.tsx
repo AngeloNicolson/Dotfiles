@@ -2,10 +2,14 @@ import { createState } from "ags"
 import { execAsync } from "ags/process"
 import Gdk from "gi://Gdk?version=3.0"
 import GLib from "gi://GLib"
+import Gio from "gi://Gio"
 import Gtk from "gi://Gtk?version=3.0"
 import { setBreakPopupVisible } from "../state"
 import { px } from "../scale"
 import { navAdjust } from "./vimNav"
+import caps from "../capabilities"
+import { listDir } from "../fsutil"
+import { rgbaOf, type RGBA } from "../colors"
 
 // === Timer State ===
 type Phase = "idle" | "work" | "break"
@@ -25,7 +29,8 @@ const [musicPaused, setMusicPaused] = createState(false)
 const [volume, setVolume] = createState(0.5)
 const [audioThemeIndex, setAudioThemeIndex] = createState(0)
 
-const MPV_SOCKET = "/tmp/ags-pomodoro-mpv-socket"
+// Per-user runtime dir (0700), not /tmp: nobody else can reach the socket.
+const MPV_SOCKET = `${GLib.get_user_runtime_dir()}/ags-pomodoro-mpv.sock`
 const MUSIC_DIR = `${GLib.get_home_dir()}/.config/ags/assets/music-themes`
 let fadeToken = 0
 let effectiveVolume = 0
@@ -33,39 +38,57 @@ let endNotificationPlayed = false
 
 // === Audio Helpers ===
 function getThemeNames(): string[] {
-  try {
-    const result = GLib.Dir.open(MUSIC_DIR, 0)
-    const names: string[] = []
-    let name: string | null
-    while ((name = result.read_name()) !== null) {
-      names.push(name)
-    }
-    return names.sort()
-  } catch {
-    return []
-  }
+  return listDir(MUSIC_DIR)
 }
 
 function getMusicFiles(themeName: string, subdir: string): string[] {
   const dir = `${MUSIC_DIR}/${themeName}/${subdir}`
-  try {
-    const result = GLib.Dir.open(dir, 0)
-    const files: string[] = []
-    let name: string | null
-    while ((name = result.read_name()) !== null) {
-      if (name.endsWith(".mp3") || name.endsWith(".ogg") || name.endsWith(".flac") || name.endsWith(".wav")) {
-        files.push(`${dir}/${name}`)
-      }
+  return listDir(dir).filter((n) => /\.(mp3|ogg|flac|wav)$/.test(n)).map((n) => `${dir}/${n}`)
+}
+
+// mpv JSON IPC: one connection per mpv instance, written to directly — a fade
+// is up to 40 commands in 2 s, too many for a shell + socat each. mpv answers
+// every command and broadcasts events, so replies are drained and dropped
+// (unread, they would fill the socket and block mpv).
+let mpvConn: Gio.SocketConnection | null = null
+const encoder = new TextEncoder()
+
+function dropMpvConn() {
+  try { mpvConn?.close(null) } catch {}
+  mpvConn = null
+}
+
+function drainMpv(conn: Gio.SocketConnection) {
+  conn.get_input_stream().read_bytes_async(4096, GLib.PRIORITY_LOW, null, (stream, res) => {
+    try {
+      const bytes = stream!.read_bytes_finish(res)
+      if (bytes.get_size() > 0) { drainMpv(conn); return }
+    } catch {}
+    if (mpvConn === conn) dropMpvConn()   // EOF / error: mpv went away
+  })
+}
+
+function mpvCommand(...command: (string | number)[]) {
+  if (!mpvConn) {
+    try {
+      mpvConn = new Gio.SocketClient().connect(new Gio.UnixSocketAddress({ path: MPV_SOCKET }), null)
+      drainMpv(mpvConn)
+    } catch {
+      mpvConn = null   // mpv not up yet (or not running): skip this one
+      return
     }
-    return files.sort()
+  }
+  try {
+    mpvConn.get_output_stream().write_all(encoder.encode(JSON.stringify({ command }) + "\n"), null)
   } catch {
-    return []
+    dropMpvConn()
   }
 }
 
 function killMpvProcess() {
   effectiveVolume = 0
-  execAsync(`pkill -f "mpv.*${MPV_SOCKET}"`).catch(() => {})
+  dropMpvConn()
+  execAsync(["pkill", "-f", `mpv.*${MPV_SOCKET}`]).catch(() => {})
 }
 
 function killMpv() {
@@ -74,7 +97,7 @@ function killMpv() {
 }
 
 function playMusic(subdir: string) {
-  if (!audioEnabled.get()) return
+  if (!audioEnabled.get() || !caps.mpv) return
   const themes = getThemeNames()
   if (themes.length === 0) return
   const idx = audioThemeIndex.get() % themes.length
@@ -97,7 +120,7 @@ function playMusic(subdir: string) {
 }
 
 function playNotification(name: string) {
-  if (!audioEnabled.get()) return
+  if (!audioEnabled.get() || !caps.mpv) return
   const themes = getThemeNames()
   if (themes.length === 0) return
   const idx = audioThemeIndex.get() % themes.length
@@ -113,8 +136,7 @@ const FADE_FLOOR = 0.3
 
 function setMpvVolume(vol: number) {
   effectiveVolume = vol
-  const pct = (vol * 100).toFixed(1)
-  execAsync(["bash", "-c", `echo '{ "command": ["set_property", "volume", ${pct}] }' | socat - ${MPV_SOCKET}`]).catch(() => {})
+  mpvCommand("set_property", "volume", Number((vol * 100).toFixed(1)))
 }
 
 const FADE_IN_STEPS = 40
@@ -173,7 +195,7 @@ function fadeOutMpv(durationMs: number, onDone?: () => void) {
 }
 
 function seekMpv(seconds: number) {
-  execAsync(["bash", "-c", `echo '{ "command": ["seek", ${seconds}, "relative"] }' | socat - ${MPV_SOCKET}`]).catch(() => {})
+  mpvCommand("seek", seconds, "relative")
 }
 
 function skipTrack() {
@@ -196,15 +218,18 @@ function switchAudioTheme(newIndex: number) {
 // === Circular Progress Ring ===
 const RING_SEGMENTS = 60
 const RING_SIZE = 270
-const DIM = [0.12, 0.15, 0.18, 0.5]
-const WORK_COLOR = [0.83, 0.66, 0.26, 1.0]
-const BREAK_COLOR = [0.85, 0.90, 0.92, 1.0]
-const OVERFLOW_COLOR = [0.85, 0.25, 0.20, 1.0]
+// Ring colours come from the theme palette at draw time (follow switches).
+const ringColours = (w: Gtk.Widget) => ({
+  dim: rgbaOf(w, "bg_light", 0.5, [0.12, 0.15, 0.18]),
+  work: rgbaOf(w, "yellow", 1, [0.83, 0.66, 0.26]),
+  seconds: rgbaOf(w, "fg_bright", 1, [0.85, 0.90, 0.92]),
+  overflow: rgbaOf(w, "red", 1, [0.85, 0.25, 0.20]),
+})
 
 function drawRingSegments(
   cr: any, cx: number, cy: number,
   r1: number, r2: number,
-  litCount: number, color: number[],
+  litCount: number, color: RGBA, dim: RGBA,
   segCount: number = RING_SEGMENTS,
 ) {
   const segAngle = (2 * Math.PI) / RING_SEGMENTS
@@ -213,8 +238,7 @@ function drawRingSegments(
   for (let i = 0; i < segCount; i++) {
     const a0 = -Math.PI / 2 + i * segAngle + gap / 2
     const a1 = a0 + segAngle - gap
-    const c = i < litCount ? color : DIM
-    cr.setSourceRGBA(c[0], c[1], c[2], c[3])
+    cr.setSourceRGBA(...(i < litCount ? color : dim))
     cr.moveTo(cx + r1 * Math.cos(a0), cy + r1 * Math.sin(a0))
     cr.arc(cx, cy, r1, a0, a1)
     cr.arcNegative(cx, cy, r2, a1, a0)
@@ -223,7 +247,8 @@ function drawRingSegments(
   }
 }
 
-function drawProgressRing(cr: any, width: number, height: number) {
+function drawProgressRing(w: Gtk.Widget, cr: any, width: number, height: number) {
+  const C = ringColours(w)
   const cx = width / 2
   const cy = height / 2
   const remaining = secondsRemaining.get()
@@ -240,7 +265,7 @@ function drawProgressRing(cr: any, width: number, height: number) {
   const overflowR2 = edge - 5
   if (overflowTotal > 0) {
     const overflowLit = Math.max(0, minutesRem - 60)
-    drawRingSegments(cr, cx, cy, overflowR1, overflowR2, overflowLit, OVERFLOW_COLOR, overflowTotal)
+    drawRingSegments(cr, cx, cy, overflowR1, overflowR2, overflowLit, C.overflow, C.dim, overflowTotal)
   }
 
   // Minutes ring (yellow) — 1 segment per minute, max 60
@@ -248,7 +273,7 @@ function drawProgressRing(cr: any, width: number, height: number) {
   const mr2 = mr1 - 16
   const mainLit = Math.min(minutesRem, 60)
   const mainTotal = Math.min(totalMin, 60)
-  drawRingSegments(cr, cx, cy, mr1, mr2, mainLit, WORK_COLOR, mainTotal)
+  drawRingSegments(cr, cx, cy, mr1, mr2, mainLit, C.work, C.dim, mainTotal)
 
   // Seconds ring (white) — ticks down each second within the minute
   const sr1 = mr2 - 3
@@ -256,7 +281,7 @@ function drawProgressRing(cr: any, width: number, height: number) {
   const secondSegs = total > 0
     ? (remaining > 0 ? ((remaining - 1) % 60) + 1 : 0)
     : RING_SEGMENTS
-  drawRingSegments(cr, cx, cy, sr1, sr2, secondSegs, BREAK_COLOR)
+  drawRingSegments(cr, cx, cy, sr1, sr2, secondSegs, C.seconds, C.dim)
 }
 
 // === Timer Logic ===
@@ -400,7 +425,7 @@ export default function Pomodoro() {
           da.set_size_request(px(RING_SIZE), px(RING_SIZE))
 
           da.connect("draw", (_: any, cr: any) => {
-            drawProgressRing(cr, da.get_allocated_width(), da.get_allocated_height())
+            drawProgressRing(da, cr, da.get_allocated_width(), da.get_allocated_height())
             return false
           })
 
@@ -660,7 +685,7 @@ export default function Pomodoro() {
             <label label="⏪" />
           </button>
           <button name="pomo-tb" onClicked={() => {
-            execAsync(["bash", "-c", `echo '{ "command": ["cycle", "pause"] }' | socat - ${MPV_SOCKET}`]).catch(() => {})
+            mpvCommand("cycle", "pause")
             setMusicPaused(!musicPaused.get())
           }}>
             <label label={musicPaused.as((p) => p ? "▶" : "⏸")} />

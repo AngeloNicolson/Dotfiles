@@ -10,6 +10,7 @@
 import app from "ags/gtk3/app"
 import { Astal } from "ags/gtk3"
 import Gtk from "gi://Gtk?version=3.0"
+import { rgbOf, type RGB } from "../colors"
 import Gdk from "gi://Gdk?version=3.0"
 import GLib from "gi://GLib"
 import { createRoot, createBinding } from "gnim"
@@ -21,13 +22,7 @@ import { Clock, StatusGlyphs } from "./BarWidgets"
 import { localVol, setHwVolume } from "./AudioEQ"
 import * as compositor from "../compositor"
 
-type RGB = [number, number, number]
 const REACH_EDGE: RGB = [0.66, 0.90, 1.0]   // Halo Reach HUD blue
-
-function rgbOf(w: Gtk.Widget, name: string, fallback: RGB): RGB {
-  const [ok, c] = w.get_style_context().lookup_color(name)
-  return ok ? [c.red, c.green, c.blue] : fallback
-}
 
 const BAR_H = 30           // whole bar: three floating pills
 const COMPASS_H = 22       // workspace compass strip
@@ -251,7 +246,7 @@ function volumeRow(label: string, ep: any) {
   )
 }
 
-// OUT follows the hardware sink the EQ sidebar selected — see BarWidgets'
+// OUT follows the hardware sink selected in Settings → Audio — see BarWidgets'
 // VolumeGlyph for why not default_speaker.
 function hwVolumeRow(label: string) {
   const s = new Gtk.Scale({

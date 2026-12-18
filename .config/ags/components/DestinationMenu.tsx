@@ -9,6 +9,8 @@ import {
 } from "../state"
 import { px } from "../scale"
 import { paletteOf, type Palette } from "../colors"
+import { exitSession } from "../compositor"
+import { hasCmd } from "../fsutil"
 
 // Background image path
 const BG_IMAGE_PATH = `${GLib.get_user_config_dir()}/ags/assets/director/nebula2.jpg`
@@ -125,8 +127,7 @@ const DESTINATIONS: Destination[] = [
     id: "power", label: "POWER", icon: "\u{23fb}", x: 0.04, y: 0.65, size: 0.7, ringStyle: "icon",
     subItems: [
       { id: "suspend", label: "SUSPEND", icon: "\u{f0904}", run: "systemctl suspend" },
-      // hyprlang session: `dispatch exit`; Lua session (0.55+): `dispatch 'hl.dsp.exit()'` — whichever applies exits.
-      { id: "logout", label: "LOGOUT", icon: "\u{f0343}", confirm: true, run: "sh -c \"hyprctl dispatch exit; hyprctl dispatch 'hl.dsp.exit()'\"" },
+      { id: "logout", label: "LOGOUT", icon: "\u{f0343}", confirm: true, run: exitSession },
       { id: "reboot", label: "REBOOT", icon: "\u{f0453}", confirm: true, run: "systemctl reboot" },
       { id: "shutdown", label: "SHUTDOWN", icon: "\u{23fb}", confirm: true, run: "systemctl poweroff" },
     ]
@@ -136,12 +137,6 @@ const DESTINATIONS: Destination[] = [
 const HOME_DIR = GLib.get_home_dir()
 const expandHome = (s: string) => s.replace(/(^|\s)~\//g, `$1${HOME_DIR}/`)
 
-function programExists(name: string): boolean {
-  if (name.startsWith("~/") || name.startsWith("/")) {
-    return GLib.file_test(expandHome(name), GLib.FileTest.IS_EXECUTABLE)
-  }
-  return GLib.find_program_in_path(name) !== null
-}
 
 // A hit target as it was last drawn. Input is tested against these, so a click
 // always lands on what is on screen (the tiles drift with the parallax).
@@ -283,7 +278,7 @@ export default function DestinationMenu() {
 
   function checkPrograms() {
     missing = new Set()
-    const absent = (needs?: string[]) => (needs ?? []).some((n) => !programExists(n))
+    const absent = (needs?: string[]) => (needs ?? []).some((n) => !hasCmd(n))
     for (const dest of DESTINATIONS) {
       if (absent(dest.needs)) missing.add(dest.id)
       for (const item of dest.subItems ?? []) if (absent(item.needs)) missing.add(itemKey(dest, item))

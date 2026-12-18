@@ -12,7 +12,8 @@
 
 import GLib from "gi://GLib"
 import { execAsync } from "ags/process"
-import { hyprSetOption } from "../compositor"
+import { hyprSetOption, hyprJson } from "../compositor"
+import { listDir } from "../fsutil"
 import { favouriteWallpapers, setFavouriteWallpapers } from "../state"
 
 export const WALLPAPER_DIR = GLib.get_home_dir() + "/.config/ags/wallpapers"
@@ -35,19 +36,11 @@ export interface Category {
 const isImage = (name: string) => IMAGE_EXTENSIONS.some((e) => name.toLowerCase().endsWith(e))
 export const isVideo = (name: string) => VIDEO_EXTENSIONS.some((e) => name.toLowerCase().endsWith(e))
 
-function listDir(dir: string): string[] {
-  const out: string[] = []
-  try {
-    const d = GLib.Dir.open(dir, 0)
-    let name: string | null
-    while ((name = d.read_name()) !== null) if (!name.startsWith(".")) out.push(name)
-    d.close()
-  } catch {}
-  return out.sort()
-}
+// Entries minus dotfiles, sorted.
+const listVisible = (dir: string) => listDir(dir).filter((n) => !n.startsWith("."))
 
 function walk(dir: string, into: string[]) {
-  for (const name of listDir(dir)) {
+  for (const name of listVisible(dir)) {
     const full = `${dir}/${name}`
     if (GLib.file_test(full, GLib.FileTest.IS_DIR)) {
       if (!name.endsWith("-originals")) walk(full, into)
@@ -74,7 +67,7 @@ export function scanWallpapers(): Wallpaper[] {
     const p = prefixOf(parts[0])
     return { path, group: p && (prefixCount.get(p) ?? 0) >= PREFIX_MIN ? p : "misc", sub: "" }
   })
-  const videos = listDir(WALLPAPER_DIR).filter(isVideo)
+  const videos = listVisible(WALLPAPER_DIR).filter(isVideo)
     .map((name) => ({ path: `${WALLPAPER_DIR}/${name}`, group: "live", sub: "" }))
   return [...images, ...videos]
 }
@@ -176,8 +169,7 @@ export async function applyLiveWallpaper(path: string) {
   // Get the target monitor name — prefer the focused one, else the first.
   let monitor = ""
   try {
-    const result = await execAsync(["hyprctl", "monitors", "-j"])
-    const monitors = JSON.parse(result)
+    const monitors = await hyprJson("monitors")
     if (monitors.length > 0) {
       monitor = (monitors.find((m: any) => m.focused) || monitors[0]).name
     }

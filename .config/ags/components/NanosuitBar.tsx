@@ -5,16 +5,19 @@
 //   [ECO][BAL][MAX][CLOAK]   >> ▱▱▱▱▱▱ suit energy ▱▱▱ [72]    [22:14 SUN|14 DEC | glyphs]
 //                                  ⬡ ⬡ ⬢ ⬡ ⬡ ⬡ ⬡  workspaces
 //
-// Mode tiles = power profiles (powerprofilesctl) + CLOAK = do-not-disturb
+// Mode tiles = power profiles (power-profiles-daemon) + CLOAK = do-not-disturb
 // (dunst). Suit energy = battery. Honeycomb cells = workspaces (click to go,
 // scroll to step). Colours follow Bar Studio's colour switch (suit / theme).
 // No glow: hard strokes, a honeycomb texture and a dark tint band.
 import app from "ags/gtk3/app"
 import { Astal } from "ags/gtk3"
 import Gtk from "gi://Gtk?version=3.0"
+import { rgbOf, type RGB } from "../colors"
 import Gdk from "gi://Gdk?version=3.0"
 import GLib from "gi://GLib"
 import Battery from "gi://AstalBattery"
+import PowerProfiles from "gi://AstalPowerProfiles"
+import { createState } from "ags"
 import { execAsync } from "ags/process"
 import { createPoll } from "ags/time"
 import { shieldConfig, shieldPanel, setShieldPanel, toggleSettings } from "../state"
@@ -24,17 +27,12 @@ import * as compositor from "../compositor"
 import { StatusGlyphs } from "./BarWidgets"
 import { ShieldPanelWindow } from "./ShieldBar"
 
-type RGB = [number, number, number]
 const BAR_H = 64
 
 const SUIT = { edge: [0.81, 0.91, 0.93] as RGB, acc: [0.5, 0.88, 0.83] as RGB, dim: [0.44, 0.54, 0.56] as RGB, low: [1, 0.35, 0.24] as RGB }
 function look(w: Gtk.Widget) {
   if (shieldConfig.get().color === "reach") return SUIT
-  const c = (n: string, f: RGB): RGB => {
-    const [ok, v] = w.get_style_context().lookup_color(n)
-    return ok ? [v.red, v.green, v.blue] : f
-  }
-  return { edge: c("fg_bright", SUIT.edge), acc: c("highlight", SUIT.acc), dim: c("fg_dim", SUIT.dim), low: c("red", SUIT.low) }
+  return { edge: rgbOf(w, "fg_bright", SUIT.edge), acc: rgbOf(w, "highlight", SUIT.acc), dim: rgbOf(w, "fg_dim", SUIT.dim), low: rgbOf(w, "red", SUIT.low) }
 }
 
 // ── cairo helpers ────────────────────────────────────────────────────────────
@@ -66,9 +64,34 @@ function chamfer(cr: any, x: number, y: number, w: number, h: number, c: number)
 const TINT: [number, number, number, number] = [0.03, 0.06, 0.07, 0.62]
 
 // ── mode tiles: power profiles + cloak (DND) ───────────────────────────────
+// One shared source for every monitor's tiles. The profile is
+// power-profiles-daemon's D-Bus property, pushed on change (also covers
+// powerAuto's automatic switches). dunst has no change signal, so DND is
+// polled — slowly, only while some bar shows the tiles — and re-read right
+// after our own toggle.
+const [profile, setProfile] = createState("")
+const [paused, setPaused] = createState(false)
+let tileBars = 0, dndTimer = 0, profileWatched = false
+const readDnd = () => execAsync(["dunstctl", "is-paused"]).then((p) => setPaused(p.trim() === "true")).catch(() => {})
+function watchModes(): () => void {
+  if (caps.powerProfiles && !profileWatched) {
+    profileWatched = true
+    const pp = PowerProfiles.get_default()
+    const sync = () => setProfile(pp.active_profile ?? "")
+    pp.connect("notify::active-profile", sync)
+    sync()
+  }
+  if (caps.dunst && tileBars++ === 0) {
+    readDnd()
+    dndTimer = GLib.timeout_add_seconds(GLib.PRIORITY_LOW, 30, () => { readDnd(); return GLib.SOURCE_CONTINUE })
+  }
+  return () => {
+    if (caps.dunst && --tileBars === 0 && dndTimer) { GLib.source_remove(dndTimer); dndTimer = 0 }
+  }
+}
+
 function ModeTiles() {
   const box = (<box name="ns-tiles" valign={Gtk.Align.CENTER} />) as Gtk.Box
-  let profile = "", paused = false
   const MODES = [
     { id: "power-saver", icon: "\u{f032a}", label: "ECO", tip: "Power saver" },
     { id: "balanced", icon: "\u{f05d1}", label: "BAL", tip: "Balanced" },
@@ -108,27 +131,21 @@ function ModeTiles() {
     t.btn.queue_draw()
   })
   if (caps.powerProfiles) {
-    for (const m of MODES) tile(m.icon, m.label, m.tip, () => profile === m.id, () => {
-      profile = m.id; refresh()
+    for (const m of MODES) tile(m.icon, m.label, m.tip, () => profile.get() === m.id, () => {
+      setProfile(m.id)
       execAsync(["powerprofilesctl", "set", m.id]).catch(() => {})
     })
   }
   if (caps.dunst) {
-    tile("\u{f0209}", "CLOAK", "Do not disturb", () => paused, () => {
-      paused = !paused; refresh()
-      execAsync(["dunstctl", "set-paused", paused ? "true" : "false"]).catch(() => {})
+    tile("\u{f0209}", "CLOAK", "Do not disturb", () => paused.get(), () => {
+      const next = !paused.get()
+      setPaused(next)
+      execAsync(["dunstctl", "set-paused", next ? "true" : "false"]).then(readDnd).catch(() => {})
     })
   }
-  const poll = () => {
-    if (caps.powerProfiles) execAsync(["powerprofilesctl", "get"]).then((p) => { profile = p.trim(); refresh() }).catch(() => {})
-    if (caps.dunst) execAsync(["dunstctl", "is-paused"]).then((p) => { paused = p.trim() === "true"; refresh() }).catch(() => {})
-    return GLib.SOURCE_CONTINUE
-  }
-  poll()
-  const id = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 4000, poll)
-  box.connect("destroy", () => GLib.source_remove(id))
-  const unsub = shieldConfig.subscribe(refresh)
-  box.connect("destroy", unsub)
+  const unsubs = [watchModes(), profile.subscribe(refresh), paused.subscribe(refresh), shieldConfig.subscribe(refresh)]
+  refresh()
+  box.connect("destroy", () => unsubs.forEach((u) => u()))
   return box
 }
 

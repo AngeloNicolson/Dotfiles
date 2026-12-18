@@ -3,35 +3,13 @@
 // Everything here is cheap (PATH lookups + sysfs stats); nothing shells out.
 
 import GLib from "gi://GLib"
-
-function hasCmd(cmd: string): boolean {
-  return GLib.find_program_in_path(cmd) !== null
-}
+import { listDir, readText, hasCmd } from "./fsutil"
 
 function pathExists(p: string): boolean {
   return GLib.file_test(p, GLib.FileTest.EXISTS)
 }
 
-function listDir(dir: string): string[] {
-  try {
-    const d = GLib.Dir.open(dir, 0)
-    const out: string[] = []
-    let name: string | null
-    while ((name = d.read_name()) !== null) out.push(name)
-    d.close()
-    return out
-  } catch {
-    return []
-  }
-}
-
-export function readSysfs(p: string): string {
-  try {
-    const [ok, bytes] = GLib.file_get_contents(p)
-    if (ok) return new TextDecoder().decode(bytes).trim()
-  } catch {}
-  return ""
-}
+const readSysfs = (p: string) => readText(p).trim()
 
 const PSU_DIR = "/sys/class/power_supply"
 
@@ -61,41 +39,31 @@ function findUsbcSources(): string[] {
     .map((n) => `${PSU_DIR}/${n}`)
 }
 
-function shortCpuName(): string {
-  const cpuinfo = readSysfs("/proc/cpuinfo")
-  const m = cpuinfo.match(/^model name\s*:\s*(.+)$/m)
-  if (!m) return "CPU"
-  // "Intel(R) Core(TM) Ultra 9 275HX" -> "Ultra 9 275HX"
-  return m[1]
-    .replace(/\((R|TM|r|tm)\)/g, "")
-    .replace(/\b(Intel|AMD|Core|Ryzen\s?)\b/g, (s) => (s.trim() === "Ryzen" ? s : ""))
-    .replace(/\s+/g, " ")
-    .replace(/\d+-Core Processor/i, "")
-    .trim() || "CPU"
-}
-
 // Intel RAPL CPU package energy counter. Present on Intel machines but often
 // root-only (post-Platypus lockdown) — callers must tolerate unreadable. A
 // tmpfiles.d rule (`z /sys/class/powercap/intel-rapl:0/energy_uj 0444 - - -`)
 // makes it readable persistently.
 const RAPL_PKG = "/sys/class/powercap/intel-rapl:0"
 
+// Laptop panel backlight (sysfs dir). A hybrid-GPU laptop can list both the
+// iGPU's (intel_backlight / amdgpu_bl*) and an nvidia_* one; the iGPU's is the
+// one that drives the panel, so nvidia_* is only used when it's the only one.
+function findBacklight(): string | null {
+  const all = listDir("/sys/class/backlight")
+  const pick = all.find((n) => !n.startsWith("nvidia")) ?? all[0]
+  return pick ? `/sys/class/backlight/${pick}` : null
+}
+
 // Mirrors keyboard-apply.py's probe: Omen per-key (omen-rgb), OpenRGB, or a
 // kernel RGB keyboard backlight this user may write.
 function hasKeyboardRgb(): boolean {
   if (pathExists(GLib.get_home_dir() + "/.local/share/uv/tools/omen-rgb/bin/python")) return true
   if (hasCmd("openrgb")) return true
-  try {
-    const dir = GLib.Dir.open("/sys/class/leds", 0)
-    let n: string | null
-    while ((n = dir.read_name()) !== null) {
-      if (!n.includes("kbd_backlight")) continue
-      const mi = `/sys/class/leds/${n}/multi_intensity`
-      if (pathExists(mi) && GLib.access(mi, 2) === 0) { dir.close(); return true }
-    }
-    dir.close()
-  } catch {}
-  return false
+  return listDir("/sys/class/leds").some((n) => {
+    if (!n.includes("kbd_backlight")) return false
+    const mi = `/sys/class/leds/${n}/multi_intensity`
+    return pathExists(mi) && GLib.access(mi, 2) === 0
+  })
 }
 
 export const caps = {
@@ -103,7 +71,7 @@ export const caps = {
   battery: findBattery(),            // sysfs dir or null (desktop)
   mains: findMainsAdapter(),         // barrel/AC adapter sysfs dir or null
   usbcSources: findUsbcSources(),    // UCSI USB-C PD source entries
-  cpuName: shortCpuName(),
+  backlight: findBacklight(),        // panel backlight sysfs dir or null
 
   nvidia: hasCmd("nvidia-smi"),
   lightbar: pathExists("/usr/local/bin/omen-lightbar"),   // Omen front light bar switch
@@ -112,10 +80,15 @@ export const caps = {
   dunst: hasCmd("dunstctl"),
   plansync: hasCmd("plansync"),
   mpv: hasCmd("mpv"),
-  socat: hasCmd("socat"),
-  cava: hasCmd("cava"),
-  nmcli: hasCmd("nmcli"),
-  bluetoothctl: hasCmd("bluetoothctl"),
+}
+
+// Where power is coming from right now: a USB-C PD port, the barrel/AC
+// adapter, or neither (on battery). Shared by the auto power-saver
+// (powerAuto.ts) and Settings → Performance so they always agree.
+export function powerSource(): "usbc" | "mains" | null {
+  if (caps.usbcSources.some((u) => readSysfs(`${u}/online`) === "1")) return "usbc"
+  if (caps.mains && readSysfs(`${caps.mains}/online`) === "1") return "mains"
+  return null
 }
 
 export default caps

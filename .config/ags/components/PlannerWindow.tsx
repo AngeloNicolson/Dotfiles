@@ -18,6 +18,7 @@ import { px } from "../scale"
 import Planner from "./Planner"
 import { spatialNav, isTyping, ARROWS } from "./vimNav"
 import { trackFocusCards, markFocusCard } from "./glass"
+import { clickedOutside } from "../flyout"
 
 export default function PlannerWindow(gdkMonitor: number | Accessor<number>) {
   const { TOP, LEFT, BOTTOM, RIGHT } = Astal.WindowAnchor
@@ -29,13 +30,11 @@ export default function PlannerWindow(gdkMonitor: number | Accessor<number>) {
     if (built) return
     built = true
     scope.run(() => {
-      const panel = (page: Gtk.Widget, width: number) => {
-        const p = (<box name="pl-panel" vertical widthRequest={px(width)} heightRequest={px(1000)} />) as Gtk.Box
-        page.set_vexpand(true)
-        p.add(page)
-        return p
-      }
-      row.add(panel(<Planner /> as Gtk.Widget, 680))
+      const page = <Planner /> as Gtk.Widget
+      page.set_vexpand(true)
+      const panel = (<box name="pl-panel" vertical widthRequest={px(680)} heightRequest={px(1000)} />) as Gtk.Box
+      panel.add(page)
+      row.add(panel)
     })
     row.show_all()
   }
@@ -76,7 +75,7 @@ export default function PlannerWindow(gdkMonitor: number | Accessor<number>) {
   plannerVisible.subscribe(() => {
     if (!plannerVisible.get()) { nav.reset(); return }
     build()
-    // Land on the first control (top left) once both pages are laid out, with
+    // Land on the first control (top left) once the page is laid out, with
     // the ring showing straight away (GTK hides it until a key is pressed).
     // The first open builds the planner, which can take longer: try again
     // a little later unless a key has been pressed since.
@@ -106,11 +105,9 @@ export default function PlannerWindow(gdkMonitor: number | Accessor<number>) {
       onKeyPressEvent={(_, event) => key(event.get_keyval()[1], event.get_state()[1])}
     >
       <eventbox name="pl-overlay" expand hexpand vexpand
-        onButtonPressEvent={(_self, event) => {
-          // a click on the dimmed backdrop (outside both panels) closes
-          const [, ex, ey] = event.get_coords()
-          const a = row.get_allocation()
-          if (ex < a.x || ey < a.y || ex > a.x + a.width || ey > a.y + a.height) { setPlannerVisible(false); return true }
+        onButtonPressEvent={(self, event) => {
+          // a click on the dimmed backdrop (outside the panel) closes
+          if (clickedOutside(row, self, event)) { setPlannerVisible(false); return true }
           return false
         }}>
         {row}

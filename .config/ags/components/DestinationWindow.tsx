@@ -2,17 +2,16 @@ import app from "ags/gtk3/app"
 import { Astal } from "ags/gtk3"
 import { destinationVisible, setDestinationVisible } from "../state"
 import DestinationMenu from "./DestinationMenu"
-import AstalHyprland from "gi://AstalHyprland"
+import { onFocusChanged } from "../compositor"
 
 // gdkMonitor may be a literal index or a reactive accessor so the overlay can
 // follow the focused monitor.
 export default function DestinationWindow(gdkMonitor: number | any) {
   const { TOP, LEFT, BOTTOM, RIGHT } = Astal.WindowAnchor
-  const hyprland = AstalHyprland.get_default()
   const menu = DestinationMenu()
 
   // Close on workspace change
-  hyprland.connect("notify::focused-workspace", () => {
+  onFocusChanged(() => {
     if (destinationVisible.get()) {
       setDestinationVisible(false)
     }

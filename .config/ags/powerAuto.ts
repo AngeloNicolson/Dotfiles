@@ -10,7 +10,7 @@
 import GLib from "gi://GLib"
 import { execAsync } from "ags/process"
 import { readFile, writeFile } from "ags/file"
-import caps, { readSysfs } from "./capabilities"
+import caps, { powerSource } from "./capabilities"
 
 const STATE_FILE = GLib.get_home_dir() + "/.local/state/ags/power-auto.json"
 const POLL_MS = 2000
@@ -60,9 +60,8 @@ const PROFILE_LABEL: Record<string, string> = {
   "power-saver": "Power Saver", balanced: "Balanced", performance: "Performance",
 }
 
-export function isPlugged(): boolean {
-  const mains = caps.mains ? readSysfs(`${caps.mains}/online`) === "1" : false
-  return mains || caps.usbcSources.some((u) => readSysfs(`${u}/online`) === "1")
+function isPlugged(): boolean {
+  return powerSource() !== null
 }
 
 // Settings → Performance listens so it can redraw after an automatic switch.

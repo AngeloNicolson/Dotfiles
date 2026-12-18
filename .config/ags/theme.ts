@@ -3,7 +3,7 @@ import { execAsync } from "ags/process"
 import app from "ags/gtk3/app"
 import GLib from "gi://GLib"
 import { scaleCss, scopedCss, extraFactors } from "./scale"
-import { hyprSetOption, hyprConfigIsLua } from "./compositor"
+import { hyprEval, hyprSetCursor } from "./compositor"
 
 const THEME_DIR = GLib.get_home_dir() + "/.config/themes"
 
@@ -58,7 +58,7 @@ export interface ThemeLook {
   dimInactive?: number      // 0 = off
   blur?: { size: number, passes: number, vibrancy: number }
   shadow?: { range: number, renderPower: number }
-  panelAlpha?: number       // edge sidebar panel + handle + FRAME bar alpha; defaults to terminalAlpha*opacity
+  panelAlpha?: number       // FRAME bar alpha; defaults to terminalAlpha*opacity
   // Selection/active colour for the glass popups (selected nav item, active
   // toggles, command-bar badge, focus ring). A palette key ("red") or a hex.
   highlight?: string
@@ -289,6 +289,13 @@ const STATIC_CSS = `
       margin-bottom: 12px;
     }
     #planner-info-text { color: @fg_dim; font-size: 10px; }
+
+    /* ── PlanSync dialog (Planner sync button) ── */
+    #sync-modal-card { background: @bg_dark; }
+    #sync-modal-title, #sync-modal-heading, #sync-peer-id { color: @fg_bright; }
+    #sync-modal-status, #sync-modal-info, #sync-peer-dim { color: @fg_dim; }
+    #sync-modal-status.connected, #sync-peer-on { color: @green; }
+    #sync-uri-label { color: @accent; }
 
     /* ── Day timeline ── */
     #plan-grid { padding: 0; }
@@ -1242,8 +1249,7 @@ const STATIC_CSS = `
       border-top: none;
       border-radius: 0 0 8px 8px;
       padding: 8px 22px;
-      box-shadow: 0 0 24px alpha(@accent, 0.25),
-                  0 0 48px alpha(@accent, 0.08);
+      box-shadow: none;
     }
     #ws-osd-label {
       color: @fg_bright;
@@ -1736,10 +1742,10 @@ function buildCss(t: Theme): string {
   return [scaleCss(generateCSS(t.colors, t.look)), ...extraFactors().map((u) => scopedCss(applyShape(STATIC_CSS, t.look), u))].join("\n")
 }
 
-// Alpha for the shell's panels (edge sidebar, handle, FRAME band). The theme may
-// set panelAlpha outright; otherwise match what the terminal *looks* like on
-// screen, which is foot's own alpha multiplied by the Hyprland window-opacity
-// rule (layer surfaces get no such rule, so the product has to be baked in).
+// Alpha for the FRAME band. The theme may set panelAlpha outright; otherwise
+// match what the terminal *looks* like on screen, which is foot's own alpha
+// multiplied by the Hyprland window-opacity rule (layer surfaces get no such
+// rule, so the product has to be baked in).
 function lookPanelAlpha(look: Theme["look"] | undefined): number {
   if (look?.panelAlpha !== undefined) return look.panelAlpha
   const term = look?.terminalAlpha ?? DEFAULT_LOOK.terminalAlpha
@@ -1747,9 +1753,10 @@ function lookPanelAlpha(look: Theme["look"] | undefined): number {
   return term * win
 }
 
-// Current theme's panel alpha, for cairo-drawn parts of the FRAME bar.
+// Current theme's panel alpha, for cairo-drawn parts of the FRAME bar (read
+// on every draw, hence the cache).
 export function panelAlpha(): number {
-  return lookPanelAlpha(loadTheme(getCurrentThemeName())?.look)
+  return lookPanelAlpha(currentTheme()?.look)
 }
 
 // Palette key ("red") → "@red"; anything else (a hex) is used as-is.
@@ -1787,10 +1794,18 @@ function getCurrentThemeName(): string {
   }
 }
 
+// The parsed current theme. Only applyTheme() changes .current, and it
+// replaces this, so it's read from disk once per switch rather than per frame.
+let cached: { theme: Theme | null } | null = null
+function currentTheme(): Theme | null {
+  if (!cached) cached = { theme: loadTheme(getCurrentThemeName()) }
+  return cached.theme
+}
+
 // Initialize theme on startup
 export function initTheme() {
   const themeName = getCurrentThemeName()
-  const theme = loadTheme(themeName)
+  const theme = currentTheme()
   if (theme) {
     app.apply_css(buildCss(theme), true)
     print(`Loaded theme: ${themeName}`)
@@ -1807,7 +1822,7 @@ function redrawAll() {
 // Re-apply the current theme's CSS without changing the theme. Used when the
 // display scale (U) changes so the regenerated, rescaled stylesheet takes effect.
 export function reapplyCss() {
-  const theme = loadTheme(getCurrentThemeName())
+  const theme = currentTheme()
   if (theme) { app.apply_css(buildCss(theme), true); redrawAll() }
 }
 
@@ -1888,36 +1903,27 @@ export async function applyTheme(themeName: string) {
   // read panelAlpha() from the *current* theme inside their draw callbacks,
   // so writing .current after redrawAll() left them painted with the old alpha.
   writeFile(`${THEME_DIR}/.current`, themeName)
+  cached = { theme }
 
   // Update AGS CSS (this will smoothly transition)
   app.apply_css(buildCss(theme), true)
   redrawAll()
 
-  // Apply to foot terminal
-  const footConfig = GLib.get_home_dir() + "/.config/foot/foot.ini"
+  // Foot colours: the whole of foot/colors.ini (gitignored, included by the
+  // tracked foot.ini) is regenerated, so the tracked file is never rewritten.
+  const footColors = GLib.get_home_dir() + "/.config/foot/colors.ini"
   try {
-    let foot = readFile(footConfig) || ""
-    foot = foot.replace(/^background=.*/m, `background=${stripHash(c.bg)}`)
-    foot = foot.replace(/^foreground=.*/m, `foreground=${stripHash(c.fg)}`)
-    foot = foot.replace(/^regular0=.*/m, `regular0=${stripHash(c.bg_light)}`)
-    foot = foot.replace(/^regular1=.*/m, `regular1=${stripHash(c.red)}`)
-    foot = foot.replace(/^regular2=.*/m, `regular2=${stripHash(c.green)}`)
-    foot = foot.replace(/^regular3=.*/m, `regular3=${stripHash(c.yellow)}`)
-    foot = foot.replace(/^regular4=.*/m, `regular4=${stripHash(c.blue)}`)
-    foot = foot.replace(/^regular5=.*/m, `regular5=${stripHash(c.magenta)}`)
-    foot = foot.replace(/^regular6=.*/m, `regular6=${stripHash(c.cyan)}`)
-    foot = foot.replace(/^regular7=.*/m, `regular7=${stripHash(c.fg_dim)}`)
-    foot = foot.replace(/^bright0=.*/m, `bright0=${stripHash(c.gray)}`)
-    foot = foot.replace(/^bright1=.*/m, `bright1=${stripHash(c.red_bright)}`)
-    foot = foot.replace(/^bright2=.*/m, `bright2=${stripHash(c.green_bright)}`)
-    foot = foot.replace(/^bright3=.*/m, `bright3=${stripHash(c.yellow_bright)}`)
-    foot = foot.replace(/^bright4=.*/m, `bright4=${stripHash(c.blue_bright)}`)
-    foot = foot.replace(/^bright5=.*/m, `bright5=${stripHash(c.magenta_bright)}`)
-    foot = foot.replace(/^bright6=.*/m, `bright6=${stripHash(c.cyan_bright)}`)
-    foot = foot.replace(/^bright7=.*/m, `bright7=${stripHash(c.fg_bright)}`)
+    const h = stripHash
     const alpha = theme.look?.terminalAlpha ?? DEFAULT_LOOK.terminalAlpha
-    foot = foot.replace(/^alpha=.*/m, `alpha=${alpha}`)
-    writeFile(footConfig, foot)
+    writeFile(footColors, [
+      "[colors-dark]",
+      `alpha=${alpha}`,
+      "blur=yes",
+      `background=${h(c.bg)}`,
+      `foreground=${h(c.fg)}`,
+      ...[c.bg_light, c.red, c.green, c.yellow, c.blue, c.magenta, c.cyan, c.fg_dim].map((v, i) => `regular${i}=${h(v)}`),
+      ...[c.gray, c.red_bright, c.green_bright, c.yellow_bright, c.blue_bright, c.magenta_bright, c.cyan_bright, c.fg_bright].map((v, i) => `bright${i}=${h(v)}`),
+    ].join("\n") + "\n")
     print("  Updated foot")
   } catch (e) {
     print(`  Error updating foot: ${e}`)
@@ -1925,14 +1931,16 @@ export async function applyTheme(themeName: string) {
 
   // Apply GTK settings
   const gtk = theme.gtk
-  await execAsync(`gsettings set org.gnome.desktop.interface gtk-theme '${gtk.theme}'`).catch(() => {})
-  await execAsync(`gsettings set org.gnome.desktop.interface icon-theme '${gtk.iconTheme}'`).catch(() => {})
-  await execAsync(`gsettings set org.gnome.desktop.interface cursor-theme '${gtk.cursorTheme}'`).catch(() => {})
-  await execAsync(`gsettings set org.gnome.desktop.interface color-scheme '${gtk.colorScheme}'`).catch(() => {})
+  const gset = (key: string, value: string) =>
+    execAsync(["gsettings", "set", "org.gnome.desktop.interface", key, value]).catch(() => {})
+  await gset("gtk-theme", gtk.theme)
+  await gset("icon-theme", gtk.iconTheme)
+  await gset("cursor-theme", gtk.cursorTheme)
+  await gset("color-scheme", gtk.colorScheme)
 
   // Force GTK apps to reload theme by toggling it
-  await execAsync(`gsettings set org.gnome.desktop.interface gtk-theme ''`).catch(() => {})
-  await execAsync(`gsettings set org.gnome.desktop.interface gtk-theme '${gtk.theme}'`).catch(() => {})
+  await gset("gtk-theme", "")
+  await gset("gtk-theme", gtk.theme)
 
   print("  Updated GTK")
 
@@ -1943,19 +1951,8 @@ export async function applyTheme(themeName: string) {
   } catch (e) {
     print(`  Error writing hypr/custom/theme.lua: ${e}`)
   }
-  if (await hyprConfigIsLua()) {
-    // Leading "do end": a chunk starting with "--" would be parsed by hyprctl as a flag.
-    await execAsync(["hyprctl", "eval", "do end\n" + lua]).catch((e) => print(`  Hyprland eval failed: ${e}`))
-  } else {
-    const hypr = theme.hyprland
-    await hyprSetOption("general:gaps_in", hypr.gapsIn).catch(() => {})
-    await hyprSetOption("general:gaps_out", hypr.gapsOut).catch(() => {})
-    await hyprSetOption("general:border_size", hypr.borderSize).catch(() => {})
-    await hyprSetOption("decoration:rounding", hypr.borderRadius).catch(() => {})
-    await hyprSetOption("general:col.active_border", `rgb(${stripHash(c.bg_dark)})`).catch(() => {})
-    await hyprSetOption("general:col.inactive_border", `rgb(${stripHash(c.bg_dark)})`).catch(() => {})
-  }
-  await execAsync(`hyprctl setcursor ${gtk.cursorTheme} 20`).catch(() => {})
+  await hyprEval(lua).catch((e) => print(`  Hyprland eval failed: ${e}`))
+  await hyprSetCursor(gtk.cursorTheme, 20).catch(() => {})
   print("  Updated Hyprland")
 
   writeFirefoxTheme(theme)

@@ -3,16 +3,15 @@ import { Astal } from "ags/gtk3"
 import { galaxyVisible, setGalaxyVisible } from "../state"
 import GalaxyOverlay, { galaxyBack, galaxyKey } from "./GalaxyOverlay"
 import Gdk from "gi://Gdk?version=3.0"
-import AstalHyprland from "gi://AstalHyprland"
+import { onFocusChanged } from "../compositor"
 
 // gdkMonitor may be a literal index or a reactive accessor so the overlay can
 // follow the focused monitor.
 export default function GalaxyWindow(gdkMonitor: number | any) {
   const { TOP, LEFT, BOTTOM, RIGHT } = Astal.WindowAnchor
-  const hyprland = AstalHyprland.get_default()
 
   // Close on workspace change
-  hyprland.connect("notify::focused-workspace", () => {
+  onFocusChanged(() => {
     if (galaxyVisible.get()) {
       setGalaxyVisible(false)
     }

@@ -77,7 +77,7 @@ function Glyph({ icon, tip, onClick, cls }: {
   )
 }
 
-// Volume/mute act on the hardware sink the EQ sidebar selected — not on
+// Volume/mute act on the hardware sink selected in Settings → Audio — not on
 // AstalWp's default_speaker, which is the EQ filter node while the EQ is on.
 // Muting that node silenced playback until unmuted from the same place, and
 // WirePlumber then persisted the mute across chain restarts.
