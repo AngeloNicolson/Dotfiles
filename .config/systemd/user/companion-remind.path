@@ -1,0 +1,10 @@
+[Unit]
+Description=Re-plan Companion reminders when practice or the day's plan changes
+
+[Path]
+PathChanged=%h/.local/state/companion/practice.json
+PathChanged=%h/.config/plans
+Unit=companion-remind.service
+
+[Install]
+WantedBy=default.target
