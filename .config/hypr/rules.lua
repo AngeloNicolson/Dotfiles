@@ -62,8 +62,8 @@ for _, ns in ipairs({ "cmdline", "periodic", "bluetooth", "displays", "break-pop
   hl.layer_rule({ match = { namespace = ns }, blur = true, ignore_alpha = 0.2 })
 end
 
--- AGS edge sidebar: blur behind the panel when the theme makes it translucent (look.panelAlpha).
-hl.layer_rule({ match = { namespace = "edge-tab" }, blur = true, ignore_alpha = 0.2 })
+-- AGS planner + pomodoro popup: blur behind its glass panels.
+hl.layer_rule({ match = { namespace = "planner" }, blur = true, ignore_alpha = 0.2 })
 -- AGS FRAME bar: same, the band + rail backdrop blurs like a terminal when translucent.
 hl.layer_rule({ match = { namespace = "frame-backdrop" }, blur = true, ignore_alpha = 0.2 })
 

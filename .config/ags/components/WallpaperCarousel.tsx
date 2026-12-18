@@ -505,7 +505,7 @@ export default function WallpaperCarouselWindow(gdkMonitor: number | any) {
   })
 
   // Decoration only: click-through, so it can never swallow input meant for
-  // the TOP-layer panels it shares a layer with (edge tab, bars).
+  // the TOP-layer panels it shares a layer with (bars).
   passThrough((
     <window
       name="wallpapers-backdrop"

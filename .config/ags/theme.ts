@@ -223,15 +223,6 @@ const STATIC_CSS = `
       min-height: 0;
     }
 
-    /* Sidebar container - Holographic */
-    #sidebar-bg {
-      background: @bg_dark;
-      border-radius: 0;
-      padding: 0;
-      border: 1px solid @bg_light;
-      border-left: 2px solid @bg_lighter;
-    }
-
     /* Typography - terminal style */
     #title {
       color: @cyan;
@@ -245,780 +236,123 @@ const STATIC_CSS = `
       font-weight: 400;
       letter-spacing: 1px;
     }
-    /* ============ PLANNER PAGE ============ */
-    #planner-page {
-      padding: 12px;
-      background: @bg_dark;
-    }
-    #planner-header {
-      margin-bottom: 8px;
-    }
-    #planner-info-btn {
-      background: @bg;
-      border: 1px solid @bg_lighter;
-      border-radius: 4px;
-      padding: 4px 8px;
-      margin-right: 4px;
-    }
-    #planner-info-btn:hover {
-      background: @bg_light;
-      border-color: @accent;
-    }
-    #planner-info-btn label {
-      color: @fg_dim;
-      font-size: 10px;
-      font-weight: 700;
-      font-style: italic;
-    }
-    #planner-info-btn:hover label {
-      color: @fg_bright;
-    }
-    #planner-info-panel {
-      background: alpha(@bg, 0.8);
-      border: 1px solid @bg_lighter;
-      border-radius: 4px;
-      padding: 10px 12px;
-      margin: 4px 8px 8px 8px;
-    }
-    #planner-info-text {
-      color: @fg_dim;
-      font-size: 10px;
-    }
-    #planner-reload-btn {
-      background: @bg;
-      border: 1px solid @bg_lighter;
-      border-radius: 4px;
-      padding: 4px 8px;
-    }
-    #planner-reload-btn:hover {
-      background: @bg_light;
-      border-color: @accent;
-    }
-    #planner-reload-btn label {
-      color: @fg_dim;
-      font-size: 9px;
-      font-weight: 700;
-      letter-spacing: 1px;
-    }
-    #planner-reload-btn:hover label {
-      color: @fg_bright;
-    }
-    #planner-date-nav {
-      margin-bottom: 6px;
-      padding: 4px 0;
-    }
-    #planner-nav-btn {
-      background: @bg;
-      border: 1px solid @bg_lighter;
-      border-radius: 4px;
-      padding: 4px 10px;
-      margin: 0 4px;
-    }
-    #planner-nav-btn:hover {
-      background: @bg_light;
-      border-color: @accent;
-    }
-    #planner-nav-btn label {
-      color: @fg_dim;
-      font-size: 12px;
-    }
-    #planner-nav-btn:hover label {
-      color: @fg_bright;
-    }
-    #planner-date {
-      color: @cyan_bright;
-      font-size: 11px;
-      font-weight: 700;
-      letter-spacing: 2px;
-      margin: 0 8px;
-      min-width: 200px;
-    }
-
-    /* ── Day calendar grid ── */
-    #plan-grid {
-      padding: 0;
-    }
-
-    /* Horizontal grid line between each hour */
-    #plan-gridline {
-      background: @gray;
-      min-height: 1px;
-    }
-
-    /* Half-hour line (faint) */
-    #plan-halfline {
-      background: @bg_lighter;
-      min-height: 1px;
-    }
-
-    /* Vertical divider between hour label and cell */
-    #plan-divider {
-      background: @gray;
-      min-width: 1px;
-    }
-
-    #plan-row {
-      padding: 0;
-      margin: 0;
-    }
-
-    /* Hour label on the left */
-    #plan-hour-label {
-      color: @blue;
-      font-size: 10px;
-      font-weight: 700;
-      letter-spacing: 1px;
-      padding: 2px 6px 0 4px;
-      min-width: 32px;
-    }
-
-    /* Cell area right of divider */
-    #plan-cell {
-      padding: 2px 4px;
-    }
-
-    /* Event block */
-    #plan-event {
-      background: mix(@bg_light, @accent, 0.2);
-      border-left: 3px solid @accent;
-      border-radius: 3px;
-      padding: 1px 8px;
-    }
-    #plan-event-time {
-      color: @fg_dim;
-      font-size: 10px;
-      font-weight: 700;
-    }
-    #plan-event-text {
-      color: @fg_bright;
-      font-size: 11px;
-      font-weight: 600;
-    }
-
-    /* Schedule event (from schedule.plan — read-only, muted template) */
-    #plan-event.schedule {
-      background: @bg;
-      border-left: 2px solid @bg_lighter;
-    }
-    #plan-event.schedule #plan-event-time { color: alpha(@gray, 0.7); }
-    #plan-event.schedule #plan-event-text { color: @gray; }
-
-    /* 3-dot menu button (cal events + kanban cards) */
-    #planner-dots-btn {
-      background: transparent;
-      border: none;
-      padding: 0 4px;
-      min-width: 16px;
-      min-height: 14px;
-    }
-    #planner-dots-btn:hover {
-      background: alpha(@accent, 0.15);
-      border-radius: 3px;
-    }
-    #planner-dots-btn label {
-      color: @fg_dim;
-      font-size: 10px;
-      font-weight: 700;
-      letter-spacing: 1px;
-    }
-    #planner-dots-btn:hover label {
-      color: @fg_bright;
-    }
-
-    /* Popover menu */
-    popover.background {
-      background-color: @bg;
-      border: 1px solid @bg_lighter;
-      border-radius: 4px;
-    }
-    popover contents {
-      background-color: transparent;
-      padding: 4px 0;
-    }
-    #planner-popover-item {
-      background: transparent;
-      border: none;
-      border-radius: 0;
-      padding: 6px 16px;
-    }
-    #planner-popover-item:hover {
-      background: alpha(@accent, 0.15);
-    }
-    #planner-popover-item label {
-      color: @fg_bright;
-      font-size: 11px;
-      font-weight: 600;
-    }
-    #planner-popover-item:hover label {
-      color: @fg_bright;
-    }
-    #planner-popover-item-danger {
-      background: transparent;
-      border: none;
-      border-radius: 0;
-      padding: 6px 16px;
-    }
-    #planner-popover-item-danger:hover {
-      background: alpha(@red, 0.15);
-    }
-    #planner-popover-item-danger label {
-      color: @red;
-      font-size: 11px;
-      font-weight: 600;
-    }
-    #planner-popover-item-danger:hover label {
-      color: @red_bright;
-    }
-
-    /* Inline entry for adding/editing events */
-    #plan-entry {
-      background: mix(@bg_light, @accent, 0.2);
-      color: @fg_bright;
-      border: 1px solid @accent;
-      border-radius: 3px;
-      padding: 2px 8px;
-      font-size: 10px;
-      caret-color: @accent;
-    }
-
-    /* Drag guide line — grey dotted, full pane width */
-    #plan-drag-guide {
-      background: transparent;
-      border-top: 1px dotted @fg_dim;
-      min-height: 1px;
-    }
-
-    /* Burgundy now-line */
-    #plan-now-line {
-      background: @red;
-    }
-
-    /* Empty state */
-    #planner-empty {
-      padding: 30px 20px;
-    }
-    #planner-empty-title {
-      color: @cyan;
-      font-size: 12px;
-      font-weight: 700;
-      letter-spacing: 2px;
-      margin-bottom: 14px;
-    }
-    #planner-empty-path {
-      color: @cyan_bright;
-      font-size: 10px;
-      font-weight: 600;
-      letter-spacing: 1px;
-      margin-bottom: 10px;
-    }
-    #planner-empty-hint {
-      color: @fg_dim;
-      font-size: 9px;
-      font-weight: 500;
-      letter-spacing: 1px;
-      margin-bottom: 2px;
-    }
-    #planner-panel {
-      background: @bg;
-      border: 1px solid @bg_lighter;
-      border-radius: 4px;
-      padding: 10px 12px;
-      margin-bottom: 8px;
-    }
-    #planner-create-btn {
-      background: @bg;
-      border: 1px solid alpha(@green, 0.4);
-      border-radius: 4px;
-      padding: 10px 20px;
-      margin-top: 16px;
-    }
-    #planner-create-btn:hover {
-      background: mix(@bg_light, @green, 0.15);
-      border-color: @green_bright;
-      box-shadow: inset 0 0 12px alpha(@green_bright, 0.3);
-    }
-    #planner-create-btn label {
-      color: @green_bright;
-      font-size: 10px;
-      font-weight: 700;
-      letter-spacing: 2px;
-    }
-    #planner-create-btn:hover label {
-      color: @green_bright;
-    }
-    #planner-footer-bar {
-      padding: 4px 4px;
-    }
-    #planner-footer {
-      color: @fg_dim;
-      font-size: 8px;
-      font-weight: 600;
-      letter-spacing: 2px;
-      padding: 0 4px;
-    }
-
-    /* ── Inner tabs (CAL / BOARD) ── */
-    #planner-inner-tabs {
-      padding: 0;
-    }
+    /* ============ PLANNER (PlannerWindow popup) — glass, like Settings ============ */
+    #planner-page { padding: 16px; background: transparent; }
+    #planner-header { margin-bottom: 12px; }
+    /* Calendar / Pomodoro pills */
+    #planner-inner-tabs > * { margin-right: 8px; }
+    #planner-inner-tabs > *:last-child { margin-right: 0; }
     #planner-inner-tab {
-      background: @bg;
-      border: 1px solid @bg_lighter;
-      border-radius: 4px;
-      padding: 5px 12px;
-      margin: 0 3px;
-      min-width: 40px;
+      background: alpha(@fg_bright, 0.03);
+      border: 1px solid @glass_line;
+      border-radius: 10px /*@control-radius*/;
+      padding: 7px 0;
     }
-    #planner-inner-tab:hover {
-      background: @bg_light;
-      border-color: @gray;
-    }
-    #planner-inner-tab.active {
-      background: @bg_light;
-      border: 1px solid @accent;
-    }
-    #planner-inner-tab label {
-      font-size: 9px;
-      font-weight: 700;
-      letter-spacing: 2px;
-      color: @fg_dim;
-    }
-    #planner-inner-tab:hover label {
-      color: @fg_bright;
-    }
-    #planner-inner-tab.active label {
-      color: @accent;
-    }
-
-    /* ── Board selector header ── */
-    #kanban-board-header {
-      padding: 2px 4px 2px 4px;
-      min-height: 28px;
-    }
-    button#kanban-board-selector {
-      background: @bg;
-      border: 1px solid @bg_lighter;
-      border-radius: 4px;
-      padding: 2px 10px;
-      margin: 0 3px;
-      min-width: 40px;
-    }
-    button#kanban-board-selector:hover {
-      background: @bg_light;
-      border-color: @accent;
-    }
-    button#kanban-board-selector label {
-      font-size: 9px;
-      font-weight: 700;
-      letter-spacing: 2px;
-      color: @fg_dim;
-    }
-    button#kanban-board-selector:hover label {
-      color: @fg_bright;
-    }
-    #board-modal-backdrop {
-      background: alpha(@bg_dark, 0.6);
-    }
-    #board-modal {
-      background: @bg;
-      border: 1px solid @bg_lighter;
-      border-radius: 8px;
-      padding: 20px 28px;
-      min-width: 280px;
-    }
-    #board-modal-title {
-      color: @cyan_bright;
-      font-size: 11px;
-      font-weight: 700;
-      letter-spacing: 3px;
-      margin-bottom: 16px;
-    }
-    #board-modal-content {
-      padding: 0;
-    }
-    #board-modal-msg {
-      color: @fg_dim;
-      font-size: 10px;
-      letter-spacing: 1px;
-    }
-
-    /* ── Kanban card ── */
-    #kanban-card {
-      background: mix(@bg_light, @accent, 0.2);
-      border-left: 3px solid @accent;
-      border-radius: 3px;
-      padding: 6px 8px;
-      margin: 3px 4px;
-    }
-    #kanban-card.done {
-      background: @bg;
-      border-left: 2px solid @bg_lighter;
-    }
-    #kanban-card-title {
-      color: @fg_bright;
-      font-size: 11px;
-      font-weight: 600;
-    }
-    #kanban-card.done #kanban-card-title {
-      color: @gray;
-    }
-    #kanban-card-badge {
-      color: @accent;
-      background: alpha(@accent, 0.12);
-      font-size: 8px;
-      font-weight: 700;
-      letter-spacing: 1px;
-      padding: 1px 6px;
-      border-radius: 2px;
-      margin-top: 4px;
-    }
-    #kanban-card.done #kanban-card-badge {
-      color: @gray;
-      background: alpha(@gray, 0.12);
-    }
-
-    /* ── Add item button + entry ── */
-    #kanban-add-btn {
-      background: transparent;
-      border: 1px dashed @bg_lighter;
-      border-radius: 3px;
-      padding: 6px 8px;
-      margin: 6px 4px;
-    }
-    #kanban-add-btn:hover {
-      background: alpha(@bg_lighter, 0.4);
-      border-color: @accent;
-    }
-    #kanban-add-btn label {
-      font-size: 9px;
-      font-weight: 700;
-      letter-spacing: 1px;
-      color: @fg_dim;
-    }
-    #kanban-add-btn:hover label {
-      color: @accent;
-    }
-    #kanban-add-entry {
-      background: mix(@bg_light, @accent, 0.2);
-      color: @fg_bright;
-      border: 1px solid @accent;
-      border-radius: 3px;
-      padding: 4px 8px;
-      margin: 4px 4px;
-      font-size: 10px;
-      caret-color: @accent;
-    }
-    /* ── Checklist items on card ── */
-    #kanban-card-checklist-box {
-      margin-top: 4px;
-    }
-    #kanban-card-check-row {
-      padding: 1px 0;
-    }
-    #kanban-card-check-icon {
-      color: @accent;
-      font-size: 8px;
-      font-weight: 700;
-      margin-right: 4px;
-      min-width: 18px;
-    }
-    #kanban-card-check-label {
-      color: @fg;
-      font-size: 9px;
-      font-weight: 500;
-    }
-    #kanban-card-check-label.checked {
-      color: @gray;
-    }
-    #kanban-card.done #kanban-card-check-icon {
-      color: @gray;
-    }
-    #kanban-card.done #kanban-card-check-label {
-      color: alpha(@gray, 0.7);
-    }
-
-    /* ══════════════════════════════════════════════
-       Card detail modal — GitHub Issue exact clone
-       bg: @bg_dark  surface: @bg  border: @bg_lighter
-       text: @fg_bright  muted: @fg_dim  link: @blue_bright
-       ══════════════════════════════════════════════ */
-    #cd-backdrop {
-      background: alpha(@bg_dark, 0.7);
-    }
-    #cd-panel {
-      background: @bg_dark;
-      border: 1px solid @bg_lighter;
-      border-radius: 12px;
-      padding: 32px 40px;
-      min-width: 900px;
-      min-height: 600px;
-    }
-    #cd-body {
-      background: transparent;
-    }
-
-    /* Title row */
-    #cd-title-row {
-      margin-bottom: 8px;
-    }
-    #cd-title {
-      color: @fg_bright;
-      font-size: 26px;
-      font-weight: 600;
-    }
-    #cd-title-entry {
-      background: @bg_dark;
-      color: @fg_bright;
-      border: 1px solid @blue_bright;
-      border-radius: 6px;
-      padding: 8px 14px;
-      font-size: 24px;
-      font-weight: 600;
-      caret-color: @blue_bright;
-    }
-
-    /* Close X button */
-    #cd-close-btn {
-      background: transparent;
-      border: none;
-      padding: 6px 10px;
-      border-radius: 6px;
-    }
-    #cd-close-btn:hover {
-      background: alpha(@fg_dim, 0.12);
-    }
-    #cd-close-btn label {
-      color: @fg_dim;
-      font-size: 18px;
-    }
-    #cd-close-btn:hover label {
-      color: @fg_bright;
-    }
-
-    /* Badge row (status + board path) */
-    #cd-badge-row {
+    #planner-inner-tab:hover { border-color: alpha(@fg_bright, 0.6); }
+    #planner-inner-tab.active { background: @highlight; border-color: @highlight; }
+    #planner-inner-tab label { font-size: 13px; color: @fg; }
+    #planner-inner-tab.active label { color: @highlight_fg; }
+    /* date row: a small glass card with ‹ › */
+    #planner-date-nav {
+      background: @glass_card;
+      border: 1px solid @glass_line;
+      border-radius: 16px /*@card-radius*/;
+      padding: 8px 10px;
       margin-bottom: 12px;
     }
-    #cd-status-badge {
-      font-size: 12px;
-      font-weight: 600;
-      padding: 4px 12px;
-      border-radius: 24px;
+    #planner-nav-btn, #planner-sync-btn, #planner-info-btn, #planner-reload-btn {
+      background: alpha(@fg_bright, 0.03);
+      border: 1px solid @glass_line;
+      border-radius: 10px /*@control-radius*/;
+      padding: 3px 10px;
+      min-height: 0;
     }
-    #cd-status-badge.todo {
-      background: @bg_lighter;
+    #planner-nav-btn:hover, #planner-sync-btn:hover, #planner-info-btn:hover, #planner-reload-btn:hover { border-color: alpha(@fg_bright, 0.6); }
+    #planner-nav-btn label { font-size: 15px; color: @fg; }
+    #planner-sync-btn label, #planner-info-btn label, #planner-reload-btn label { font-size: 11px; color: @fg; }
+    #planner-sync-btn, #planner-info-btn { margin-right: 6px; }
+    #planner-date { color: @fg_bright; font-size: 13px; font-weight: 700; letter-spacing: 2px; }
+    /* the timeline sits in one glass card */
+    #planner-card {
+      background: @glass_card;
+      border: 1px solid @glass_line;
+      border-radius: 16px /*@card-radius*/;
+      padding: 8px 8px 8px 4px;
+    }
+    #planner-card.bare, #planner-card.bare.focused { background: transparent; border-color: transparent; box-shadow: none; padding: 0; }
+    #planner-card.bare #pomo-page { padding: 0; }
+    #planner-info-panel {
+      background: @glass_card;
+      border: 1px solid @glass_line;
+      border-radius: 10px /*@control-radius*/;
+      padding: 10px 12px;
+      margin-bottom: 12px;
+    }
+    #planner-info-text { color: @fg_dim; font-size: 10px; }
+
+    /* ── Day timeline ── */
+    #plan-grid { padding: 0; }
+    #plan-gridline { background: alpha(@fg_bright, 0.08); min-height: 1px; }
+    #plan-halfline { background: alpha(@fg_bright, 0.03); min-height: 1px; }
+    #plan-divider { background: transparent; min-width: 1px; }
+    #plan-row { padding: 0; margin: 0; }
+    #plan-hour-label { color: @fg_dim; font-size: 11px; padding: 2px 6px 0 6px; min-width: 32px; }
+    #plan-cell { padding: 2px 4px; }
+    /* events: rounded glass tiles (a coloured event tints its own, Planner.tsx) */
+    #plan-event {
+      background: alpha(@fg_bright, 0.06);
+      border: 1px solid @glass_line;
+      border-radius: 10px /*@control-radius*/;
+      padding: 2px 10px;
+    }
+    #plan-event-time { color: @fg_dim; font-size: 10px; }
+    #plan-event-text { color: @fg_bright; font-size: 11px; font-weight: 600; }
+    /* from schedule.plan (the recurring template): dashed and dimmer */
+    #plan-event.schedule { background: transparent; border: 1px dashed alpha(@fg_bright, 0.14); }
+    #plan-event.schedule #plan-event-time { color: alpha(@fg_dim, 0.7); }
+    #plan-event.schedule #plan-event-text { color: @fg_dim; font-weight: 400; }
+    #plan-now-line { background: @fg_bright; }
+    #plan-entry {
+      background: alpha(@fg_bright, 0.06);
       color: @fg_bright;
+      border: 1px solid @glass_focus;
+      border-radius: 10px /*@control-radius*/;
+      padding: 2px 8px;
+      font-size: 11px;
+      caret-color: @fg_bright;
     }
-    #cd-status-badge.doing {
-      background: alpha(@yellow, 0.2);
-      color: @yellow;
-    }
-    #cd-status-badge.done {
-      background: @green;
-      color: @fg_bright;
-    }
-    #cd-path-label {
-      color: @fg_dim;
-      font-size: 12px;
-      font-weight: 400;
-    }
+    #plan-drag-guide { background: transparent; border-top: 1px dotted @fg_dim; min-height: 1px; }
 
-    /* Separator line */
-    #cd-separator {
-      background: @bg_lighter;
-      min-height: 1px;
-      margin-bottom: 16px;
-    }
+    /* 3-dot menu button on calendar events + its popover */
+    #planner-dots-btn { background: transparent; border: none; padding: 0 4px; min-width: 16px; min-height: 14px; }
+    #planner-dots-btn:hover { background: alpha(@fg_bright, 0.1); border-radius: 6px; }
+    #planner-dots-btn label { color: @fg_dim; font-size: 10px; font-weight: 700; letter-spacing: 1px; }
+    #planner-dots-btn:hover label { color: @fg_bright; }
+    popover.background { background-color: @bg_dark; border: 1px solid @glass_line; border-radius: 10px; }
+    popover contents { background-color: transparent; padding: 4px 0; }
+    #planner-popover-item, #planner-popover-item-danger { background: transparent; border: none; border-radius: 0; padding: 6px 16px; }
+    #planner-popover-item:hover { background: alpha(@fg_bright, 0.08); }
+    #planner-popover-item-danger:hover { background: alpha(@red, 0.15); }
+    #planner-popover-item label { color: @fg_bright; font-size: 11px; font-weight: 600; }
+    #planner-popover-item-danger label { color: @red; font-size: 11px; font-weight: 600; }
 
-    /* Two-column layout */
-    #cd-columns {
-      background: transparent;
-    }
-
-    /* Left column */
-    #cd-left {
-      padding-right: 32px;
-    }
-
-    /* Description box (GitHub comment style) */
-    #cd-desc-box {
-      border: 1px solid @bg_lighter;
-      border-radius: 6px;
-      margin-bottom: 24px;
-    }
-    #cd-desc-header {
-      background: @bg;
-      border-bottom: 1px solid @bg_lighter;
-      border-radius: 6px 6px 0 0;
-      padding: 10px 16px;
-    }
-    #cd-desc-header label {
-      font-size: 13px;
-      font-weight: 600;
-      color: @fg_dim;
-    }
-    #cd-desc-scroll {
-      background: @bg_dark;
-      border: none;
-      border-radius: 0 0 6px 6px;
-      padding: 0;
-    }
-    textview#cd-desc-view {
-      background: @bg_dark;
-      color: @fg_bright;
-    }
-    textview#cd-desc-view text {
-      background: @bg_dark;
-      color: @fg_bright;
-      caret-color: @blue_bright;
-      font-size: 14px;
-    }
-
-    /* Checklist section */
-    #cd-check-section {
-      background: transparent;
-      margin-top: 8px;
-    }
-    #cd-check-header-row {
+    /* Empty state (no ~/.config/plans) */
+    #planner-panel {
+      background: @glass_card;
+      border: 1px solid @glass_line;
+      border-radius: 16px /*@card-radius*/;
+      padding: 10px 12px;
       margin-bottom: 8px;
     }
-    #cd-section-label {
-      font-size: 16px;
-      font-weight: 600;
-      color: @fg_bright;
-    }
+    #planner-empty { padding: 30px 20px; }
+    #planner-empty-title { color: @fg_bright; font-size: 13px; font-weight: 700; letter-spacing: 2px; margin-bottom: 14px; }
+    #planner-empty-path { color: @fg; font-size: 11px; margin-bottom: 10px; }
+    #planner-empty-hint { color: @fg_dim; font-size: 10px; margin-bottom: 2px; }
+    #planner-create-btn { background: @highlight; border: 1px solid @highlight; border-radius: 10px /*@control-radius*/; padding: 10px 20px; margin-top: 16px; }
+    #planner-create-btn label { color: @highlight_fg; font-size: 12px; letter-spacing: 1px; }
 
-    /* Progress bar */
-    #cd-progress-bar {
-      border-radius: 4px;
-      margin-bottom: 8px;
-    }
-    #cd-progress-fill {
-      background: @green;
-      border-radius: 4px 0 0 4px;
-      min-height: 8px;
-    }
-    #cd-progress-empty {
-      background: @bg_lighter;
-      border-radius: 0 4px 4px 0;
-      min-height: 8px;
-    }
-
-    /* Checklist rows */
-    #cd-check-row {
-      padding: 6px 8px;
-      border-radius: 6px;
-    }
-    #cd-check-row:hover {
-      background: alpha(@bg, 0.8);
-    }
-    #cd-checkbox {
-      background: transparent;
-      border: none;
-      padding: 2px;
-      min-width: 24px;
-      min-height: 24px;
-      border-radius: 4px;
-    }
-    #cd-checkbox:hover {
-      background: alpha(@bg_lighter, 0.5);
-    }
-    #cd-checkbox label {
-      font-size: 16px;
-    }
-    .checked {
-      color: @gray;
-    }
-
-    /* Remove item button */
-    #cd-remove-btn {
-      background: transparent;
-      border: none;
-      padding: 4px 8px;
-      border-radius: 6px;
-      opacity: 0.3;
-    }
-    #cd-remove-btn:hover {
-      background: alpha(@red, 0.1);
-      opacity: 1;
-    }
-    #cd-remove-btn label {
-      font-size: 12px;
-    }
-
-    /* Add entry */
-    #cd-add-entry {
-      background: @bg_dark;
-      color: @fg_dim;
-      border: 1px solid @bg_lighter;
-      border-radius: 6px;
-      padding: 10px 14px;
-      font-size: 13px;
-      caret-color: @blue_bright;
-    }
-    #cd-add-entry:focus {
-      background: @bg_dark;
-      color: @fg_bright;
-      border-color: @blue_bright;
-      box-shadow: 0 0 0 3px alpha(@blue_bright, 0.3);
-    }
-
-    /* ── Right sidebar (GitHub style) ── */
-    #cd-sidebar {
-      min-width: 260px;
-      padding: 0 0 0 32px;
-      border-left: 1px solid @bg_lighter;
-    }
-    #cd-sidebar-header {
-      font-size: 12px;
-      font-weight: 600;
-      color: @fg_bright;
-      margin-bottom: 6px;
-    }
-    #cd-sidebar-value {
-      color: @fg_dim;
-      font-size: 13px;
-      font-weight: 400;
-      margin-top: 2px;
-    }
-
-    /* Sidebar 3-dot menu button */
-    #cd-dots-btn {
-      background: transparent;
-      border: none;
-      padding: 2px 6px;
-      border-radius: 4px;
-    }
-    #cd-dots-btn:hover {
-      background: alpha(@fg_dim, 0.12);
-    }
-    #cd-dots-btn label {
-      color: @fg_dim;
-      font-size: 14px;
-      font-weight: 700;
-    }
-    #cd-dots-btn:hover label {
-      color: @fg_bright;
-    }
-
-    /* Delete button (red, bottom of sidebar) */
-    #cd-delete-btn {
-      background: transparent;
-      border: none;
-      border-radius: 6px;
-      padding: 8px 12px;
-    }
-    #cd-delete-btn:hover {
-      background: alpha(@red, 0.1);
-    }
-    #cd-delete-btn label {
-      color: @red;
-      font-size: 12px;
-      font-weight: 500;
-    }
-    #cd-delete-btn:hover label {
-      color: @red_bright;
-    }
+    #planner-footer-bar { padding: 10px 4px 0 4px; }
+    #planner-footer { color: @fg_dim; font-size: 11px; padding: 0 4px; }
 
     /* Section Header */
     #section-header {
@@ -1029,328 +363,83 @@ const STATIC_CSS = `
       margin-bottom: 10px;
     }
 
-    /* System Toggles Row — single compact row of round controls */
-    #sys-toggle {
-      background: linear-gradient(180deg, @bg_light, @bg);
-      border: 1px solid @bg_lighter;
-      border-radius: 9999px;
-      padding: 0;
-      margin: 0 1px;
-      min-width: 48px;
-      min-height: 48px;
-    }
-    #sys-toggle:hover {
-      background: @bg_light;
-      border-color: @gray;
-    }
-    #sys-toggle:active {
-      background: @bg_dark;
-    }
-    #sys-toggle.active {
-      background: alpha(@accent, 0.12);
-      border: 1px solid @accent;
-      box-shadow: inset 0 0 10px alpha(@accent, 0.3);
-    }
-    /* Control Panels (Brightness/Volume) */
-    #control-header {
-      margin-bottom: 8px;
-    }
-    #control-icon {
-      font-size: 14px;
-      color: @fg_dim;
-      margin-right: 4px;
-    }
-    #control-icon-btn {
-      background: transparent;
-      border: none;
-      padding: 2px 4px;
-      margin-right: 4px;
-    }
-    #control-icon-btn:hover #control-icon {
-      color: @fg_bright;
-    }
-    #control-label {
-      font-size: 9px;
-      font-weight: 700;
-      letter-spacing: 2px;
-      color: @fg_dim;
-    }
-    #control-value {
-      font-size: 11px;
-      font-weight: 700;
-      color: @cyan_bright;
-      letter-spacing: 1px;
-    }
     /* Galaxy overlay: draws its own full-screen backdrop, so no padding. */
     #destination-overlay {
       background: transparent;
       padding: 0;
     }
-    /* ============ POMODORO PAGE - Holographic Style ============ */
-    #pomo-page {
-      padding: 12px;
-      background: @bg_dark;
-    }
-
-    /* Timer display panel */
-    #pomo-timer-panel {
-      background: transparent;
-      border: none;
-      margin-bottom: 10px;
-    }
-    #pomo-time-display {
-      color: @fg_bright;
-      font-size: 56px;
-      font-weight: 700;
-      letter-spacing: 4px;
-    }
-    #pomo-phase-label {
-      color: @cyan;
-      font-size: 9px;
-      font-weight: 700;
-      letter-spacing: 2px;
-      margin-top: 2px;
-    }
-
-    /* Mode toggle row */
-    #pomo-mode-row {
-      margin-bottom: 8px;
-    }
-    #pomo-mode-label {
-      font-size: 9px;
-      font-weight: 700;
-      letter-spacing: 1px;
-      color: @fg_dim;
-    }
-    #pomo-mode-row #sys-toggle.active #pomo-mode-label {
-      color: @fg_bright;
-    }
-    #pomo-mode-row #sys-toggle:hover #pomo-mode-label {
-      color: @fg;
-    }
-
-    /* Ratio presets row */
-    #pomo-presets-row {
-      margin-bottom: 8px;
-    }
-    #pomo-preset-btn {
-      background: @bg;
-      border: 1px solid @bg_lighter;
-      border-radius: 4px;
-      padding: 6px 8px;
-      margin: 0 3px;
-      min-width: 44px;
-    }
-    #pomo-preset-btn:hover {
-      background: @bg_light;
-      border-color: @gray;
-    }
-    #pomo-preset-btn.active {
-      background: @bg_light;
-      border: 1px solid @accent;
-      box-shadow: inset 0 0 12px alpha(@accent, 0.3);
-    }
-    #pomo-preset-btn label {
-      font-size: 12px;
-      font-weight: 700;
-      letter-spacing: 1px;
-      color: @fg_dim;
-    }
-    #pomo-preset-btn:hover label {
-      color: @fg;
-    }
-    #pomo-preset-btn.active label {
-      color: @fg_bright;
-    }
-
-    /* Time adjusters */
-    #pomo-adjusters {
-      margin-bottom: 8px;
-    }
-    #pomo-adjuster-row {
-      padding: 4px 0;
-    }
-    #pomo-adj-label {
-      font-size: 9px;
-      font-weight: 700;
-      letter-spacing: 2px;
-      color: @cyan;
-      min-width: 50px;
-    }
-    #pomo-adj-btn {
-      background: @bg;
-      border: 1px solid @bg_lighter;
-      border-radius: 4px;
-      padding: 4px 10px;
-      margin: 0 2px;
-      min-width: 28px;
-    }
-    #pomo-adj-btn:hover {
-      background: @bg_light;
-      border-color: @gray;
-    }
-    #pomo-adj-btn label {
-      font-size: 12px;
-      font-weight: 700;
-      color: @fg_dim;
-    }
-    #pomo-adj-btn:hover label {
-      color: @fg_bright;
-    }
-    #pomo-adj-value {
-      font-size: 14px;
-      font-weight: 700;
-      color: @cyan_bright;
-      letter-spacing: 1px;
-      min-width: 40px;
-    }
-
-    /* Study block dots */
-    #pomo-blocks-row {
-      margin-bottom: 8px;
-      padding: 6px 0;
-    }
-    #pomo-block-dot-btn {
-      padding: 2px;
-      margin: 0 1px;
-      background: transparent;
-      border: none;
-      min-width: 0;
-      min-height: 0;
-    }
-    #pomo-block-dot-btn:hover #pomo-block-dot {
-      border-color: @red;
-    }
-    #pomo-block-dot {
-      min-width: 10px;
-      min-height: 10px;
-      border-radius: 5px;
-      background: alpha(@bg_lighter, 0.3);
-      border: 1px solid @bg_lighter;
-    }
-    #pomo-block-dot-btn.selected #pomo-block-dot {
-      background: shade(@red, 0.6);
-      border: 1px solid @red;
-      box-shadow: 0 0 6px alpha(@red, 0.5);
-    }
-    #pomo-block-dot-btn.completed #pomo-block-dot {
-      background: alpha(@bg_light, 0.2);
-      border: 1px solid alpha(@bg_lighter, 0.2);
-      box-shadow: none;
-    }
-
-    /* Control buttons */
-    #pomo-controls-row {
-      margin-bottom: 10px;
-    }
-    #pomo-start-btn {
-      background: @bg;
-      border: 1px solid alpha(@green, 0.4);
-      border-radius: 4px;
-      padding: 10px 14px;
-      margin: 0 4px;
-    }
-    #pomo-start-btn:hover {
-      background: mix(@bg_light, @green, 0.15);
-      border-color: @green_bright;
-      box-shadow: inset 0 0 12px alpha(@green_bright, 0.3);
-    }
-    #pomo-start-btn label {
-      font-size: 10px;
-      font-weight: 700;
-      letter-spacing: 1px;
-      color: @green_bright;
-    }
-    #pomo-start-btn:hover label {
-      color: @green_bright;
-    }
-    #pomo-start-btn.running label {
-      color: @yellow;
-    }
-    #pomo-stop-btn {
-      background: @bg;
-      border: 1px solid alpha(@red, 0.35);
-      border-radius: 4px;
-      padding: 10px 14px;
-      margin: 0 4px;
-    }
-    #pomo-stop-btn:hover {
-      background: mix(@bg_light, @red, 0.15);
-      border-color: @red;
-      box-shadow: inset 0 0 12px alpha(@red, 0.3);
-    }
-    #pomo-stop-btn label {
-      font-size: 10px;
-      font-weight: 700;
-      letter-spacing: 1px;
-      color: @red;
-    }
-    #pomo-stop-btn:hover label {
-      color: @red_bright;
-    }
-
-    /* Audio section */
-    #pomo-audio-row {
-      margin-bottom: 8px;
-    }
-    #pomo-theme-name {
-      font-size: 10px;
-      font-weight: 700;
-      letter-spacing: 2px;
-      color: @cyan_bright;
-      margin: 0 8px;
-      min-width: 80px;
-    }
-    /* Vim focus highlight */
-    .focused {
-      border-color: @fg_bright;
-    }
-
-    /* ============ EQ PANELS (Audio & Display) ============ */
-    #eq-panel {
+    /* ============ POMODORO (PlannerWindow popup) — glass cards, like Settings ============ */
+    #pomo-page { padding: 16px; background: transparent; }
+    #pomo-card {
       background: @glass_card;
       border: 1px solid @glass_line;
-      border-radius: 10px /*@card-radius*/;
-      padding: 10px 12px;
-      margin-bottom: 8px;
+      border-radius: 16px /*@card-radius*/;
+      padding: 14px 16px 16px 16px;
+      margin-bottom: 14px;
     }
-    #eq-panel #control-header {
-      margin-bottom: 6px;
+    #pomo-card-title { font-size: 11px; letter-spacing: 3px; color: @fg_dim; margin-bottom: 10px; }
+    #pomo-timer-panel { background: transparent; border: none; }
+    #pomo-time-display { color: @fg_bright; }
+    #pomo-phase-label { color: @fg; }
+    /* pills: mode, presets */
+    #pomo-mode-row, #pomo-presets-row { margin-bottom: 10px; }
+    #pomo-presets-row { margin-bottom: 0; }
+    #pomo-mode-row > *, #pomo-presets-row > * { margin-right: 8px; }
+    #pomo-mode-row > *:last-child, #pomo-presets-row > *:last-child { margin-right: 0; }
+    #pomo-pill, #pomo-start-btn, #pomo-stop-btn, #pomo-tb, #pomo-arrow, #pomo-adj-btn {
+      background: alpha(@fg_bright, 0.03);
+      border: 1px solid @glass_line;
+      border-radius: 10px /*@control-radius*/;
+      padding: 7px 0;
+      min-height: 0;
     }
-    /* Horizontal volume/brightness bar */
-    #eq-hbar {
-      margin-top: 8px;
-      min-height: 14px;
-    }
-    /* Inline bar inside header row */
-    #eq-hseg {
-      min-width: 0;
-      min-height: 14px;
-      border-radius: 1px;
-      border: 1px solid alpha(@bg_dark, 0.85);
-      padding: 0;
-      margin: 0;
-    }
-    #eq-hseg.unlit {
-      background: alpha(@bg_lighter, 0.3);
-    }
-    #eq-hseg.lit {
-      background: @accent;
-      box-shadow: inset 0 0 2px alpha(@fg_bright, 0.3);
-    }
-    /* Muted state — dims header, red icon */
-    #eq-panel #control-header.muted {
-      opacity: 0.7;
-    }
-    #eq-panel #control-header.muted #control-icon {
-      color: @red;
-    }
-    #eq-panel #control-header.muted #control-label {
-      color: alpha(@red, 0.5);
-    }
-    #eq-panel #control-header.muted #control-value {
-      opacity: 0;
-    }
+    #pomo-pill label, #pomo-tb label, #pomo-arrow label, #pomo-adj-btn label { font-size: 13px; color: @fg; }
+    #pomo-presets-row #pomo-pill label { font-size: 12px; }
+    #pomo-pill:hover, #pomo-tb:hover, #pomo-arrow:hover, #pomo-adj-btn:hover, #pomo-stop-btn:hover { border-color: alpha(@fg_bright, 0.6); }
+    #pomo-pill.active { background: @highlight; border-color: @highlight; }
+    #pomo-pill.active label { color: @highlight_fg; }
+    /* custom work / break steppers */
+    #pomo-adjusters { margin-top: 10px; }
+    #pomo-adjuster-row { margin-bottom: 6px; }
+    #pomo-adj-label { font-size: 12px; color: @fg; }
+    #pomo-adj-btn { min-width: 32px; padding: 3px 0; }
+    #pomo-adj-value { font-size: 12px; color: @fg_bright; min-width: 44px; }
+    /* block dots */
+    #pomo-blocks-row { margin-bottom: 10px; }
+    #pomo-block-dot-btn { background: transparent; border: none; padding: 2px; min-width: 0; min-height: 0; }
+    #pomo-block-dot { min-width: 10px; min-height: 10px; border-radius: 9999px; background: alpha(@fg_bright, 0.1); }
+    #pomo-block-dot-btn:hover #pomo-block-dot { background: alpha(@fg_bright, 0.35); }
+    #pomo-block-dot-btn.selected #pomo-block-dot { background: @fg_bright; }
+    #pomo-block-dot-btn.completed #pomo-block-dot { background: @highlight; }
+    /* start / stop */
+    #pomo-controls-row { margin-bottom: 14px; }
+    #pomo-controls-row > * { margin-right: 10px; }
+    #pomo-controls-row > *:last-child { margin-right: 0; }
+    #pomo-start-btn, #pomo-stop-btn { padding: 11px 0; }
+    #pomo-start-btn { background: @highlight; border-color: @highlight; }
+    #pomo-start-btn label { color: @highlight_fg; font-size: 14px; letter-spacing: 1px; }
+    #pomo-start-btn.running { background: alpha(@highlight, 0.35); }
+    #pomo-stop-btn label { color: @fg; font-size: 14px; letter-spacing: 1px; }
+    /* music */
+    #pomo-theme-row { margin-bottom: 12px; }
+    #pomo-arrow { min-width: 32px; padding: 4px 0; }
+    #pomo-theme-name { font-size: 13px; font-weight: 700; letter-spacing: 2px; color: @fg_bright; }
+    #pomo-audio-row { margin-bottom: 14px; }
+    #pomo-audio-row > * { margin-right: 8px; }
+    #pomo-audio-row > *:last-child { margin-right: 0; }
+    #pomo-tb { padding: 8px 0; }
+    /* volume header + segmented bar */
+    #control-header { margin-bottom: 8px; }
+    #control-icon-btn { background: transparent; border: none; padding: 0 6px 0 0; min-height: 0; }
+    #control-icon { font-size: 13px; color: @fg; }
+    #control-icon-btn:hover #control-icon { color: @fg_bright; }
+    #control-label { font-size: 11px; letter-spacing: 2px; color: @fg_dim; }
+    #control-value { font-size: 11px; letter-spacing: 1px; color: @fg_bright; }
+    #eq-hbar { min-height: 12px; }
+    #eq-hseg { min-width: 0; min-height: 12px; border-radius: 2px; margin-right: 3px; }
+    #eq-hseg:last-child { margin-right: 0; }
+    #eq-hseg.unlit { background: alpha(@fg_bright, 0.1); }
+    #eq-hseg.lit { background: @fg_bright; }
     /* ============ BREAK POPUP OVERLAY ============ */
     /* ============ DISPLAY ARRANGER (DisplayLayout.tsx) ============ */
     #displays-overlay {
@@ -1441,7 +530,8 @@ const STATIC_CSS = `
     }
     /* ── GLASS CONTROLS (components/glass.tsx) — shared by every popup/page ── */
     /* focus context (trackFocusCards): the card holding keyboard focus */
-    #st-card.focused, #st-nav.focused, #sw-card.focused, #btw-device.focused, #st-theme-tile.focused {
+    #st-card.focused, #st-nav.focused, #sw-card.focused, #btw-device.focused, #st-theme-tile.focused,
+    #pomo-card.focused, #planner-card.focused, #planner-date-nav.focused {
       border-color: @glass_focus;
     }
     /* a card that is itself the focused button: white border, not the red ring */
@@ -2415,36 +1505,15 @@ const STATIC_CSS = `
       color: @bg;
     }
 
-    /* === Edge tab (EdgeTab.tsx) === */
-    #edge-handle {
-      background: @bg_dark;
-      border-radius: 12px 0 0 12px;
-      padding: 8px 4px;
-    }
-    #edge-btn {
-      background: none;
-      border: none;
-      box-shadow: none;
-      border-radius: 8px;
-      min-width: 0;
-      min-height: 0;
-      padding: 7px 8px;
-      margin: 2px 0;
-      color: @fg_dim;
-      font-size: 15px;
-    }
-    #edge-btn:hover {
-      color: @fg_bright;
-      background: alpha(@fg, 0.08);
-    }
-    #edge-btn.active {
-      color: @bg;
-      background: @accent;
-    }
-    #sidebar-bg.edge-panel {
-      /* no border: the handle and its fillets join the panel seamlessly */
-      border: none;
-    }
+    /* === Planner + pomodoro popup (PlannerWindow.tsx) === */
+    #pl-overlay { background: @glass_dim; }
+    #pl-row > * { margin-right: 24px; }
+    #pl-row > *:last-child { margin-right: 0; }
+    /* no panel fill: the glass cards float, like Settings */
+    #pl-panel { background: transparent; }
+    /* vim focus inside the popup: white ring on the control (as in Settings) */
+    #pl-row button:focus { outline: 2px solid @glass_focus; outline-offset: -4px; -gtk-outline-radius: 8px; }
+    #pl-row #pomo-vol:focus #eq-hbar { box-shadow: 0 0 0 1px @glass_focus; border-radius: 4px; }
 
     /* === Settings → Bar Studio (BarStudio.tsx) === */
     #bs-row {
@@ -2664,7 +1733,7 @@ function defineColors(c: ThemeColors): string {
 // Base stylesheet (scaled for the smallest monitor) + per-monitor-size copies
 // scoped to window classes — see scale.ts.
 function buildCss(t: Theme): string {
-  return [scaleCss(generateCSS(t.colors, t.look) + lookCss(t)), ...extraFactors().map((u) => scopedCss(applyShape(STATIC_CSS, t.look), u))].join("\n")
+  return [scaleCss(generateCSS(t.colors, t.look)), ...extraFactors().map((u) => scopedCss(applyShape(STATIC_CSS, t.look), u))].join("\n")
 }
 
 // Alpha for the shell's panels (edge sidebar, handle, FRAME band). The theme may
@@ -2678,14 +1747,7 @@ function lookPanelAlpha(look: Theme["look"] | undefined): number {
   return term * win
 }
 
-// Per-theme look overrides on top of STATIC_CSS (what a palette alone can't say).
-function lookCss(t: Theme): string {
-  const a = lookPanelAlpha(t.look)
-  if (a >= 1) return ""
-  return `\n#sidebar-bg.edge-panel, #edge-handle { background: alpha(@bg_dark, ${a}); }\n`
-}
-
-// Current theme's panel alpha, for cairo-drawn parts of the edge panel (EdgeTab fillets).
+// Current theme's panel alpha, for cairo-drawn parts of the FRAME bar.
 export function panelAlpha(): number {
   return lookPanelAlpha(loadTheme(getCurrentThemeName())?.look)
 }
@@ -2822,7 +1884,7 @@ export async function applyTheme(themeName: string) {
   print(`Applying theme: ${themeName}`)
   const c = theme.colors
 
-  // Record the new theme first: the cairo widgets (frame band, edge panel)
+  // Record the new theme first: the cairo widgets (frame band)
   // read panelAlpha() from the *current* theme inside their draw callbacks,
   // so writing .current after redrawAll() left them painted with the old alpha.
   writeFile(`${THEME_DIR}/.current`, themeName)

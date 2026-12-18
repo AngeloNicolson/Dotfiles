@@ -126,15 +126,9 @@ export function setShieldConfig(patch: Partial<ShieldConfig>) {
   setShieldConfigState(next)
 }
 
-// Edge tab (EdgeTab.tsx): which page is slid out of the right edge, or null —
-// per monitor NAME, so opening a page on one screen leaves the others tucked.
-const edgePageStates: Map<string, ReturnType<typeof createState<string | null>>> = new Map()
-export function getEdgePageState(monitorName: string) {
-  if (!edgePageStates.has(monitorName)) {
-    edgePageStates.set(monitorName, createState<string | null>(null))
-  }
-  return edgePageStates.get(monitorName)!
-}
+// Planner + pomodoro popup (PlannerWindow.tsx)
+export const [plannerVisible, setPlannerVisible] = createState(false)
+export function togglePlanner() { setPlannerVisible(!plannerVisible.get()) }
 
 // Shield morph panel (ShieldBar.tsx): which surface is grown out, or null.
 export type ShieldPanel = "media" | "calendar" | "controls" | null

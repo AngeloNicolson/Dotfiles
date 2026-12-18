@@ -31,10 +31,11 @@ export function switchCard(label: string, on: boolean, onClick: (() => void) | n
 // Focus context: the card that holds keyboard focus gets class "focused"
 // (thin white border, theme.ts). GTK3 CSS has no :focus-within, so watch the
 // window's focus and tag the nearest card-like ancestor.
-const FOCUS_CARDS = new Set(["st-card", "st-nav", "sw-card", "btw-device", "st-theme-tile", "cb-field"])
+const FOCUS_CARDS = new Set(["st-card", "st-nav", "sw-card", "btw-device", "st-theme-tile", "cb-field",
+  "pomo-card", "planner-card", "planner-date-nav"])
 // Panel-like cards: when a button-like card inside one (a theme tile, a
 // switch card) holds focus, the panel around it is marked too.
-const PANELS = new Set(["st-card", "st-nav"])
+const PANELS = new Set(["st-card", "st-nav", "pomo-card", "planner-card", "planner-date-nav"])
 let marked: Gtk.Widget[] = []
 // Highlight the card holding `focus` (called by hjkl navigation and clicks).
 export function markFocusCard(focus: Gtk.Widget | null) {
@@ -43,9 +44,11 @@ export function markFocusCard(focus: Gtk.Widget | null) {
   const next: Gtk.Widget[] = []
   let w: Gtk.Widget | null = focus
   while (w && !FOCUS_CARDS.has(nameOf(w))) w = w.get_parent()
-  if (!w) return
-  next.push(w)
-  if (!PANELS.has(nameOf(w))) {
+  // Focus outside any card (a tab pill, say) clears the old highlight; no
+  // focus at all (mid-rebuild) leaves it be.
+  if (!w && !focus) return
+  if (w) next.push(w)
+  if (w && !PANELS.has(nameOf(w))) {
     let p: Gtk.Widget | null = w.get_parent()
     while (p && !PANELS.has(nameOf(p))) p = p.get_parent()
     if (p) next.push(p)
