@@ -94,7 +94,7 @@ bind(mainMod,             "space", dsp.exec_cmd("~/.config/hypr/scripts/launcher
 bind(mainMod,             "A",   dsp.exec_cmd("ags request toggle-destination"))  -- Destiny-style Destination menu
 bind(mainMod .. " + SHIFT", "A",   dsp.exec_cmd("ags request toggle-galaxy"))       -- Galaxy overlay
 bind(mainMod,             "slash", dsp.exec_cmd("~/.config/hypr/scripts/keybinds-menu.sh"))  -- keybind cheat sheet
-bind(mainMod,             "P",   dsp.exec_cmd("ags request edge-toggle"))  -- planner/pomodoro edge panel (focused screen)
+bind(mainMod,             "P",   dsp.exec_cmd("ags request toggle-planner"))  -- planner + pomodoro popup
 
 -- Screenshot
 bind(mainMod,             "I", dsp.exec_cmd("~/.config/hypr/scripts/screenshot.sh s"))  -- drag to snip / click window

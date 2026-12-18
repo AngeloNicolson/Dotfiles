@@ -43,8 +43,7 @@ AGS_REQUESTS = {
     "toggle-destination": "Destination menu",
     "toggle-galaxy": "Galaxy overlay",
     "toggle-bluetooth": "Bluetooth manager",
-    "edge-toggle": "Planner / pomodoro edge panel",
-    "edge-page": "Edge panel page",
+    "toggle-planner": "Planner + pomodoro",
     "audio-mute": "Mute / unmute", "audio-up": "Volume up", "audio-down": "Volume down",
 }
 

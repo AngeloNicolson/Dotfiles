@@ -5,16 +5,16 @@ import {
   toggleBar,
   toggleDestination, toggleGalaxy, togglePeriodicTable, toggleDisplays, toggleBluetoothWindow, toggleWallpapers, toggleSettings,
   barStyle, setBarStyle, BAR_STYLES, frameConfig, type BarStyle,
-  shieldPanel, setShieldPanel, getEdgePageState, galaxyVisible,
+  shieldPanel, setShieldPanel, togglePlanner, galaxyVisible,
 } from "./state"
 import { initTheme, reapplyCss } from "./theme"
 import GLib from "gi://GLib"
-import { recomputeScale, uFor, withU, trackWindowScale, refreshWindowScales, px } from "./scale"
+import { recomputeScale, uFor, withU, trackWindowScale, refreshWindowScales } from "./scale"
 import * as compositor from "./compositor"
 import FrameBar from "./components/FrameBar"
 import ShieldBar from "./components/ShieldBar"
 import NanosuitBar from "./components/NanosuitBar"
-import EdgeTab, { EDGE_PAGES, DEFAULT_EDGE_PAGE } from "./components/EdgeTab"
+import PlannerWindow from "./components/PlannerWindow"
 import DestinationWindow from "./components/DestinationWindow"
 import GalaxyWindow from "./components/GalaxyWindow"
 import { galaxyFocus } from "./components/GalaxyOverlay"
@@ -78,26 +78,9 @@ const commands: Record<string, (args: string[]) => string> = {
     setShieldPanel(shieldPanel.get() === next ? null : next as any)
     return `shield panel: ${shieldPanel.get() ?? "closed"}`
   },
-  "edge-page": ([page]) => {
-    const mon = compositor.getFocusedMonitorName()
-    if (!mon) return "no focused monitor"
-    const [, setEdgePage] = getEdgePageState(mon)
-    if (!page) { setEdgePage(null); return "edge page closed" }
-    if (!EDGE_PAGES.includes(page)) return `usage: edge-page [${EDGE_PAGES.join("|")}]`
-    setEdgePage(page)
-    return `edge page: ${page}`
-  },
-  "edge-toggle": ([page]) => {
-    const mon = compositor.getFocusedMonitorName()
-    if (!mon) return "no focused monitor"
-    if (page && !EDGE_PAGES.includes(page)) return `usage: edge-toggle [${EDGE_PAGES.join("|")}]`
-    const [edgePage, setEdgePage] = getEdgePageState(mon)
-    // No page: toggle the panel itself — close it if out, else open the default.
-    const next = page
-      ? (edgePage.get() === page ? null : page)
-      : (edgePage.get() ? null : DEFAULT_EDGE_PAGE)
-    setEdgePage(next)
-    return next ? `edge page: ${next}` : "edge page closed"
+  "toggle-planner": () => {
+    togglePlanner()
+    return "planner toggled"
   },
   "galaxy-focus": ([planet, moon]) => {
     if (!planet) return "usage: galaxy-focus <planet> [moon]"
@@ -185,12 +168,8 @@ app.start({
         console.log(`Creating ${style} bar for monitor: ${mon.name} (gdk index: ${gdkIndex})`)
         // Built with this monitor's factor (JS px values) and tagged so the
         // stylesheet's per-size copy applies to it.
-        // Plus the edge tab (pomodoro/planner pop-out) on every monitor; under
-        // FRAME it grows out of the band's inner edge.
-        const wins = withU(uFor(mon), () => [
-          ...(style === "frame" ? FrameBar(gdkIndex) : style === "nanosuit" ? NanosuitBar(gdkIndex) : ShieldBar(gdkIndex)),
-          ...EdgeTab(gdkIndex, mon.name, style === "frame" ? px(frameConfig.get().thickness) : 0),
-        ])
+        const wins = withU(uFor(mon), () =>
+          style === "frame" ? FrameBar(gdkIndex) : style === "nanosuit" ? NanosuitBar(gdkIndex) : ShieldBar(gdkIndex))
         wins.forEach((w) => trackWindowScale(w))
         bars.set(mon.name, wins)
       }) })
@@ -255,6 +234,7 @@ app.start({
     trackWindowScale(BluetoothWindow(overlayMonitor))
     trackWindowScale(WallpaperCarouselWindow(overlayMonitor))
     trackWindowScale(SettingsWindow(overlayMonitor))
+    trackWindowScale(PlannerWindow(overlayMonitor))
     trackWindowScale(CommandBarWindow(overlayMonitor))
   },
 })

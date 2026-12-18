@@ -36,6 +36,7 @@ import Network from "gi://AstalNetwork"
 import { settingsVisible, setSettingsVisible, settingsPage, setSettingsPage } from "../state"
 import { px } from "../scale"
 import { switchCard, trackFocusCards, markFocusCard, switchRow } from "./glass"
+import { spatialNav, isTyping, ARROWS } from "./vimNav"
 import caps from "../capabilities"
 import { hyprSetOption } from "../compositor"
 import { onPowerModeChange } from "../powerAuto"
@@ -1420,17 +1421,10 @@ function Settings() {
 
   // ── Keyboard navigation ────────────────────────────────────────────────────
   // Two panes: the page list ("nav") and the showing page ("content"). Inside a
-  // page the controls are found by walking the live widget tree on every key
-  // press and grouped into rows by where they sit on screen, so pages need no
-  // wiring of their own and rebuilt lists keep working.
-  interface Item { w: Gtk.Widget, x: number, y: number, width: number, height: number }
+  // page, hjkl move between controls by where they sit on screen (vimNav.ts).
   let pane: "nav" | "content" = "nav"
-  let lastPos: { x: number, y: number } | null = null
   let gAt = 0
 
-  const isTyping = (w: any) => w instanceof Gtk.Entry || w instanceof Gtk.TextView
-  const isControl = (w: any) =>
-    w instanceof Gtk.Button || w instanceof Gtk.Switch || w instanceof Gtk.Range || w instanceof Gtk.ComboBox
   const pageRoot = () => pages[current]?.widget ?? null
   const pageScroll = () => stack.get_visible_child() as Gtk.ScrolledWindow | null
   const focusOf = (): Gtk.Widget | null => {
@@ -1438,63 +1432,15 @@ function Settings() {
     return top?.get_focus ? top.get_focus() : null
   }
 
-  function items(): Item[] {
-    const root = pageRoot()
-    const out: Item[] = []
-    if (!root) return out
-    const walk = (w: any) => {
-      if (!w.get_visible() || !w.get_child_visible()) return
-      if (isControl(w)) {
-        if (!w.get_can_focus() || !w.is_sensitive() || !w.get_mapped()) return
-        const [ok, x, y] = w.translate_coordinates(root, 0, 0)
-        if (ok) out.push({ w, x, y, width: w.get_allocated_width(), height: w.get_allocated_height() })
-        return
-      }
-      if (w instanceof Gtk.Stack) { const c = w.get_visible_child(); if (c) walk(c); return }
-      if (w instanceof Gtk.Container) w.get_children().forEach(walk)
-    }
-    walk(root)
-    return out
-  }
-
-  // Top-to-bottom rows, each left-to-right. A control joins a row when its
-  // centre falls inside the vertical span of the row's first control.
-  function rowsOf(list: Item[]): Item[][] {
-    const cy = (i: Item) => i.y + i.height / 2
-    const rows: Item[][] = []
-    for (const it of [...list].sort((a, b) => cy(a) - cy(b))) {
-      const row = rows[rows.length - 1]
-      if (row && cy(it) >= row[0].y && cy(it) <= row[0].y + row[0].height) row.push(it)
-      else rows.push([it])
-    }
-    rows.forEach((r) => r.sort((a, b) => a.x - b.x))
-    return rows
-  }
-
-  function scrollBy(dy: number) {
-    const adj = pageScroll()?.get_vadjustment()
-    if (adj) adj.set_value(adj.get_value() + dy)
-  }
   const pageStep = () => pageScroll()?.get_vadjustment()?.get_page_size() ?? 0
-
-  function focusItem(it: Item) {
-    pane = "content"
-    it.w.grab_focus()
-    markFocusCard(it.w)
-    lastPos = { x: it.x + it.width / 2, y: it.y + it.height / 2 }
-    const adj = pageScroll()?.get_vadjustment()
-    if (!adj) return
-    const m = px(24)
-    if (it.y - m < adj.get_value()) adj.set_value(it.y - m)
-    else if (it.y + it.height + m > adj.get_value() + adj.get_page_size()) adj.set_value(it.y + it.height + m - adj.get_page_size())
-  }
-
-  function nearest(list: Item[], pos: { x: number, y: number } | null): Item | null {
-    if (!list.length) return null
-    if (!pos) return rowsOf(list)[0][0]
-    // rows matter more than columns: a control on the same line wins
-    const d = (i: Item) => Math.abs(i.y + i.height / 2 - pos.y) * 4 + Math.abs(i.x + i.width / 2 - pos.x)
-    return list.reduce((a, b) => (d(b) < d(a) ? b : a))
+  const contentNav = spatialNav(pageRoot, {
+    scroller: pageScroll,
+    // h past the first control goes back to the page list
+    onEdge: (k) => { if (k !== Gdk.KEY_h) return false; focusNav(); return true },
+  })
+  const focusContent = (first = false) => {
+    if (first) contentNav.reset()
+    if (contentNav.focusNearest()) pane = "content"
   }
 
   function focusNav() {
@@ -1512,10 +1458,7 @@ function Settings() {
     GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
       const f = focusOf()
       const root = pageRoot()
-      if (pane === "content" && settingsVisible.get() && root && !(f && f.is_ancestor(root))) {
-        const it = nearest(items(), lastPos)
-        if (it) focusItem(it)
-      }
+      if (pane === "content" && settingsVisible.get() && root && !(f && f.is_ancestor(root))) focusContent()
       return GLib.SOURCE_REMOVE
     })
   }
@@ -1529,55 +1472,16 @@ function Settings() {
       case Gdk.KEY_g: go(0); return true
       case Gdk.KEY_G: go(PAGES.length - 1); return true
       case Gdk.KEY_h: case Gdk.KEY_H: case Gdk.KEY_BackSpace: focusNav(); return true
-      case Gdk.KEY_l: case Gdk.KEY_Return: case Gdk.KEY_KP_Enter: case Gdk.KEY_space: {
-        const first = nearest(items(), null)
-        if (first) focusItem(first)
+      case Gdk.KEY_l: case Gdk.KEY_Return: case Gdk.KEY_KP_Enter: case Gdk.KEY_space:
+        focusContent(true)
         return true
-      }
     }
     return false
   }
 
   function contentKey(k: number, focus: Gtk.Widget | null): boolean {
     if (k === Gdk.KEY_H || k === Gdk.KEY_BackSpace) { focusNav(); return true }
-    const list = items()
-    const activate = k === Gdk.KEY_Return || k === Gdk.KEY_KP_Enter || k === Gdk.KEY_space
-    const cur = list.find((it) => it.w === focus) ?? null
-    if (!cur) {
-      // Focus was lost (control rebuilt, or the page has none): show where we
-      // are first; never activate something the ring was not on.
-      const it = nearest(list, lastPos)
-      if (it) { focusItem(it); return true }
-      if (k === Gdk.KEY_j) scrollBy(px(80))
-      else if (k === Gdk.KEY_k) scrollBy(-px(80))
-      else if (k === Gdk.KEY_h) focusNav()
-      return true
-    }
-    if (activate) return false   // GTK activates the focused control itself
-    const rows = rowsOf(list)
-    const r = rows.findIndex((row) => row.includes(cur))
-    const c = rows[r].indexOf(cur)
-    const cx = cur.x + cur.width / 2
-    const inRow = (row: Item[]) => row.reduce((a, b) => (Math.abs(b.x + b.width / 2 - cx) < Math.abs(a.x + a.width / 2 - cx) ? b : a))
-    switch (k) {
-      case Gdk.KEY_j: if (r + 1 < rows.length) focusItem(inRow(rows[r + 1])); else scrollBy(px(80)); return true
-      case Gdk.KEY_k: if (r > 0) focusItem(inRow(rows[r - 1])); else scrollBy(-px(80)); return true
-      case Gdk.KEY_g: focusItem(rows[0][0]); return true
-      case Gdk.KEY_G: focusItem(rows[rows.length - 1][0]); return true
-      case Gdk.KEY_h: case Gdk.KEY_l: {
-        const dir = k === Gdk.KEY_l ? 1 : -1
-        if (cur.w instanceof Gtk.Range) {
-          const adj = cur.w.get_adjustment()
-          cur.w.set_value(cur.w.get_value() + dir * (adj.get_upper() - adj.get_lower()) / 20)
-          return true
-        }
-        const next = rows[r][c + dir]
-        if (next) focusItem(next)
-        else if (dir < 0) focusNav()
-        return true
-      }
-    }
-    return false
+    return contentNav.key(k, focus)
   }
 
   let clockTimer = 0
@@ -1591,7 +1495,7 @@ function Settings() {
       if (current) pages[current].stop()
       current = ""
       pane = "nav"
-      lastPos = null
+      contentNav.reset()
       if (clockTimer) { GLib.source_remove(clockTimer); clockTimer = 0 }
     }
   })
@@ -1625,17 +1529,14 @@ function Settings() {
   overlay.set_vexpand(true)
   overlay.show_all()
 
-  const ARROWS: Record<number, number> = {
-    [Gdk.KEY_Down]: Gdk.KEY_j, [Gdk.KEY_Up]: Gdk.KEY_k, [Gdk.KEY_Left]: Gdk.KEY_h, [Gdk.KEY_Right]: Gdk.KEY_l,
-  }
   const key = (keyval: number, state = 0) => {
     const focus = focusOf()
     if (keyval === Gdk.KEY_Escape) {
       if (pages[current]?.escape?.(keyval)) return true
       if (focus && isTyping(focus)) {
         // leave the text field, stay in the window
-        const it = nearest(items(), lastPos)
-        if (it) focusItem(it); else focusNav()
+        focusContent()
+        if (pane !== "content") focusNav()
         return true
       }
       setSettingsVisible(false)
@@ -1645,8 +1546,8 @@ function Settings() {
     const M = Gdk.ModifierType
     if (state & (M.MOD1_MASK | M.SUPER_MASK | M.MOD4_MASK)) return false
     if (state & M.CONTROL_MASK) {
-      if (keyval === Gdk.KEY_d) { scrollBy(pageStep() / 2); return true }
-      if (keyval === Gdk.KEY_u) { scrollBy(-pageStep() / 2); return true }
+      if (keyval === Gdk.KEY_d) { contentNav.scrollBy(pageStep() / 2); return true }
+      if (keyval === Gdk.KEY_u) { contentNav.scrollBy(-pageStep() / 2); return true }
       return false
     }
     let k = ARROWS[keyval] ?? keyval

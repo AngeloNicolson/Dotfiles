@@ -5,6 +5,7 @@ import GLib from "gi://GLib"
 import Gtk from "gi://Gtk?version=3.0"
 import { setBreakPopupVisible } from "../state"
 import { px } from "../scale"
+import { navAdjust } from "./vimNav"
 
 // === Timer State ===
 type Phase = "idle" | "work" | "break"
@@ -23,7 +24,6 @@ const [audioEnabled, setAudioEnabled] = createState(true)
 const [musicPaused, setMusicPaused] = createState(false)
 const [volume, setVolume] = createState(0.5)
 const [audioThemeIndex, setAudioThemeIndex] = createState(0)
-const [focusIndex, setFocusIndex] = createState(-1)
 
 const MPV_SOCKET = "/tmp/ags-pomodoro-mpv-socket"
 const MUSIC_DIR = `${GLib.get_home_dir()}/.config/ags/assets/music-themes`
@@ -386,90 +386,13 @@ const PRESETS = [
   { work: 90, brk: 30, label: "90/30" },
 ]
 
-// Focusable element IDs for vim navigation
-const FOCUSABLE = [
-  "mode-single", "mode-block",
-  "preset-0", "preset-1", "preset-2", "preset-3",
-  "work-minus", "work-plus", "break-minus", "break-plus",
-  "btn-start", "btn-stop",
-  "audio-toggle", "theme-prev", "theme-next",
-  "seek-back", "skip-track", "seek-fwd",
-  "vol-bar",
-]
-
 export default function Pomodoro() {
   return (
-    <eventbox
-      onKeyPressEvent={(_, event) => {
-        const keyval = event.get_keyval()[1]
-        const idx = focusIndex.get()
-
-        if (keyval === Gdk.KEY_j || keyval === Gdk.KEY_Down) {
-          setFocusIndex(Math.min(idx + 1, FOCUSABLE.length - 1))
-          return true
-        }
-        if (keyval === Gdk.KEY_k || keyval === Gdk.KEY_Up) {
-          setFocusIndex(Math.max(idx - 1, 0))
-          return true
-        }
-        if (keyval === Gdk.KEY_h || keyval === Gdk.KEY_Left) {
-          // Adjust volume down when on vol-bar
-          if (FOCUSABLE[idx] === "vol-bar") {
-            const v = Math.max(0, volume.get() - 0.05)
-            setVolume(v)
-            setMpvVolume(v)
-          }
-          return true
-        }
-        if (keyval === Gdk.KEY_l || keyval === Gdk.KEY_Right) {
-          if (FOCUSABLE[idx] === "vol-bar") {
-            const v = Math.min(1, volume.get() + 0.05)
-            setVolume(v)
-            setMpvVolume(v)
-          }
-          return true
-        }
-        if (keyval === Gdk.KEY_Return || keyval === Gdk.KEY_space) {
-          const id = FOCUSABLE[idx]
-          if (id === "mode-single") setStudyBlockMode(false)
-          else if (id === "mode-block") setStudyBlockMode(true)
-          else if (id?.startsWith("preset-")) {
-            const pi = parseInt(id.split("-")[1])
-            setWorkMinutes(PRESETS[pi].work)
-            setBreakMinutes(PRESETS[pi].brk)
-          }
-          else if (id === "work-minus") {
-            const cur = workMinutes.get()
-            setWorkMinutes(cur <= 5 ? 1 : Math.floor((cur - 1) / 5) * 5)
-          }
-          else if (id === "work-plus") {
-            const cur = workMinutes.get()
-            setWorkMinutes(Math.min(90, cur < 5 ? 5 : Math.ceil((cur + 1) / 5) * 5))
-          }
-          else if (id === "break-minus") setBreakMinutes(Math.max(1, breakMinutes.get() - 1))
-          else if (id === "break-plus") setBreakMinutes(breakMinutes.get() + 1)
-          else if (id === "btn-start") {
-            if (phase.get() === "idle") startWork()
-            else setRunning(!running.get())
-          }
-          else if (id === "btn-stop") stopTimer()
-          else if (id === "audio-toggle") setAudioEnabled(!audioEnabled.get())
-          else if (id === "theme-prev") switchAudioTheme(Math.max(0, audioThemeIndex.get() - 1))
-          else if (id === "theme-next") switchAudioTheme(audioThemeIndex.get() + 1)
-          else if (id === "seek-back") seekMpv(-30)
-          else if (id === "skip-track") skipTrack()
-          else if (id === "seek-fwd") seekMpv(30)
-          return true
-        }
-        return false
-      }}
-      canFocus
-    >
+    <eventbox>
       <box vertical name="pomo-page">
-        {/* Section header */}
-        <label name="section-header" label="//POMODORO" />
-
-        {/* Circular timer with progress ring */}
+        {/* ── Timer card: the segmented progress ring ── */}
+        <box name="pomo-card" vertical>
+        <label name="pomo-card-title" label="TIMER" xalign={0} />
         <box name="pomo-timer-panel" $={(self) => {
           self.set_halign(Gtk.Align.CENTER)
 
@@ -526,31 +449,32 @@ export default function Pomodoro() {
           workMinutes.subscribe(update)
           update()
         }} />
+        </box>
 
-        {/* Mode toggle */}
-        <box name="pomo-mode-row" $={(self) => self.set_halign(Gtk.Align.CENTER)}>
+        {/* ── Session card: mode, blocks, length presets ── */}
+        <box name="pomo-card" vertical>
+        <label name="pomo-card-title" label="SESSION" xalign={0} />
+        <box name="pomo-mode-row" homogeneous>
           <button
-            name="sys-toggle"
+            name="pomo-pill"
             class={studyBlockMode.as((b) => !b ? "active" : "")}
-
             onClicked={() => setStudyBlockMode(false)}
           >
-            <label name="pomo-mode-label" label="SINGLE" />
+            <label label="Single" />
           </button>
           <button
-            name="sys-toggle"
+            name="pomo-pill"
             class={studyBlockMode.as((b) => b ? "active" : "")}
-
             onClicked={() => setStudyBlockMode(true)}
           >
-            <label name="pomo-mode-label" label="BLOCK" />
+            <label label="Block" />
           </button>
         </box>
 
         {/* Study block dots — click to set total, completed blocks fade out during session */}
         <box
           name="pomo-blocks-row"
-          css={studyBlockMode.as((v) => `opacity: ${v ? 1 : 0};`)}
+          visible={studyBlockMode} noShowAll
           $={(self) => self.set_halign(Gtk.Align.CENTER)}
         >
           {Array(16).fill(0).map((_, i) => (
@@ -578,10 +502,10 @@ export default function Pomodoro() {
         </box>
 
         {/* Ratio presets */}
-        <box name="pomo-presets-row" $={(self) => self.set_halign(Gtk.Align.CENTER)}>
-          {PRESETS.map((p, i) => (
+        <box name="pomo-presets-row" homogeneous>
+          {PRESETS.map((p) => (
             <button
-              name="pomo-preset-btn"
+              name="pomo-pill"
               $={(self) => {
                 const sc = self.get_style_context()
                 const update = () => {
@@ -605,20 +529,20 @@ export default function Pomodoro() {
             </button>
           ))}
           <button
-            name="pomo-preset-btn"
+            name="pomo-pill"
             class={showCustom.as((c) => c ? "active" : "")}
             onClicked={() => setShowCustom(!showCustom.get())}
           >
-            <label label="CUST" />
+            <label label="Custom" />
           </button>
         </box>
 
         {/* Time adjusters (visible only in custom mode) */}
         <box name="pomo-adjusters" vertical
-          css={showCustom.as((v) => `opacity: ${v ? 1 : 0};`)}
+          visible={showCustom} noShowAll
         >
             <box name="pomo-adjuster-row">
-              <label name="pomo-adj-label" label="WORK" />
+              <label name="pomo-adj-label" label="Work" />
               <box hexpand />
               <button
                 name="pomo-adj-btn"
@@ -643,7 +567,7 @@ export default function Pomodoro() {
               </button>
             </box>
             <box name="pomo-adjuster-row">
-              <label name="pomo-adj-label" label="BREAK" />
+              <label name="pomo-adj-label" label="Break" />
               <box hexpand />
               <button
                 name="pomo-adj-btn"
@@ -663,10 +587,10 @@ export default function Pomodoro() {
             </box>
           </box>
 
-{/* block dots moved to after mode toggle */}
+        </box>
 
-        {/* Control buttons */}
-        <box name="pomo-controls-row" $={(self) => self.set_halign(Gtk.Align.CENTER)}>
+        {/* ── Start / stop ── */}
+        <box name="pomo-controls-row" homogeneous>
           <button
             name="pomo-start-btn"
             class={running.as((r) => r ? "running" : "")}
@@ -687,8 +611,8 @@ export default function Pomodoro() {
             }}
           >
             <label label={running.as((r) => {
-              if (phase.get() === "idle") return "▶ START"
-              return r ? "⏸ PAUSE" : "▶ RESUME"
+              if (phase.get() === "idle") return "▶  Start"
+              return r ? "⏸  Pause" : "▶  Resume"
             })} />
           </button>
           <button
@@ -696,61 +620,61 @@ export default function Pomodoro() {
 
             onClicked={() => stopTimer()}
           >
-            <label label="⏹ STOP" />
+            <label label="■  Stop" />
           </button>
         </box>
 
-        {/* Audio section */}
-        <label name="section-header" label="//AUDIO" />
-
-        {/* Audio theme selector */}
-        <box name="pomo-audio-row" $={(self) => self.set_halign(Gtk.Align.CENTER)}>
+        {/* ── Music card: theme picker, transport, volume ── */}
+        <box name="pomo-card" vertical>
+        <label name="pomo-card-title" label="MUSIC" xalign={0} />
+        <box name="pomo-theme-row">
           <button
-            name="pomo-adj-btn"
+            name="pomo-arrow"
             onClicked={() => switchAudioTheme(Math.max(0, audioThemeIndex.get() - 1))}
           >
-            <label label="◀" />
+            <label label="‹" />
           </button>
           <label
             name="pomo-theme-name"
+            hexpand
             label={audioThemeIndex.as((i) => {
               const themes = getThemeNames()
-              if (themes.length === 0) return "NO THEMES"
-              return themes[i % themes.length].toUpperCase()
+              if (themes.length === 0) return "No themes"
+              const t = themes[i % themes.length]
+              return t.charAt(0).toUpperCase() + t.slice(1)
             })}
           />
           <button
-            name="pomo-adj-btn"
+            name="pomo-arrow"
             onClicked={() => switchAudioTheme(audioThemeIndex.get() + 1)}
           >
-            <label label="▶" />
+            <label label="›" />
           </button>
         </box>
 
-        {/* Playback controls */}
-        <box name="pomo-audio-row" $={(self) => self.set_halign(Gtk.Align.CENTER)}>
-          <button name="pomo-adj-btn" onClicked={() => skipTrack()}>
+        <box name="pomo-audio-row" homogeneous>
+          <button name="pomo-tb" onClicked={() => skipTrack()}>
             <label label="⏮" />
           </button>
-          <button name="pomo-adj-btn" onClicked={() => seekMpv(-30)}>
+          <button name="pomo-tb" onClicked={() => seekMpv(-30)}>
             <label label="⏪" />
           </button>
-          <button name="pomo-adj-btn" onClicked={() => {
+          <button name="pomo-tb" onClicked={() => {
             execAsync(["bash", "-c", `echo '{ "command": ["cycle", "pause"] }' | socat - ${MPV_SOCKET}`]).catch(() => {})
             setMusicPaused(!musicPaused.get())
           }}>
             <label label={musicPaused.as((p) => p ? "▶" : "⏸")} />
           </button>
-          <button name="pomo-adj-btn" onClicked={() => seekMpv(30)}>
+          <button name="pomo-tb" onClicked={() => seekMpv(30)}>
             <label label="⏩" />
           </button>
-          <button name="pomo-adj-btn" onClicked={() => skipTrack()}>
+          <button name="pomo-tb" onClicked={() => skipTrack()}>
             <label label="⏭" />
           </button>
         </box>
 
-        {/* Volume bar */}
-        <box name="eq-panel" vertical>
+        {/* Volume: segmented bar (drag / scroll / h-l) */}
+        <box vertical>
           <box name="control-header">
             <button name="control-icon-btn" onClicked={() => {
               const next = !audioEnabled.get()
@@ -764,12 +688,19 @@ export default function Pomodoro() {
             }}>
               <label name="control-icon" label={audioEnabled.as((a) => a ? "" : "")} />
             </button>
-            <label name="control-label" label="VOL" />
+            <label name="control-label" label="VOLUME" />
             <box hexpand />
             <label name="control-value" label={volume.as((v) => `${Math.round(v * 100)}%`)} />
           </box>
           {(() => {
             const eb = new Gtk.EventBox({ visible: true })
+            eb.set_name("pomo-vol")
+            // hjkl: h / l step the volume
+            navAdjust(eb, (dir) => {
+              const v = Math.max(0, Math.min(1, volume.get() + dir * 0.05))
+              setVolume(v)
+              setMpvVolume(v)
+            })
             let dragging = false
             let lastY = 0
             eb.add_events(
@@ -835,6 +766,7 @@ export default function Pomodoro() {
             eb.add(hbar)
             return eb
           })()}
+        </box>
         </box>
       </box>
     </eventbox>
