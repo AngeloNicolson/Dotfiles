@@ -1,7 +1,7 @@
 -- Palette-driven colorscheme: reads the current system theme's colours from
 -- ~/.config/themes/<name>.json (the same palette AGS feeds to foot, Hyprland
 -- and Firefox), so every theme works here without a hand-made scheme.
--- Highlight mapping follows colors/mech.lua.
+-- (Replaced the hand-made colors/mech.lua, removed 2026-12; mech is the fallback.)
 
 local THEME_DIR = os.getenv("HOME") .. "/.config/themes"
 

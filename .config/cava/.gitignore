@@ -1,0 +1,4 @@
+# cava 1.0 writes its bundled shaders/ and themes/ here on every start;
+# config uses method = ncurses, so neither is used. Keep them out of git.
+shaders/
+themes/

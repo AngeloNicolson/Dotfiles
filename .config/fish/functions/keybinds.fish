@@ -34,5 +34,5 @@ function keybinds -d "Show keybinds for a tool"
         return 1
     end
 
-    cat $file | command cat
+    command cat $file
 end

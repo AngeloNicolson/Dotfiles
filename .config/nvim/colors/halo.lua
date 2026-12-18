@@ -480,7 +480,7 @@ hi("RenderMarkdownBullet", { fg = c.accent })
 hi("RenderMarkdownQuote", { fg = c.fg_dim, italic = true })
 hi("RenderMarkdownLink", { fg = c.blue_bright })
 
--- Alpha / NvimTree / NeoTree (kept for parity with mech.lua) ------------------------------
+-- Alpha / NvimTree / NeoTree (kept for parity with system.lua) ------------------------------
 hi("AlphaHeader", { fg = c.green_bright })
 hi("AlphaButtons", { fg = c.fg })
 hi("AlphaShortcut", { fg = c.accent, bold = true })

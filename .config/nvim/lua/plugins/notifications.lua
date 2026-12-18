@@ -1,5 +1,8 @@
+-- Loaded on demand as a noice.nvim dependency (popup_and_ui.lua, VeryLazy);
+-- noice takes over vim.notify and renders through this plugin's "notify" view.
 return {
 	"rcarriga/nvim-notify",
+	lazy = true,
 	config = function()
 		local notify = require("notify")
 		notify.setup({
@@ -19,8 +22,5 @@ return {
 			timeout = 3000,
 			top_down = true,
 		})
-
-		-- Set as default notify
-		vim.notify = notify
 	end,
 }

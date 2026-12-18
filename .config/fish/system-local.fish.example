@@ -1,27 +1,25 @@
 # System-specific configuration template
 # Copy this file to system-local.fish and customize for your machine
 
-# Local bin directory
-set -gx PATH $HOME/.local/bin $PATH
+# Local bin directory is added by config.fish. Use `fish_add_path -g DIR` for
+# extra paths: it skips ones already in $PATH, so nested shells don't stack them.
 
 # Java setup (uncomment if needed)
 # set -gx JAVA_HOME (readlink -f /usr/lib/jvm/default)
-# set -gx PATH $JAVA_HOME/bin $PATH
+# fish_add_path -g $JAVA_HOME/bin
 
 # Android SDK setup (uncomment if needed)
 # set -gx ANDROID_HOME $HOME/Android/Sdk
 # set -gx ANDROID_NDK $ANDROID_HOME/ndk/28.0.12916984
-# set -gx PATH $ANDROID_HOME/tools \
-#               $ANDROID_HOME/platform-tools \
-#               $ANDROID_HOME/emulator \
-#               $ANDROID_HOME/build-tools \
-#               $PATH
+# fish_add_path -g $ANDROID_HOME/cmdline-tools/latest/bin \
+#                  $ANDROID_HOME/platform-tools \
+#                  $ANDROID_HOME/emulator
 
 # GHCup (Haskell) setup (uncomment if needed)
-# set -gx PATH $HOME/.ghcup/bin $PATH
+# fish_add_path -g $HOME/.ghcup/bin
 
 # EAS / Yarn setup (uncomment if needed)
-# set -U fish_user_paths $HOME/.yarn/bin $fish_user_paths
+# fish_add_path -g $HOME/.yarn/bin
 
 # QT platform -- intentionally NOT set.
 #

@@ -42,8 +42,7 @@ return {
 					"SignColumn", "EndOfBuffer", "LineNr", "FoldColumn",
 				}) do
 					local hl = vim.api.nvim_get_hl(0, { name = group, link = false })
-					hl.bg, hl.ctermbg = nil, nil
-					hl.bg = "none"
+					hl.bg, hl.ctermbg = "none", nil
 					vim.api.nvim_set_hl(0, group, hl)
 				end
 			end
@@ -53,11 +52,6 @@ return {
 				if not ok then
 					vim.cmd("colorscheme system")
 				end
-				vim.cmd("highlight Comment cterm=italic gui=italic")
-				vim.cmd("highlight Function cterm=bold gui=bold")
-				apply_transparency()
-				vim.api.nvim_set_hl(0, "CursorLine", { bg = "#000000" })
-				vim.api.nvim_set_hl(0, "CursorLineNr", { bg = "#000000", bold = true })
 			end
 
 			local loaded_theme = nil
@@ -71,15 +65,19 @@ return {
 				return true
 			end
 
-			load_system_theme(true)
-
+			-- Overrides on top of every scheme (also covers a manual :colorscheme).
+			-- Registered before the first load so it applies at startup too.
 			vim.api.nvim_create_autocmd("ColorScheme", {
 				callback = function()
+					vim.cmd("highlight Comment cterm=italic gui=italic")
+					vim.cmd("highlight Function cterm=bold gui=bold")
 					apply_transparency()
 					vim.api.nvim_set_hl(0, "CursorLine", { bg = "#000000" })
 					vim.api.nvim_set_hl(0, "CursorLineNr", { bg = "#000000", bold = true })
 				end,
 			})
+
+			load_system_theme(true)
 
 			vim.api.nvim_create_user_command("ReloadSystemTheme", function()
 				load_system_theme(true)
