@@ -7,8 +7,10 @@
 #                  OPT_NVIDIA=y etc. are set in the environment)
 #   doctor       = check this machine against what the config expects
 #   update       = git pull, then re-run only the modules whose inputs changed
-# Modules: packages symlinks scripts templates dirs services omen ags theme nvim
-#          tmux shell wallpapers hostconfig update firefox ollama printing doctor lock
+# Modules: packages symlinks scripts templates dirs services ags theme nvim tmux
+#          shell wallpapers hostconfig firefox ollama printing update doctor lock
+#          omen (alias: keyboard-rgb) — HP Omen Max 16 machine profile
+#          (The tablet component only installs packages; no module of its own.)
 
 set +e
 
@@ -17,9 +19,10 @@ DRY_RUN="${DRY_RUN:-0}"
 ASSUME_YES="${ASSUME_YES:-0}"
 
 # Minimum versions the tracked config relies on (syntax/protocol features).
-#   hyprland  0.55  match:class windowrule syntax, ext-background-effect blur
+#   hyprland  0.57  Lua-only config (hyprland.lua; hyprlang .conf and
+#                   `hyprctl keyword` are gone — scripts assume hyprctl eval)
 #   foot      1.27  built-in blur (ext-background-effect) + include support
-declare -A MIN_VERSIONS=( [hyprland]=0.55.0 [foot]=1.27.0 )
+declare -A MIN_VERSIONS=( [hyprland]=0.57.0 [foot]=1.27.0 )
 
 # Run a mutating command, or just print it under --dry-run.
 run() {
@@ -189,6 +192,68 @@ detect_distro() {
     PKG_DIR="$DOTFILES_DIR/packages/$DISTRO"
 }
 
+# versions.lock lines: `name=version [sha256=<64 hex>]`, # comments allowed.
+# Prints "name version sha256-or-empty" per entry.
+lock_entries() {
+    sed 's/#.*//' "$1" | awk 'NF {
+        split($1, nv, "="); sha = ""
+        for (i = 2; i <= NF; i++) if ($i ~ /^sha256=/) sha = substr($i, 8)
+        print nv[1], nv[2], sha }'
+}
+
+# install_locked_aur LOCKFILE PKG... — see the call site in pkg_install.
+install_locked_aur() {
+    local lockfile="$1"; shift
+    local release_url="https://github.com/AngeloNicolson/Dotfiles/releases/download/pkg-v1"
+    local tmp asset_list fallback="" name version sha asset
+    tmp="$(mktemp -d)"
+    local -a files=()
+    info "Installing locked AUR packages from the pkg-v1 release..."
+    asset_list="$(curl -fsSL "https://api.github.com/repos/AngeloNicolson/Dotfiles/releases/tags/pkg-v1" 2>/dev/null \
+        | grep '"name"' | sed 's/.*"name": "//;s/".*//' | grep '\.pkg\.tar\.zst$' | grep -v -- '-debug-')"
+    for name in "$@"; do
+        read -r _ version sha < <(lock_entries "$lockfile" | awk -v n="$name" '$1 == n')
+        # exact "<name>-<version>-<arch>.pkg.tar.zst" (GitHub turns an epoch's ':' into '.')
+        asset=""
+        local a rest
+        while read -r a; do
+            for rest in "${a#"${name}-${version}-"}" "${a#"${name}-${version/:/.}-"}"; do
+                [[ "$rest" != "$a" && "$rest" == *.pkg.tar.zst && "${rest%.pkg.tar.zst}" != *-* ]] && { asset="$a"; break 2; }
+            done
+        done <<<"$asset_list"
+        if [[ -z "$asset" ]]; then
+            warn "$name $version not in the release cache — building from the AUR"
+            fallback="$fallback $name"; continue
+        fi
+        if ! curl -fsSL "${release_url}/${asset}" -o "$tmp/$asset"; then
+            warn "Download failed: $asset — building from the AUR"
+            fallback="$fallback $name"; continue
+        fi
+        if [[ -n "$sha" ]] && [[ "$(sha256sum "$tmp/$asset" | cut -d' ' -f1)" != "$sha" ]]; then
+            error "sha256 mismatch for $asset (lock: $sha) — discarded, building from the AUR"
+            rm -f "$tmp/$asset"; fallback="$fallback $name"; continue
+        fi
+        files+=("$tmp/$asset")
+    done
+    if (( ${#files[@]} )); then
+        info "Installing ${#files[@]} cached package(s)..."
+        if sudo pacman -U --needed --noconfirm "${files[@]}"; then
+            success "Cached AUR packages installed"
+        else
+            warn "Cached packages failed to install — building them from the AUR"
+            fallback="$fallback $*"
+        fi
+    fi
+    rm -rf "$tmp"
+    fallback="$(tr ' ' '\n' <<<"$fallback" | sed '/^$/d' | sort -u | xargs)"
+    if [[ -n "$fallback" ]] && command -v yay &>/dev/null; then
+        local pkg
+        for pkg in $fallback; do
+            yay -S --needed --noconfirm "$pkg" || warn "Failed to install $pkg"
+        done
+    fi
+}
+
 pkg_install() {
     local pkgs="$1"
     [[ -z "$pkgs" ]] && return 0
@@ -214,7 +279,7 @@ pkg_install() {
 
             if [[ -f "$lockfile" ]]; then
                 local locked_names
-                locked_names="$(sed 's/#.*//' "$lockfile" | grep -v '^$' | cut -d= -f1)"
+                locked_names="$(lock_entries "$lockfile" | awk '{print $1}')"
 
                 for pkg in $pkgs; do
                     if echo "$locked_names" | grep -qx "$pkg"; then
@@ -227,15 +292,17 @@ pkg_install() {
                 repo_pkgs="$pkgs"
             fi
 
-            # Install repo packages normally
+            # Install repo packages normally. No --overwrite: a file owned by
+            # nothing (left by a manual install) makes pacman stop and name it,
+            # which is the point — the user decides, it is not clobbered blindly.
             if [[ -n "$repo_pkgs" ]]; then
                 info "Installing repo packages..."
                 if command -v yay &>/dev/null && yay --version &>/dev/null; then
-                    yay -S --needed --noconfirm --overwrite '*' $repo_pkgs || failed="y"
+                    yay -S --needed --noconfirm $repo_pkgs || failed="y"
                 elif command -v paru &>/dev/null; then
-                    paru -S --needed --noconfirm --overwrite '*' $repo_pkgs || failed="y"
+                    paru -S --needed --noconfirm $repo_pkgs || failed="y"
                 else
-                    sudo pacman -S --needed --noconfirm --overwrite '*' $repo_pkgs || failed="y"
+                    sudo pacman -S --needed --noconfirm $repo_pkgs || failed="y"
                 fi
 
                 if [[ "$failed" == "y" ]]; then
@@ -250,41 +317,13 @@ pkg_install() {
                 fi
             fi
 
-            # Install locked AUR packages from GitHub release
+            # Locked AUR packages: prebuilt from the pkg-v1 release, but ONLY the
+            # exact name+version pinned in versions.lock (never "whatever is in
+            # the release"), -debug packages skipped, sha256 checked when the
+            # lock line carries one. Anything missing or mismatched is built
+            # from the AUR instead.
             if [[ -n "$locked_pkgs" ]]; then
-                info "Installing locked AUR packages from cache..."
-                local release_url="https://github.com/AngeloNicolson/Dotfiles/releases/download/pkg-v1"
-                local pkg_dir="$(mktemp -d)"
-
-                # Get list of all available packages in the release
-                local asset_list
-                asset_list="$(curl -fsSL "https://api.github.com/repos/AngeloNicolson/Dotfiles/releases/tags/pkg-v1" 2>/dev/null | grep '"name"' | sed 's/.*"name": "//;s/".*//' | grep '.pkg.tar.zst$')"
-
-                # Download all available packages
-                local downloaded=0
-                while read -r asset; do
-                    [[ -z "$asset" ]] && continue
-                    # Skip debug packages
-                    echo "$asset" | grep -q "\-debug-" && continue
-                    info "Downloading $asset..."
-                    curl -fsSL "${release_url}/${asset}" -o "$pkg_dir/${asset}" || { warn "Failed to download $asset"; continue; }
-                    ((downloaded++))
-                done <<< "$asset_list"
-
-                if [[ $downloaded -gt 0 ]]; then
-                    info "Installing $downloaded cached packages..."
-                    sudo pacman -U --noconfirm --overwrite '*' "$pkg_dir"/*.pkg.tar.zst || warn "Some cached packages failed to install"
-                    success "Cached AUR packages installed"
-                else
-                    warn "No packages downloaded from cache — falling back to AUR build"
-                    for pkg in $locked_pkgs; do
-                        if command -v yay &>/dev/null; then
-                            yay -S --needed --noconfirm --overwrite '*' "$pkg" || warn "Failed to install $pkg"
-                        fi
-                    done
-                fi
-
-                rm -rf "$pkg_dir"
+                install_locked_aur "$lockfile" $locked_pkgs
             fi
             ;;
         ubuntu)
@@ -335,10 +374,14 @@ ensure_symlink() {
         return 0
     fi
 
-    # Anything else (wrong symlink, real file/dir) — back up and replace
+    # Anything else (wrong symlink, real file/dir) — back up and replace.
+    # Never onto an existing backup: `mv dir dir.old` with dir.old already a
+    # directory would move it INSIDE the old backup instead.
     if [[ -L "$link" ]] || [[ -e "$link" ]]; then
-        run mv "$link" "${link}.old"
-        warn "Backed up: $(basename "$link") -> $(basename "$link").old"
+        local backup="${link}.old"
+        [[ -e "$backup" || -L "$backup" ]] && backup="${link}.old.$(date +%Y%m%d-%H%M%S)"
+        run mv -T "$link" "$backup"
+        warn "Backed up: $(basename "$link") -> $(basename "$backup")"
     fi
 
     run mkdir -p "$(dirname "$link")"
@@ -359,6 +402,80 @@ template_drift() {
     if (( ex_ts > conf_ts )); then
         warn "$(basename "$example") changed after $(basename "$conf") was made from it (kept as is) — review: diff $conf $example"
     fi
+}
+
+# ─── resolve_conflicts (arch) ──────────────────────────────────────────────
+# A wanted package that replaces something already installed (foo-git over foo,
+# aylurs-gtk-shell-git over a package it `provides`) makes pacman stop with a
+# conflict under --noconfirm. Find those up front, SHOW them and ask.
+#   exact name pairs  foo <-> foo-git / -bin / -nightly / -nightly-bin:
+#       removed with -Rdd. The replacement provides the same name, so anything
+#       depending on foo is satisfied again as soon as the install below runs;
+#       plain -R would refuse because of those very dependents.
+#   other providers   an installed package whose name the wanted one provides:
+#       removed with plain -R, so pacman refuses (and says why) if something
+#       still depends on it — nothing is force-removed on a guess.
+resolve_conflicts() {
+    local pkgs="$1" installed wanted
+    installed="$(pacman -Qq 2>/dev/null)"
+    local -a missing=()
+    for wanted in $pkgs; do grep -qx "$wanted" <<<"$installed" || missing+=("$wanted"); done
+    (( ${#missing[@]} )) || { skip "No package conflicts (everything already installed)"; return 0; }
+
+    info "Checking for package conflicts..."
+    local pairs="" others="" alt base
+    for wanted in "${missing[@]}"; do
+        # foo wanted, foo-git (etc.) installed
+        alt="$(grep -E "^${wanted}-(git|nightly|bin|nightly-bin)$" <<<"$installed" || true)"
+        [[ -n "$alt" ]] && pairs="$pairs $alt"
+        # foo-git (etc.) wanted, foo installed
+        base="${wanted%-git}"; base="${base%-nightly-bin}"; base="${base%-nightly}"; base="${base%-bin}"
+        if [[ "$base" != "$wanted" ]] && grep -qx "$base" <<<"$installed"; then
+            pairs="$pairs $base"
+        fi
+    done
+
+    # Provides of every missing package in ONE query (repo + AUR). Needs the
+    # network, so it is skipped under --dry-run.
+    if [[ "$DRY_RUN" == "1" ]]; then
+        echo -e "  ${DIM}(dry-run) skipping the provides lookup (yay -Si) — only name variants checked${NC}"
+    elif command -v yay &>/dev/null; then
+        local prov_pairs name prov
+        prov_pairs="$(yay -Si "${missing[@]}" 2>/dev/null | awk '
+            /^Name[[:space:]]*:/     { name=$3; field=""; next }
+            /^Provides[[:space:]]*:/ { field="p"; sub(/^Provides[[:space:]]*:[[:space:]]*/, ""); }
+            /^[A-Z][^:]*:/ && !/^Provides/ { field=""; next }
+            field=="p" { for (i=1; i<=NF; i++) if ($i != "None") { v=$i; sub(/[<>=].*/, "", v); print name, v } }')"
+        while read -r name prov; do
+            [[ -z "$prov" || "$prov" == "$name" ]] && continue
+            grep -qx "$prov" <<<"$installed" || continue
+            [[ " $pairs " == *" $prov "* ]] && continue
+            others="$others $prov"
+        done <<<"$prov_pairs"
+    fi
+
+    pairs="$(tr ' ' '\n' <<<"$pairs" | sed '/^$/d' | sort -u | xargs)"
+    others="$(tr ' ' '\n' <<<"$others" | sed '/^$/d' | sort -u | xargs)"
+    if [[ -z "$pairs" && -z "$others" ]]; then
+        success "No package conflicts"
+        return 0
+    fi
+
+    warn "Installed packages that conflict with what is about to be installed:"
+    local p
+    for p in $pairs;  do echo -e "    ${DIM}$p${NC}  (replaced by its -git/-bin/stable variant)"; done
+    for p in $others; do echo -e "    ${DIM}$p${NC}  (provided by a package in the lists)"; done
+    local answer=y
+    if [[ "$DRY_RUN" != "1" && "$ASSUME_YES" != "1" ]]; then
+        answer="$(ask_yn "Remove them?" n)"
+    fi
+    if [[ "$answer" != "y" ]]; then
+        warn "Kept — pacman will report the conflict when it reaches those packages"
+        return 0
+    fi
+    [[ -n "$pairs" ]]  && { run sudo pacman -Rdd --noconfirm $pairs || warn "Could not remove: $pairs"; }
+    [[ -n "$others" ]] && { run sudo pacman -R --noconfirm $others  || warn "pacman refused to remove: $others (something depends on it — see above)"; }
+    return 0
 }
 
 # ─── Modules ───────────────────────────────────────────────────────────────
@@ -393,66 +510,23 @@ mod_packages() {
     pkgs="$(echo "$pkgs" | tr ' ' '\n' | sort -u | tr '\n' ' ')"
 
     if [[ "$DISTRO" == "arch" ]]; then
-        # Refresh keyring to avoid signature trust issues
-        info "Refreshing keyring..."
-        run sudo pacman -Sy --noconfirm archlinux-keyring || warn "Keyring refresh failed"
-        success "Keyring up to date"
-
-        # Find and remove installed packages that conflict with what we're about to install
-        info "Checking for package conflicts..."
-        local to_remove=""
-        local installed
-        installed="$(pacman -Qq 2>/dev/null)"
-
-        while read -r wanted; do
-            [[ -z "$wanted" ]] && continue
-
-            # Already installed — skip
-            echo "$installed" | grep -qx "$wanted" && continue
-
-            # Check what this package provides (e.g. aylurs-gtk-shell-git provides ags)
-            local provides
-            provides="$(yay -Si "$wanted" 2>/dev/null | grep "Provides" | sed 's/Provides *: //' | tr ' ' '\n' | sed 's/[>=<].*//' | grep -v '^None$' || true)"
-
-            # If it provides something that's already installed under a different name, remove the old one
-            while read -r prov; do
-                [[ -z "$prov" ]] && continue
-                local alt
-                alt="$(echo "$installed" | grep -x "$prov" || true)"
-                if [[ -n "$alt" ]] && [[ "$alt" != "$wanted" ]]; then
-                    to_remove="$to_remove $alt"
-                fi
-            done <<< "$provides"
-
-            # Check name-based variants (-git, -nightly, -bin)
-            local alt
-            alt="$(echo "$installed" | grep -E "^${wanted}-(git|nightly|bin|nightly-bin)$" || true)"
-            if [[ -n "$alt" ]]; then
-                to_remove="$to_remove $alt"
-            fi
-
-            # Reverse: if we want foo-git but stable foo is installed
-            local base="${wanted%-git}"
-            base="${base%-nightly}"
-            base="${base%-nightly-bin}"
-            base="${base%-bin}"
-            if [[ "$base" != "$wanted" ]]; then
-                alt="$(echo "$installed" | grep -x "$base" || true)"
-                if [[ -n "$alt" ]]; then
-                    to_remove="$to_remove $alt"
-                fi
-            fi
-        done <<< "$(echo "$pkgs" | tr ' ' '\n')"
-
-        to_remove="$(echo "$to_remove" | tr ' ' '\n' | sort -u | tr '\n' ' ' | xargs)"
-        if [[ -n "$to_remove" ]]; then
-            info "Removing conflicting packages..."
-            for pkg in $to_remove; do
-                echo -e "    ${DIM}$pkg${NC}"
-            done
-            run sudo pacman -Rdd --noconfirm $to_remove || warn "Some packages could not be removed"
-            success "Cleaned up conflicts"
+        # Keyring first, then a full upgrade — the sequence the Arch wiki gives
+        # for an outdated keyring. `-Sy pkg` on its own is a partial upgrade
+        # (new libs against old dependents); following it straight away with
+        # -Su brings the whole system to the same sync snapshot before anything
+        # else is installed, so the packages below never land on a half-updated
+        # system. --noconfirm only with --yes; otherwise pacman shows the upgrade.
+        local -a noconfirm=()
+        [[ "$ASSUME_YES" == "1" ]] && noconfirm=(--noconfirm)
+        info "Updating keyring + system (pacman -Sy archlinux-keyring, then -Su)..."
+        if run sudo pacman -Sy --needed "${noconfirm[@]}" archlinux-keyring \
+            && run sudo pacman -Su "${noconfirm[@]}"; then
+            success "Keyring and system up to date"
+        else
+            warn "Keyring refresh / system upgrade failed — package installs may hit signature errors"
         fi
+
+        resolve_conflicts "$pkgs"
     fi
     local count
     count="$(echo "$pkgs" | wc -w)"
@@ -494,10 +568,13 @@ mod_symlinks() {
         return 1
     fi
 
+    # gtk-3.0/gtk-4.0 hold only settings.ini (theme/cursor/font); a real
+    # ~/.config/gtk-* dir from a DE or nwg-look is backed up to *.old like any
+    # other conflict (bookmarks etc. inside it can be copied back from there).
     local config_dirs=(
-        ags fish foot gtk-3.0 gtk-4.0 hypr mpv nvim swappy
-        systemd themes tmux-powerline wireplumber zathura
-        hyperdocs OpenTabletDriver
+        ags bat cava dunst fish foot gtk-3.0 gtk-4.0 hypr lazygit mpd mpv
+        ncmpcpp nvim rofi swappy systemd themes tmux-powerline wireplumber
+        wlogout yazi yt-x zathura OpenTabletDriver
     )
 
     info "Config directories"
@@ -547,10 +624,9 @@ mod_scripts() {
 mod_templates() {
     header "Templates"
 
-    # Hyprland ≥ 0.55 reads hyprland.lua; per-machine files are custom/*.lua.
-    # A hyprland.conf next to it is a leftover (pre-Lua install, or autogenerated by
-    # an old Hyprland that found no .conf). 0.55/0.56 warn about it, 0.57 ignores
-    # it; either way it is not ours — move it aside so the Lua config is the only one.
+    # Hyprland reads hyprland.lua; per-machine files are custom/*.lua. A
+    # hyprland.conf next to it is a leftover from a pre-Lua install — 0.57
+    # ignores it, but it is not ours: move it aside so nothing looks for it.
     local hypr_dir="$DOTFILES_DIR/.config/hypr"
     if [[ -f "$hypr_dir/hyprland.lua" && -f "$hypr_dir/hyprland.conf" ]]; then
         run mv "$hypr_dir/hyprland.conf" "$hypr_dir/hyprland.conf.old"
@@ -571,12 +647,14 @@ mod_templates() {
     done
 
     # Single-file templates (@HOME@ in the .example is substituted):
-    #   fish system-local, foot host overrides (foot refuses to start without
-    #   host.ini since it is `include`d), swappy config (the app rewrites it).
+    #   fish system-local, foot host overrides + colours (foot refuses to start
+    #   without either since both are `include`d; colors.ini is rewritten by the
+    #   theme switcher), swappy config (the app rewrites it).
     local pair
     for pair in \
         "$DOTFILES_DIR/.config/fish/system-local.fish" \
         "$DOTFILES_DIR/.config/foot/host.ini" \
+        "$DOTFILES_DIR/.config/foot/colors.ini" \
         "$DOTFILES_DIR/.config/swappy/config"; do
         local example="$pair.example"
         [[ -f "$example" ]] || continue
@@ -619,11 +697,18 @@ mod_services() {
     #   bluetooth-autoconnect.service  reconnect trusted BT devices at login
     #   lore-reindex.timer             nightly rebuild of Lore's shelves (needs lore)
     #   docs-refresh.timer             monthly check of the docs behind nvim <leader>lh (cppman, Vulkan)
+    #   companion-remind.path/.service re-plan Companion reminders when practice or the day's
+    #                                  plan changes (+ once at login) — only where the
+    #                                  `companion` tool is installed (built from its own repo)
     #   keyboard-reactive.service      Omen Max 16 only (machine profile)
     #   lore-rerank.socket             opt-in: Lore's GPU reranker, started on demand and stopped after
     #                                  10 idle minutes; needs a CUDA llama-server in ~/.local/share/lore/llama
     #                                  and the model in ~/.local/share/lore/models
+    #   mpd.service                    not enabled here (packaged unit; enable by hand if wanted)
+    # The *.wants/ enable links are NOT tracked (gitignored): each machine's
+    # enabled set comes from this list, never from another machine's links.
     local -a units=(bluetooth-autoconnect.service lore-reindex.timer docs-refresh.timer)
+    command -v companion &>/dev/null && units+=(companion-remind.path companion-remind.service)
     is_omen && units+=(keyboard-reactive.service)
     local svc
     for svc in "${units[@]}"; do
@@ -778,6 +863,8 @@ mod_omen() {
     # Root side (system/, see system/README.md):
     #   70-omen-rgb.rules               USB + hidraw + input access for the login session
     #   50-hp-keyboard-nosuspend.rules  keyboard USB autosuspend off (key drops)
+    #   50-bt-webcam-nosuspend.rules    Intel BT (8087:0036) + HP webcam (30c9:00d9) USB
+    #                                   autosuspend off (headset audio/mic + camera drop out)
     #   omen-kbd-backlight + sleep hook + service + acpi_call autoload
     #                                   EC backlight switch: on at boot and after resume
     #   omen-lightbar + units + sleep hook + 50-omen-lightbar.rules
@@ -794,7 +881,7 @@ mod_omen() {
     #                                   suspend (8 tries, then a desktop notification)
     local f mode udev_changed=0
     for f in etc/udev/rules.d/70-omen-rgb.rules etc/udev/rules.d/50-hp-keyboard-nosuspend.rules \
-             etc/udev/rules.d/50-wifi-no-d3cold.rules etc/polkit-1/rules.d/50-omen-kbd-backlight.rules \
+             etc/udev/rules.d/50-bt-webcam-nosuspend.rules etc/udev/rules.d/50-wifi-no-d3cold.rules etc/polkit-1/rules.d/50-omen-kbd-backlight.rules \
              usr/local/bin/omen-kbd-backlight etc/systemd/system-sleep/omen-kbd-backlight \
              etc/systemd/system/omen-kbd-backlight.service etc/modules-load.d/acpi_call.conf \
              etc/polkit-1/rules.d/50-nvidia-powerd.rules \
@@ -997,8 +1084,8 @@ default_branch_lag() {
 
 # ─── Update ───────────────────────────────────────────────────────────────
 # Every config dir is a symlink into this clone and every per-machine file
-# (hypr/custom/*.lua, foot/host.ini, fish/system-local.fish, swappy/config,
-# install.conf) is gitignored, so `git pull` IS the file update: it can only
+# (hypr/custom/*.lua, foot/host.ini + colors.ini, fish/system-local.fish,
+# swappy/config, install.conf, systemd *.wants/ links) is gitignored, so `git pull` IS the file update: it can only
 # touch tracked files and can never overwrite a per-machine one. What a pull
 # does not do is the follow-up — new npm deps, new .example templates, new
 # units, system/ files, the stale AGS bundle, the running shell. That is this
@@ -1152,7 +1239,8 @@ mod_doctor() {
         info "HP Omen Max 16 (machine profile — all required)"
         command -v omen-rgb &>/dev/null && d_ok "omen-rgb" || d_bad "omen-rgb missing — run: ./install.sh omen"
         grep -qs 'SUBSYSTEM=="input"' /etc/udev/rules.d/70-omen-rgb.rules && d_ok "udev rule 70-omen-rgb (usb+hidraw+input)" || d_bad "udev rule missing or old: /etc/udev/rules.d/70-omen-rgb.rules — run: ./install.sh omen"
-        cmp -s "$DOTFILES_DIR/system/etc/udev/rules.d/50-hp-keyboard-nosuspend.rules" /etc/udev/rules.d/50-hp-keyboard-nosuspend.rules && d_ok "udev rule 50-hp-keyboard-nosuspend" || d_bad "keyboard autosuspend rule missing (key drops) — run: ./install.sh omen"
+        cmp -s "$DOTFILES_DIR/system/etc/udev/rules.d/50-hp-keyboard-nosuspend.rules" /etc/udev/rules.d/50-hp-keyboard-nosuspend.rules && d_ok "udev rule 50-hp-keyboard-nosuspend" || d_bad "keyboard autosuspend rule missing or outdated (key drops) — run: ./install.sh omen"
+        cmp -s "$DOTFILES_DIR/system/etc/udev/rules.d/50-bt-webcam-nosuspend.rules" /etc/udev/rules.d/50-bt-webcam-nosuspend.rules && d_ok "udev rule 50-bt-webcam-nosuspend" || d_bad "BT/webcam autosuspend rule missing or outdated (headset + camera drop out) — run: ./install.sh omen"
         [[ -x /usr/local/bin/omen-kbd-backlight && -x /etc/systemd/system-sleep/omen-kbd-backlight ]] && d_ok "EC backlight switch script + resume hook" || d_bad "EC backlight switch not installed (keyboard dark after boot/suspend) — run: ./install.sh omen"
         [[ "$(systemctl is-enabled omen-kbd-backlight.service 2>/dev/null)" == enabled ]] && d_ok "omen-kbd-backlight.service enabled" || d_bad "omen-kbd-backlight.service not enabled — run: ./install.sh omen"
         [[ -e /etc/polkit-1/rules.d/50-omen-kbd-backlight.rules ]] && d_ok "polkit rule 50-omen-kbd-backlight (backlight on lid open)" || d_bad "polkit rule 50-omen-kbd-backlight missing (keyboard dark when the lid opens after a lid-shut boot) — run: ./install.sh omen"
@@ -1183,8 +1271,7 @@ mod_doctor() {
         have="$(Hyprland --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+(\.[0-9]+)?' | head -n1)"
         if [[ -n "$have" ]] && version_ge "$have" "${MIN_VERSIONS[hyprland]}"; then
             d_ok "hyprland $have (>= ${MIN_VERSIONS[hyprland]})"
-            version_ge "$have" "0.57.0" || d_warn "hyprland $have still reads hyprland.conf if one exists and nags about it; 0.57+ is Lua-only (this config is maintained on 0.57)"
-        else d_bad "hyprland ${have:-?} < ${MIN_VERSIONS[hyprland]} (Lua config, windowrule match: syntax, blur protocol) — update Hyprland"; fi
+        else d_bad "hyprland ${have:-?} < ${MIN_VERSIONS[hyprland]} (Lua-only config, hyprctl eval in scripts) — update Hyprland"; fi
     fi
     if command -v foot &>/dev/null; then
         have="$(foot --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+(\.[0-9]+)?' | head -n1)"
@@ -1219,6 +1306,9 @@ mod_doctor() {
         [[ -f "${f%.example}" ]] && d_ok "$(basename "${f%.example}")" || d_bad "$(basename "${f%.example}") missing — run: ./install.sh templates"
     done
     [[ -f "$DOTFILES_DIR/.config/foot/host.ini" ]] && d_ok "foot host.ini" || d_bad "foot/host.ini missing (foot will not start) — run: ./install.sh templates"
+    if [[ -f "$DOTFILES_DIR/.config/foot/colors.ini.example" ]]; then
+        [[ -f "$DOTFILES_DIR/.config/foot/colors.ini" ]] && d_ok "foot colors.ini" || d_bad "foot/colors.ini missing (foot will not start) — run: ./install.sh templates"
+    fi
     [[ -f "$DOTFILES_DIR/.config/fish/system-local.fish" ]] && d_ok "fish system-local.fish" || d_warn "fish/system-local.fish missing — run: ./install.sh templates"
     [[ -f "$DOTFILES_DIR/.config/swappy/config" ]] && d_ok "swappy config" || d_warn "swappy/config missing — run: ./install.sh templates"
     if grep -qE '^[[:space:]]*hl\.monitor\(' "$DOTFILES_DIR/.config/hypr/custom/monitors.lua" "$DOTFILES_DIR/.config/hypr/custom/general.lua" 2>/dev/null; then
@@ -1228,9 +1318,9 @@ mod_doctor() {
     fi
 
     info "Config parses"
-    [[ -f "$DOTFILES_DIR/.config/hypr/hyprland.lua" ]] && d_ok "hyprland.lua present (Lua config; .conf is dropped in Hyprland 0.57)" || d_warn "hyprland.lua missing — Hyprland will fall back to hyprland.conf (removed in 0.57)"
+    [[ -f "$DOTFILES_DIR/.config/hypr/hyprland.lua" ]] && d_ok "hyprland.lua present (Lua config, the only format Hyprland 0.57 reads)" || d_bad "hyprland.lua missing — Hyprland has no config to read (broken clone?)"
     if [[ -f "$DOTFILES_DIR/.config/hypr/hyprland.conf" ]]; then
-        d_bad "stale hyprland.conf beside hyprland.lua (not part of these dotfiles; old Hyprland warns about it) — run: ./install.sh templates"
+        d_bad "stale hyprland.conf beside hyprland.lua (not part of these dotfiles; ignored by Hyprland 0.57) — run: ./install.sh templates"
     else
         d_ok "no stray hyprland.conf"
     fi
@@ -1305,12 +1395,23 @@ mod_lock() {
     fi
 
     info "Scanning installed AUR packages..."
-    local aur_installed
+    local aur_installed old_entries=""
     aur_installed="$(pacman -Qm)"
+    # Keep a recorded sha256 when the version did not change.
+    [[ -f "$lockfile" ]] && old_entries="$(lock_entries "$lockfile")"
+    if [[ "$DRY_RUN" == "1" ]]; then
+        info "(dry-run) would rewrite $lockfile"
+        lockfile=/dev/null
+    fi
 
-    echo "# Locked AUR package versions — generated from working system" > "$lockfile"
-    echo "# Format: package=version" >> "$lockfile"
-    echo "# Update by running: ./install.sh lock" >> "$lockfile"
+    {
+        echo "# Locked AUR package versions — generated from working system"
+        echo "# Format: package=version [sha256=<hex of the .pkg.tar.zst in the pkg-v1 release>]"
+        echo "#   install.sh downloads ONLY <package>-<version>-<arch>.pkg.tar.zst from the"
+        echo "#   release; with sha256= it also refuses a file whose hash differs. To add one:"
+        echo "#   sha256sum ~/.cache/yay/<package>/<package>-<version>-*.pkg.tar.zst"
+        echo "# Update by running: ./install.sh lock (keeps sha256 while the version is unchanged)"
+    } > "$lockfile"
 
     local count=0
     while read -r pkg; do
@@ -1318,11 +1419,13 @@ mod_lock() {
         local ver
         ver="$(echo "$aur_installed" | awk -v p="$pkg" '$1 == p {print $2}')"
         if [[ -n "$ver" ]]; then
-            echo "$pkg=$ver" >> "$lockfile"
-            success "$pkg=$ver"
+            local sha
+            sha="$(awk -v p="$pkg" -v v="$ver" '$1 == p && $2 == v {print $3}' <<<"$old_entries")"
+            echo "$pkg=$ver${sha:+ sha256=$sha}" >> "$lockfile"
+            success "$pkg=$ver${sha:+ (sha256 kept)}"
             ((count++))
         fi
-    done <<< "$(sed 's/#.*//' "$pkg_list" | tr -s ' ' | sed 's/^ *//;s/ *$//' | grep -v '^$')"
+    done <<< "$(for f in "$PKG_DIR"/*.txt; do parse_packages "$f"; done | sort -u)"   # every list: mpvpaper/hyprshade live outside core.txt
 
     success "Locked $count AUR packages"
     info "Lockfile: $lockfile"
@@ -1395,7 +1498,6 @@ run_module() {
         ollama)    mod_ollama ;;
         printing)  mod_printing ;;
         omen|keyboard-rgb) mod_omen ;;
-        tablet)    header "Tablet"; skip "Handled by symlinked configs (OpenTabletDriver)" ;;
         nvim)      mod_nvim ;;
         tmux)      mod_tmux ;;
         shell)     mod_shell ;;
@@ -1444,7 +1546,7 @@ for arg in "$@"; do
         --dry-run)     DRY_RUN=1 ;;
         --yes|-y)      ASSUME_YES=1 ;;
         --followups=*) FOLLOWUPS="${arg#*=}" ;;   # internal: update re-execs into the pulled script
-        -h|--help)     sed -n '2,11p' "$0"; exit 0 ;;
+        -h|--help)     sed -n '2,14p' "$0"; exit 0 ;;
         --*)           echo "Unknown flag: $arg"; exit 2 ;;
         *)             ARGS+=("$arg") ;;
     esac
@@ -1480,7 +1582,6 @@ if [[ $# -eq 0 ]]; then
     chosen firefox && OPTIONAL_MODULES+=(firefox)
     chosen ollama  && OPTIONAL_MODULES+=(ollama)
     chosen printing && OPTIONAL_MODULES+=(printing)
-    chosen tablet  && OPTIONAL_MODULES+=(tablet)
 
     ALL_MODULES=("${CORE_MODULES[@]}" "${OPTIONAL_MODULES[@]}" doctor)
     TOTAL_MODULES=${#ALL_MODULES[@]}

@@ -2,19 +2,28 @@
 # Optional components live in their own lists (lockscreen.txt, idle.txt, ...)
 # and are chosen on the ./install.sh setup screen.
 
-# Compositor
+# Compositor + portals (hyprland: screencast/screenshots; gtk: file chooser and
+# settings, which the hyprland portal does not implement)
 hyprland
 xdg-desktop-portal-hyprland
+xdg-desktop-portal-gtk
 
-# Desktop UI (AGS shell)
+# Desktop UI (AGS shell). nodejs/npm: `./install.sh ags` runs npm install
+# (also used by Neovim's LSP servers / plugin builds).
 aylurs-gtk-shell-git
 gjs
 libastal-meta
+nodejs
+npm
 
-# Terminal + shell
+# Terminal + shell (fish aliases: ls/la/ll/lt -> eza, cat -> bat; fzf is the
+# picker yt-x is configured for, Right-Alt+V)
 foot
 fish
 starship
+eza
+bat
+fzf
 
 # Fonts the config names: foot.ini (JetBrainsMono Nerd Font + Noto Sans CJK JP),
 # theme.lua gsettings (CaskaydiaCove Nerd Font Mono), AGS CSS, plus the Nerd
@@ -39,8 +48,12 @@ bluez-utils
 awww
 ffmpeg
 
-# Notifications
+# Notifications (libnotify: notify-send in scripts; upower: battery events for
+# scripts/batterynotify.sh; psmisc: killall in themes/apply-theme.sh)
 dunst
+libnotify
+upower
+psmisc
 
 # App launcher (SUPER+space, scripts/launcher.sh) + power menu (SUPER+grave, scripts/wlogout.sh)
 rofi

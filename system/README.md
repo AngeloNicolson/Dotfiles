@@ -20,10 +20,20 @@ sudo install -m644 system/etc/sysctl.d/99-perf.conf /etc/sysctl.d/99-perf.conf
 sudo sysctl --system    # applies immediately, no reboot
 ```
 
-Check: `sysctl kernel.perf_event_paranoid kernel.kptr_restrict` -> `-1` and `0`.
+Check: `sysctl kernel.perf_event_paranoid` -> `1`.
 
-Both settings loosen security slightly (any local user can profile the GPU and
-sample the kernel). Fine for a single-user dev laptop; don't stage on shared boxes.
+`1` lets an unprivileged user profile their own processes with kernel-side
+samples (perf record/stat on a PID, hotspot, async-profiler) without opening
+CPU-wide sampling or kernel addresses to every local user. For a session that
+needs more (system-wide `perf record -a`, resolved kernel frames), relax it
+temporarily — it reverts on reboot or `sudo sysctl --system`:
+
+```sh
+sudo sysctl kernel.perf_event_paranoid=-1 kernel.kptr_restrict=0
+```
+
+The GPU counters setting above loosens security slightly too (any local user can
+profile the GPU). Fine for a single-user dev laptop; don't stage on shared boxes.
 
 ## hyprlock without the 3-second wrong-password pause
 
@@ -47,14 +57,17 @@ required on that machine. It clones arfelious/omen-rgb-linux to
 `~/projects/personal/omen-rgb-linux-src`, installs it with `uv tool install`
 (+ evdev), installs the udev rules (`70-omen-rgb.rules` below and
 `50-hp-keyboard-nosuspend.rules`, which turns USB autosuspend off for the
-keyboard — it drops keys, backspace especially, after long sessions otherwise),
+keyboard — it drops keys, backspace especially, after long sessions otherwise —
+and `50-bt-webcam-nosuspend.rules`, the same for the Intel Bluetooth adapter and
+the webcam, which otherwise drop headset audio/mic and the camera mid-call),
 stages the EC backlight switch (next section), and the services module enables
 `keyboard-reactive.service`. By hand:
 
 ```sh
 cd ~/projects/personal/omen-rgb-linux-src && uv tool install . \
   && uv pip install --python ~/.local/share/uv/tools/omen-rgb/bin/python evdev
-sudo install -m644 system/etc/udev/rules.d/70-omen-rgb.rules system/etc/udev/rules.d/50-hp-keyboard-nosuspend.rules /etc/udev/rules.d/
+sudo install -m644 system/etc/udev/rules.d/70-omen-rgb.rules system/etc/udev/rules.d/50-hp-keyboard-nosuspend.rules \
+  system/etc/udev/rules.d/50-bt-webcam-nosuspend.rules /etc/udev/rules.d/
 sudo udevadm control --reload && sudo udevadm trigger --subsystem-match=usb --subsystem-match=hidraw --subsystem-match=input
 systemctl --user enable --now keyboard-reactive.service
 ```

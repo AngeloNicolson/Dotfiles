@@ -46,14 +46,19 @@ Follow these steps to install **OpenTabletDriver** and configure it to start aut
 
 ### Option 1: Add to Hyprland Configuration
 
-1. **Edit Hyprland configuration file**:
+> **Pre-Lua note:** this section predates the Lua config. Hyprland 0.57 no longer
+> reads `hyprland.conf` and has no `exec-once`; machine-local autostart now lives
+> in `~/.config/hypr/custom/execs.lua` (see `custom/execs.lua.example`, which also
+> has the tablet focus-follow scripts).
+
+1. **Edit the machine-local autostart file**:
    ```bash
-   nano ~/.config/hypr/hyprland.conf
+   nano ~/.config/hypr/custom/execs.lua
    ```
 
-2. **Add this line** at the end of the file:
-   ```bash
-   exec-once = systemctl --user start opentabletdriver.service
+2. **Add this line** inside the `hl.on("hyprland.start", function() ... end)` block:
+   ```lua
+   hl.exec_cmd("systemctl --user start opentabletdriver.service")
    ```
 
 3. Save and exit the file.

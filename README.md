@@ -28,7 +28,8 @@ them from the `wallpapers-v1` release.)
 The installer detects your distro, shows what is always installed, asks first
 which machine this is (HP Omen Max 16? — auto-detected from DMI/USB, Enter
 accepts), then a yes/no question per optional component (lock screen, idle
-dimming, themed look, Neovim, tmux, media, wallpaper pack, NVIDIA, Firefox, …),
+dimming, themed look, Neovim, tmux, printing, media, wallpaper pack, NVIDIA,
+Firefox, …),
 then handles everything. A machine profile is not optional: saying yes makes its
 hardware pieces required (installed, and the doctor fails without them); saying
 no drops them entirely. Answers are saved to a gitignored `install.conf` and
@@ -75,9 +76,10 @@ Each component maps to `packages/<distro>/<id>.txt` (the required set is
 restore, `tmux` → tpm, `firefox` → profile CSS, …). The machine profile works the
 same way (`packages/arch/omen-max-16.txt` + the `omen` module, which also stages
 the root-side files under `system/`; see `system/README.md`). Things the config calls
-that belong to an optional component degrade when it is off: the lid-close and
-power-key bindings go through `scripts/lock.sh`, which is a no-op without a
-locker, and `hypridle` only starts if installed.
+that belong to an optional component degrade when it is off: lid-close locks
+through `scripts/lock.sh`, which is a no-op without a locker; the power key runs
+`systemctl suspend` and hypridle's `before_sleep_cmd` locks first (no hypridle =
+no lock before sleep); `hypridle` only starts if installed.
 
 ### Modules
 
@@ -88,8 +90,8 @@ locker, and `hypridle` only starts if installed.
 | `scripts` | Makes all scripts executable |
 | `templates` | Copies `.example` templates for machine-specific configs |
 | `dirs` | Creates supplementary dirs (PipeWire, shaders) |
-| `services` | Enables the user units listed in `install.sh` (`bluetooth-autoconnect.service`, `monolith-reindex.timer`, plus `keyboard-reactive.service` on an Omen Max 16) — not every unit in the repo |
-| `omen` | HP Omen Max 16 only (machine profile): omen-rgb tool, udev rules (RGB access, keyboard autosuspend off), EC keyboard-backlight switch (script + boot service + resume hook + acpi_call autoload) |
+| `services` | Enables the user units listed in `install.sh` (`bluetooth-autoconnect.service`, `lore-reindex.timer`, `docs-refresh.timer`, `companion-remind.path` when `companion` is installed, plus `keyboard-reactive.service` on an Omen Max 16) — not every unit in the repo. The `*.wants/` enable links are gitignored, so each machine's enabled set comes from this list |
+| `omen` | HP Omen Max 16 only (machine profile, alias `keyboard-rgb`): omen-rgb tool, udev rules (RGB access, keyboard / Bluetooth / webcam autosuspend off, Wi-Fi D3cold), EC keyboard-backlight switch (script + boot service + resume hook + acpi_call autoload), light bar, Wi-Fi resume fix |
 | `ags` | Runs `npm install`, clears compiled bundle |
 | `theme` | Applies the default theme (mech) via `ags request theme` when AGS is running, plus dunst via `apply-theme.sh` |
 | `wallpapers` | Downloads wallpapers from the `wallpapers-v1` GitHub release (skips existing); generates a default if none |
@@ -101,6 +103,7 @@ locker, and `hypridle` only starts if installed.
 | `doctor` | Read-only audit: binaries, min versions, fonts, themes, templates, config parse, symlinks (exit 1 on problems) |
 | `firefox` | Symlinks chrome/ + user.js into Firefox profile |
 | `ollama` | Enables service, pulls AI model |
+| `printing` | Enables CUPS + ipp-usb, adds a connected IPP-over-USB printer (driverless) |
 | `lock` | Regenerates `packages/arch/versions.lock` from the running system |
 
 ### Running individual modules
@@ -182,7 +185,7 @@ Runtime scripts talk to Hyprland through `hypr/scripts/hypr-compat.sh`
 (`hypr_set`, `hypr_monitor`, `hypr_dispatch`, `hypr_eval`) and AGS's
 `compositor.ts` (`hyprSetOption`, `hyprDispatch`) — under Lua `hyprctl keyword`
 no longer exists and `hyprctl dispatch` takes `hl.dsp.*` expressions, so these
-helpers pick the right dialect for the running session.
+helpers build the `hyprctl eval` / `hl.dsp.*` forms in one place.
 
 ### How sizing stays consistent across screens
 
@@ -332,7 +335,7 @@ the terminal-side keys (foot, tmux, fish, Neovim) and `keys <word>` filters.
 | `Super + Space` | App launcher (rofi) |
 | `Super + A` | Destination menu (fullscreen launcher) |
 | `Super + Shift + A` | Galaxy overlay |
-| `Super + P` | Planner / pomodoro edge panel on the focused screen |
+| `Super + P` | Planner / pomodoro popup on the focused screen |
 | `Super + W` | Wallpaper carousel + theme picker |
 | `Super + ,` | Settings window |
 | `Super + Shift + P` | Display arranger: drag monitors, pin workspaces |
@@ -351,11 +354,11 @@ the terminal-side keys (foot, tmux, fish, Neovim) and `keys <word>` filters.
 | `Right Alt + Enter` | Terminal (foot) |
 | `Right Alt + F` | Firefox |
 | `Right Alt + B` | Zen on the browser overlay (`Super + B` just shows / hides it) |
-| `Right Alt + W`, then `W` / `P` / `D` | qutebrowser work / personal / dev profile (`Esc` cancels) |
-| `Right Alt + E` | File manager (nemo) |
-| `Right Alt + N` | Blender |
+| `Right Alt + W`, then `W` / `P` / `D` | qutebrowser work / personal / dev profile (`Esc` cancels; qutebrowser is optional, not in the package lists) |
+| `Right Alt + E` | File manager (nemo — optional, not in the package lists) |
+| `Right Alt + N` | Blender (optional, not in the package lists) |
 | `Right Alt + A` | ArmorPaint |
-| `Right Alt + Y` | ttyper |
+| `Right Alt + Y` | ttyper (optional, not in the package lists) |
 | `Right Alt + V` | yt-x (YouTube in the terminal) |
 | `Right Alt + C` | Cycle windows |
 | `Right Alt + X` | Close window |
@@ -365,10 +368,10 @@ the terminal-side keys (foot, tmux, fish, Neovim) and `keys <word>` filters.
 
 | Key | Action |
 |-----|--------|
-| Brightness keys | Backlight up / down with OSD |
-| Volume keys | PipeWire default sink ±5 %, mute |
+| Brightness keys | Panel backlight ±5 % (`brightnesscontrol.sh`; skips the phantom `nvidia_0` device) |
+| Volume keys | ±5 % / mute on the selected *hardware* sink via `ags request audio-up/down/mute` (not the EQ filter node); `wpctl` on the default sink when AGS is not running |
 | Calculator key | Cycle blur light / default / heavy ("transparency button") |
-| Power button | Suspend (hypridle locks first) |
+| Power button | `systemctl suspend` — hypridle's `before_sleep_cmd` locks first; logind's own power-key action is inhibited (`lid-inhibit.sh`) |
 | `Super + Shift + Assistant` / Copilot key | Rotate the external monitor |
 | Lid close / open | Lock + panel off, or docked mode with an external screen; never suspends (`lid-switch.sh`, `lid-inhibit.sh`; see `hypr/scripts/README.md`) |
 
@@ -396,7 +399,7 @@ sudo pacman -S --needed $(sed 's/#.*//' packages/arch/gpu-debug.txt | grep -vE '
 yay -S --needed hotspot async-profiler tracy      # AUR
 ```
 
-**System files** (root-owned, staged under `system/`, see `system/README.md`): `etc/modprobe.d/nvidia-profiling.conf` lets non-root use GPU counters (`NVreg_RestrictProfilingToAdminUsers=0`, needs `sudo mkinitcpio -P` + reboot); `etc/sysctl.d/99-perf.conf` lowers `kernel.perf_event_paranoid` to -1 and `kptr_restrict` to 0 (`sudo sysctl --system`).
+**System files** (root-owned, staged under `system/`, see `system/README.md`): `etc/modprobe.d/nvidia-profiling.conf` lets non-root use GPU counters (`NVreg_RestrictProfilingToAdminUsers=0`, needs `sudo mkinitcpio -P` + reboot); `etc/sysctl.d/99-perf.conf` lowers `kernel.perf_event_paranoid` to 1 (profile your own processes incl. kernel samples; `sudo sysctl --system`) — for system-wide sampling relax it for one session with `sudo sysctl kernel.perf_event_paranoid=-1 kernel.kptr_restrict=0`.
 
 **Shell:** `JAVA_HOME` now follows `/usr/lib/jvm/default` (`archlinux-java`), not Android Studio's JBR. Android Studio keeps using its bundled JBR; Gradle honours `JAVA_HOME`.
 
