@@ -127,7 +127,7 @@ end
 
 function M.new()
 	local dir = workspace()
-	if stop() then start({}, dir) end
+	if stop() then start({ "--new" }, dir) end
 end
 
 -- Puts text in the message box; `submit` also sends it.
