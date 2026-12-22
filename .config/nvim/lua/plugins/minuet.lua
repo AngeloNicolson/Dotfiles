@@ -4,6 +4,9 @@
 -- for keyless local servers, and $TERM is always set in a terminal.
 return {
 	"milanglacier/minuet-ai.nvim",
+	-- Off: its model's GPU memory goes to Companion's longer context instead. The
+	-- plugin stays installed; delete this line to have ghost text back.
+	cond = false,
 	event = "InsertEnter",
 	dependencies = { "nvim-lua/plenary.nvim", "hrsh7th/nvim-cmp" },
 	keys = {

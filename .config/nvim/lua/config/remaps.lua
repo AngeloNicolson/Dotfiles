@@ -90,3 +90,5 @@ vim.keymap.set("n", "<leader>lH", function()
 end, { desc = "Open the page about the warning here (clang-tidy)" })
 
 vim.keymap.set("n", "<leader>am", "<cmd>AIModels<CR>", { desc = "AI model select (CodeCompanion)" })
+
+require("config.companion").setup()

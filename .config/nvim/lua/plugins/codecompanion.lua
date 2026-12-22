@@ -1,7 +1,8 @@
 return {
 	"olimorris/codecompanion.nvim",
-	-- Prefix ownership: <leader>a (AI). The only chat/inline AI stack; Minuet
-	-- (plugins/minuet.lua) does FIM ghost text on the same Ollama.
+	-- Prefix ownership: <leader>a (AI). Chat and explain are Companion
+	-- (config/companion.lua); this one does quick inline edits and actions. Minuet
+	-- (plugins/minuet.lua, off for now) does FIM ghost text on the same Ollama.
 	cmd = { "CodeCompanion", "CodeCompanionChat", "CodeCompanionActions", "CodeCompanionCmd" },
 	dependencies = {
 		"nvim-lua/plenary.nvim",
@@ -16,23 +17,29 @@ return {
 		},
 	},
 	keys = {
-		{ "<leader>ac", "<cmd>CodeCompanionChat Toggle<cr>", desc = "AI chat toggle", mode = { "n", "v" } },
 		{ "<leader>ax", "<cmd>CodeCompanionActions<cr>", desc = "AI actions", mode = { "n", "v" } },
 		{ "<leader>ai", "<cmd>CodeCompanion<cr>", desc = "AI inline", mode = "n" },
 		{ "<leader>ai", ":CodeCompanion ", desc = "AI inline (selection)", mode = "v" },
 		{ "<leader>ag", "<cmd>CodeCompanion /gpu<cr>", desc = "AI debug GPU error", mode = { "n", "v" } },
-		{ "ga", "<cmd>CodeCompanionChat Add<cr>", desc = "Add selection to AI chat", mode = "v" },
-		{ "<leader>ae", function() require("config.ai").explain({ visual = false }) end, desc = "AI explain function under cursor", mode = "n" },
-		{ "<leader>ae", function() require("config.ai").explain({ visual = true }) end, desc = "AI explain selection", mode = "v" },
 	},
 	config = function()
+		-- The same window as Companion: Ollama reloads the model (about 10 s)
+		-- each time a request asks for a different one.
+		local function companion_ctx()
+			local ok, cfg = pcall(function()
+				local path = (vim.env.XDG_CONFIG_HOME or vim.fn.expand("~/.config")) .. "/companion/config.json"
+				return vim.json.decode(table.concat(vim.fn.readfile(path), "\n"))
+			end)
+			return ok and type(cfg) == "table" and tonumber(cfg.num_ctx) or 32768
+		end
+
 		local function ollama(model_default)
 			return require("codecompanion.adapters").extend("ollama", {
 				schema = {
 					model = { default = model_default },
 					-- qwen3 "thinking" doubles latency for code chat; off by default
 					think = { default = false },
-					num_ctx = { default = 16384 },
+					num_ctx = { default = companion_ctx() },
 				},
 			})
 		end
@@ -56,20 +63,16 @@ return {
 						},
 					},
 				},
-				inline = { adapter = "ollama_fast" },
-				cmd = { adapter = "ollama_fast" },
+				inline = { adapter = "ollama" },
+				cmd = { adapter = "ollama" },
 			},
 			adapters = {
 				http = {
-					-- big model for chat; model follows :AIModels (config.ai) via monolith
+					-- one model for everything, so only one is on the GPU; it follows :AIModels (config.ai) via monolith
 					ollama = function()
 						return ollama(function()
 							return require("config.ai").get_current_model()
 						end)
-					end,
-					-- small model for inline edits and :CodeCompanionCmd
-					ollama_fast = function()
-						return ollama("qwen3:8b")
 					end,
 				},
 			},

@@ -11,9 +11,10 @@ concern; global keymaps in `lua/config/remaps.lua`; which-key groups in
   Mason only installs servers. clangd runs with background index, clang-tidy,
   IWYU header insertion and `--query-driver` for g++/clang++/nvcc. Native inlay
   hints are on for every server that supports them (`<leader>li` toggles).
-- One AI stack: **CodeCompanion** on the local Ollama (chat/inline/cmd + the
+- One AI stack on the local Ollama: **Companion** in a side window for chat,
+  **CodeCompanion** for quick edits (inline/cmd + the
   `/expert` retrieval command over monolith's indexes) and **Minuet** FIM ghost
-  text (`qwen2.5-coder:1.5b-base`).
+  text (`qwen2.5-coder:1.5b-base`; off for now, see `cond` in `minuet.lua`).
 - Builds and tasks through **Overseer** (also the cmake-tools executor/runner),
   with GPU-debugging task templates: compute-sanitizer, Vulkan validation layer,
   RenderDoc capture, debug GLSL builds, clang-tidy.
@@ -48,8 +49,7 @@ first on nvim's PATH.
 ### Ollama models
 
 ```bash
-ollama pull qwen3.8:27b        # chat (default; pick others with :AIModels)
-ollama pull qwen3:8b           # inline edits / :CodeCompanionCmd
+ollama pull qwen3.8:27b        # chat, inline edits, :CodeCompanionCmd (pick others with :AIModels)
 ollama pull qwen2.5-coder:1.5b-base   # Minuet FIM ghost text
 ```
 
@@ -57,13 +57,17 @@ ollama pull qwen2.5-coder:1.5b-base   # Minuet FIM ghost text
 
 | Key | Mode | Action |
 | --- | --- | --- |
-| `<leader>ac` | n, v | Toggle CodeCompanion chat (adapter `ollama`, model from `:AIModels`) |
+| `<A-c>` | n, i, t | Show / hide Companion in a side window (`lua/config/companion.lua`); hidden, it keeps running |
+| `<leader>ac` | n | The same |
+| `<leader>ac`, `ga` | v | Put the selection in Companion's message |
+| `<leader>as` | n | Pick a saved Companion chat |
+| `<leader>an` | n | New Companion chat, in this file's git repo |
+| `<leader>ae` | n, v | Companion explains the function under the cursor / the selection |
 | `<leader>ax` | n, v | CodeCompanion action palette (prompt library) |
-| `<leader>ai` | n | Inline prompt (adapter `ollama_fast` = qwen3:8b) |
+| `<leader>ai` | n | Inline prompt |
 | `<leader>ai` | v | Inline prompt on the selection |
 | `<leader>ag` | n, v | "Debug GPU error" prompt: selection + current diagnostics, engine expert |
-| `ga` | v | Add selection to the chat |
-| `<leader>am` | n | `:AIModels` — pick the chat model (via `monolith select`) |
+| `<leader>am` | n | `:AIModels` — pick the CodeCompanion model (via `monolith select`) |
 | `<leader>ao` | n | `:OG` — OG mode: nothing appears unless asked for (see below) |
 | `<leader>aV` | n | Toggle Minuet ghost text |
 | `<leader>aC` | n | Toggle Minuet as a cmp source |
