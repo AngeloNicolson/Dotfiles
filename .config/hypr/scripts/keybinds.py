@@ -39,6 +39,7 @@ AGS_REQUESTS = {
     "toggle-periodic-table": "Periodic table",
     "toggle-displays": "Display arranger (screens + workspaces)",
     "toggle-wallpapers": "Wallpaper carousel + themes",
+    "toggle-clerestory": "Clerestory: notification centre",
     "toggle-settings": "Settings window",
     "toggle-destination": "Destination menu",
     "toggle-galaxy": "Galaxy overlay",

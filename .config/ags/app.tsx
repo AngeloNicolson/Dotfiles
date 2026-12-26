@@ -6,6 +6,7 @@ import {
   toggleDestination, toggleGalaxy, togglePeriodicTable, toggleDisplays, toggleBluetoothWindow, toggleWallpapers, toggleSettings,
   barStyle, setBarStyle, BAR_STYLES, frameConfig, type BarStyle,
   shieldPanel, setShieldPanel, togglePlanner, galaxyVisible,
+  notifyConfig, setNotifyConfig, NOTIFY_LOOKS,
 } from "./state"
 import { initTheme, reapplyCss } from "./theme"
 import GLib from "gi://GLib"
@@ -22,6 +23,11 @@ import { galaxyFocus } from "./components/GalaxyOverlay"
 import { startPowerAuto } from "./powerAuto"
 import PeriodicTableWindow from "./components/PeriodicTableWindow"
 import BreakPopupWindow from "./components/BreakPopupWindow"
+import NotificationsWindow, {
+  startNotifications, notifyPaused, setNotifyPaused, closeNewest, closeAll, historyText, historyPop, toggleCenter,
+  listJson, invokeAction, forgetMatching, followNewest,
+} from "./components/Notifications"
+import NotificationCenterWindow from "./components/NotificationCenter"
 import WorkspaceOsdWindow from "./components/WorkspaceOsd"
 import DisplayLayoutWindow from "./components/DisplayLayout"
 import BluetoothWindow from "./components/BluetoothWindow"
@@ -105,6 +111,31 @@ const commands: Record<string, (args: string[]) => string> = {
   "audio-mute": () => { toggleHwMute(); return "audio: mute toggled" },
   "audio-up": () => { stepHwVolume(0.05); return "audio: +5%" },
   "audio-down": () => { stepHwVolume(-0.05); return "audio: -5%" },
+  // Notifications (components/Notifications.tsx): what dunstctl did.
+  "toggle-clerestory": () => { toggleCenter(); return "clerestory toggled" },   // the notification centre (SUPER+U)
+  "notify-pause": ([arg]) => {
+    if (arg && !["on", "off", "toggle"].includes(arg)) return "usage: notify-pause [on|off|toggle]"
+    if (arg) setNotifyPaused(arg === "toggle" ? !notifyPaused.get() : arg === "on")
+    return `notifications ${notifyPaused.get() ? "paused" : "showing"}`
+  },
+  "notify-close": () => (closeNewest() ? "closed" : "nothing to close"),
+  "notify-close-all": () => `closed ${closeAll()}`,
+  "notify-look": ([look]) => {
+    if (look && !NOTIFY_LOOKS.includes(look as any)) return `usage: notify-look [${NOTIFY_LOOKS.join("|")}]`
+    if (look) setNotifyConfig({ look: look as any })
+    return `notification look: ${notifyConfig.get().look}`
+  },
+  "notify-sounds": ([arg]) => {
+    if (arg && !["on", "off"].includes(arg)) return "usage: notify-sounds [on|off]"
+    if (arg) setNotifyConfig({ sounds: arg === "on" })
+    return `notification sounds ${notifyConfig.get().sounds ? "on" : "off"}`
+  },
+  "notify-list": () => listJson(),
+  "notify-invoke": ([action]) => (!action ? "usage: notify-invoke <action>" : invokeAction(action) ? "invoked" : "no card has that action"),
+  "notify-history": () => historyText(),
+  "notify-follow": () => followNewest(),   // left-clicks the newest card
+  "notify-forget": ([text]) => (text ? `forgot ${forgetMatching(text)}` : "usage: notify-forget <text in the title>"),
+  "notify-history-pop": () => (historyPop() ? "shown again" : "no closed notifications"),
   // Opens the `:` command bar. It runs commands from this table; its `:!`
   // shell runner is keyboard-only and deliberately not exposed here.
   "cmdline": () => { toggleCmdline(); return "cmdline toggled" },
@@ -136,6 +167,16 @@ app.start({
     const updateOverlayMonitor = () => {
       const focused = compositor.getFocusedMonitor()
       if (focused) setOverlayMonitor(compositor.gdkIndexFor(focused))
+    }
+    // After a screen is disabled/unplugged the overlays stay bound to the dead
+    // output (the bars are rebuilt, overlays are not). If the focused screen
+    // keeps the same GDK index the state doesn't change, so nothing re-binds
+    // and every overlay silently fails to show. Nudge through -1 (= no
+    // monitor) so each window re-binds to the live GdkMonitor.
+    const rebindOverlays = () => {
+      setOverlayMonitor(-1)
+      updateOverlayMonitor()
+      if (overlayMonitor.get() < 0) setOverlayMonitor(0)
     }
 
     // Recompute the display scale (U) from the focused monitor and re-apply the
@@ -178,16 +219,6 @@ app.start({
       }) })
 
       console.log(`Active bars: ${Array.from(bars.keys()).join(", ")}`)
-    }
-    // After a screen is disabled/unplugged the overlays stay bound to the dead
-    // output (the bars are rebuilt, overlays are not). If the focused screen
-    // keeps the same GDK index the state doesn't change, so nothing re-binds
-    // and every overlay silently fails to show. Nudge through -1 (= no
-    // monitor) so each window re-binds to the live GdkMonitor.
-    const rebindOverlays = () => {
-      setOverlayMonitor(-1)
-      updateOverlayMonitor()
-      if (overlayMonitor.get() < 0) setOverlayMonitor(0)
     }
 
     // FRAME's compass runs vertically, so workspaces slide up/down there;
@@ -242,6 +273,9 @@ app.start({
     trackWindowScale(GalaxyWindow(overlayMonitor))
     trackWindowScale(PeriodicTableWindow(overlayMonitor))
     trackWindowScale(BreakPopupWindow(overlayMonitor))
+    startNotifications()   // AGS is the notification daemon; dunst is the fallback when it is down
+    trackWindowScale(NotificationsWindow(overlayMonitor))
+    trackWindowScale(NotificationCenterWindow(overlayMonitor))
     trackWindowScale(WorkspaceOsdWindow(overlayMonitor))
     trackWindowScale(DisplayLayoutWindow(overlayMonitor))
     trackWindowScale(BluetoothWindow(overlayMonitor))

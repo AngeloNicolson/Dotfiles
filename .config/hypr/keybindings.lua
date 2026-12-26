@@ -87,6 +87,7 @@ bind(mainMod,             "G",   dsp.workspace.toggle_special("kondor"))
 bind(mainMod,             "T",   dsp.exec_cmd("ags request toggle-periodic-table"))
 bind(mainMod .. " + SHIFT", "P",   dsp.exec_cmd("ags request toggle-displays")) -- arrange screens / pin workspaces
 bind(mainMod,             "W",   dsp.exec_cmd("ags request toggle-wallpapers"))  -- wallpaper carousel + themes
+bind(mainMod,             "U",   dsp.exec_cmd("ags request toggle-clerestory"))  -- Clerestory: the notification centre
 bind(mainMod,             "comma", dsp.exec_cmd("ags request toggle-settings"))  -- settings window
 bind(mainMod .. " + SHIFT", "code:47", dsp.exec_cmd("ags request cmdline"))   -- `:` command bar (nvim-style); keycode, since SHIFT turns the keysym into colon
 bind(mainMod,             "grave", dsp.exec_cmd("~/.config/hypr/scripts/wlogout.sh"))  -- power menu (wlogout, 43PR style)

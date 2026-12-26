@@ -1,0 +1,58 @@
+{
+  "_about": "Herald, the notification system (herald.ts). rules: where a click on a notification leads when its sender names no place; the first rule that fits is used ({icon} = the notification's image). launchers: command lines a notification may ask for by name with 'launcher:<name>[:arg]'; only what is written here can ever be run, each word stays one word, and {arg} is one plain phrase from the sender. limits: at most perApp notifications from one sender and all from everyone, per window seconds; the rest are dropped and one notice says how many.",
+  "rules": [
+    {
+      "app": "Planner",
+      "open": "panel:planner"
+    },
+    {
+      "app": "Companion",
+      "open": "launcher:companion-learn"
+    },
+    {
+      "app": "Battery",
+      "open": "panel:settings:power"
+    },
+    {
+      "app": "Performance",
+      "open": "panel:settings:power"
+    },
+    {
+      "app": "Storage",
+      "open": "panel:settings:storage"
+    },
+    {
+      "app": "Wi-Fi",
+      "open": "panel:settings:network"
+    },
+    {
+      "app": "Screenshot",
+      "open": "file:{icon}"
+    },
+    {
+      "app": "Herald",
+      "open": "panel:clerestory"
+    }
+  ],
+  "launchers": {
+    "companion-learn": [
+      "foot",
+      "-e",
+      "companion",
+      "learn",
+      "{arg}"
+    ],
+    "companion-plan": [
+      "foot",
+      "-e",
+      "companion",
+      "plan",
+      "tomorrow"
+    ]
+  },
+  "limits": {
+    "perApp": 6,
+    "all": 30,
+    "window": 10
+  }
+}

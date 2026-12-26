@@ -252,7 +252,7 @@ function currentTaskDesc(): string {
 function checkTaskSwitch() {
   const desc = currentTaskDesc()
   if (desc && desc !== lastTaskDesc) {
-    execAsync(["notify-send", "-a", "Planner", "-i", "x-office-calendar", "Up next", desc])
+    execAsync(["notify-send", "-a", "Planner", "-c", "reminder", "-i", "x-office-calendar", "Up next", desc])
       .catch((e) => print(`Planner notify-send failed: ${e}`))
   }
   lastTaskDesc = desc

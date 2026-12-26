@@ -6,7 +6,7 @@
 # `ags request theme <name>`) writes the shell CSS, foot/colors.ini, GTK gsettings,
 # hypr/custom/theme.lua (+ live hyprctl eval), the Firefox chrome and
 # themes/.current itself, then runs this script (ThemeSelector.tsx) for what
-# is left: dunst colours and the live-reload hooks for running apps.
+# is left: dunst's look (dunst-apply.py) and the live-reload hooks for running apps.
 # Run it by hand only to re-trigger those; use `ags request theme <name>` to
 # switch themes.
 
@@ -19,31 +19,12 @@ if [[ ! -f "$THEME_FILE" ]]; then
   exit 1
 fi
 
-# Helper to read JSON values (requires jq)
-get() {
-  jq -r "$1" "$THEME_FILE"
-}
-
-BG_DARK=$(get '.colors.bg_dark')
-BG_LIGHTER=$(get '.colors.bg_lighter')
-FG=$(get '.colors.fg')
-ACCENT=$(get '.colors.accent')
-RED_BRIGHT=$(get '.colors.red_bright')
-
 echo "Applying theme (dunst + reload hooks): $THEME_NAME"
 
-# --- DUNST ---
-DUNST_CONFIG="$HOME/.config/dunst/dunstrc"
-if [[ -f "$DUNST_CONFIG" ]]; then
-  echo "  Updating dunst..."
-  sed -i "s/^    background = .*/    background = \"$BG_DARK\"/" "$DUNST_CONFIG"
-  sed -i "s/^    foreground = .*/    foreground = \"$FG\"/" "$DUNST_CONFIG"
-  sed -i "/^\[urgency_normal\]/,/^\[/ s/^    frame_color = .*/    frame_color = \"$ACCENT\"/" "$DUNST_CONFIG"
-  sed -i "/^\[urgency_low\]/,/^\[/ s/^    frame_color = .*/    frame_color = \"$BG_LIGHTER\"/" "$DUNST_CONFIG"
-  sed -i "/^\[urgency_critical\]/,/^\[/ s/^    frame_color = .*/    frame_color = \"$RED_BRIGHT\"/" "$DUNST_CONFIG"
-  sed -i "/^\[global\]/,/^\[/ s/^    frame_color = .*/    frame_color = \"$ACCENT\"/" "$DUNST_CONFIG"
-  killall dunst 2>/dev/null   # dunst is D-Bus activated; it restarts on the next notification
-fi
+# --- DUNST --- colours and corners, written to dunstrc.d/90-theme.conf (the
+# tracked dunstrc is never rewritten); a running dunst reloads in place.
+echo "  Updating dunst..."
+python3 "$THEME_DIR/dunst-apply.py" "$THEME_NAME" || echo "    dunst colours failed"
 
 # --- Live reload running apps ---
 

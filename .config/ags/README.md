@@ -57,6 +57,7 @@ Shared modules at the top level, windows in `components/`.
 | `BluetoothWindow`, `BluetoothActions` | Bluetooth manager popup + Settings → Bluetooth |
 | `AudioEQ` | EQ filter chain, hardware sink volume / mute / selection |
 | `WallpaperCarousel`, `WallpaperLibrary` | Wallpaper carousel (`Super+W`): scan, favourites, apply |
+| `Notifications`, `NotificationCenter`, `../notifyArt.ts` | Herald: AGS is the notification daemon and draws the cards (stained glass or K.I.T.T., per theme or Settings → Herald; levels by `notify-send -c reminder` / `-c deadline` / urgency; sounds; pause). Clerestory (`Super+U`) is its centre. dunst answers only when AGS is down. Tests: `scripts/notify-test.py` |
 | `CommandBar` | `Super+:` command bar |
 | `DestinationMenu`, `GalaxyOverlay` (+ `*Window`) | Director launcher and galaxy overlay |
 | `PeriodicTable` (+ `Window`), `BreakPopupWindow`, `WorkspaceOsd` | Periodic table, pomodoro break popup, workspace readout |
@@ -70,6 +71,7 @@ ags run ~/.config/ags/app.tsx
 - `Super+A` / `Super+Shift+A` - Destination menu / Galaxy overlay
 - `Super+P` - Planner + pomodoro popup
 - `Super+W` - Wallpaper carousel + themes
+- `Super+U` - Clerestory, the notification centre (`←`/`→` move, `Enter` show again, `d` forget, `c` forget all, `p` pause, `Esc` close)
 - `Super+,` - Settings window (keyboard: `j`/`k` move, `l`/`Enter` into a page, `h` back, `h`/`l` on a slider adjust, `gg`/`G`, `Ctrl+d`/`Ctrl+u`, `q`/`Esc` close)
 - `Super+Shift+P` - Display arranger
 - `Super+T` - Periodic table

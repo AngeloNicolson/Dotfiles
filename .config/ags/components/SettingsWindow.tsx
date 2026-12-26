@@ -34,7 +34,8 @@ import { rgbaOf, LIGHT_FALLBACK } from "../colors"
 import GdkPixbuf from "gi://GdkPixbuf"
 import Wp from "gi://AstalWp"
 import Network from "gi://AstalNetwork"
-import { settingsVisible, setSettingsVisible, settingsPage, setSettingsPage } from "../state"
+import { settingsVisible, setSettingsVisible, settingsPage, setSettingsPage, notifyConfig, setNotifyConfig, type NotifyLook } from "../state"
+import { notifyPaused, setNotifyPaused, setCenterVisible } from "./Notifications"
 import { px } from "../scale"
 import { switchCard, trackFocusCards, markFocusCard, switchRow } from "./glass"
 import { spatialNav, isTyping, ARROWS } from "./vimNav"
@@ -59,6 +60,7 @@ const PAGES = [
   { id: "display", icon: "\u{f0379}", label: "Display" },
   { id: "bar", icon: "\u{f0569}", label: "Bar Studio" },
   { id: "theme", icon: "\u{f03d8}", label: "Theme" },
+  { id: "notifications", icon: "\u{f009a}", label: "Herald" },   // notifications
   { id: "network", icon: "\u{f05a9}", label: "Network" },
   { id: "bluetooth", icon: "\u{f00af}", label: "Bluetooth" },
   { id: "storage", icon: "\u{f02ca}", label: "Storage" },
@@ -1421,6 +1423,42 @@ function ConfigsPage() {
   return { widget: (<box vertical name="st-page">{glassCard("CONFIG FILES", list)}</box>) as Gtk.Widget, start: rebuild, stop: () => {} }
 }
 
+// Herald (notifications): the look of the cards (follow the colour theme, or one look
+// whatever the theme), sounds, pause, and a sample of each level to try them.
+function NotificationsPage() {
+  const body = (<box vertical />) as Gtk.Box
+  const LOOKS: [NotifyLook, string][] = [["theme", "Follow Theme"], ["stained", "Stained Glass"], ["kitt", "K.I.T.T."]]
+  const SAMPLES: [string, string[], string, string][] = [
+    ["Low", ["-u", "low"], "Low", "A quiet note, like a saved screenshot."],
+    ["Normal", [], "Normal", "An ordinary notification."],
+    ["Reminder", ["-c", "reminder", "-i", "x-office-calendar"], "Up next", "A reminder: something to do now."],
+    ["Deadline", ["-c", "deadline"], "Deadline", "A date that cannot move."],
+  ]
+  const sample = (args: string[], title: string, text: string) =>
+    GLib.spawn_async(null, ["notify-send", "-a", "Settings", ...args, "--", title, text], null, GLib.SpawnFlags.SEARCH_PATH, null)
+  const rebuild = rebuilder(body, () => {
+    const cfg = notifyConfig.get()
+    const looks = (<box name="st-pills" halign={Gtk.Align.END} />) as Gtk.Box
+    for (const [id, label] of LOOKS) looks.add(pill(label, cfg.look === id, () => setNotifyConfig({ look: id }), true, true))
+    const row = switchRow()
+    row.add(switchCard("SOUNDS", cfg.sounds, () => setNotifyConfig({ sounds: !cfg.sounds }), "A short sound when a card appears; low cards are silent"))
+    row.add(switchCard("PAUSE", notifyPaused.get(), () => setNotifyPaused(!notifyPaused.get()), "Hold new cards until resumed; a deadline still shows"))
+    const samples = (<box name="st-pills" halign={Gtk.Align.END} />) as Gtk.Box
+    for (const [label, args, title, text] of SAMPLES) samples.add(pill(label, false, () => sample(args, title, text)))
+    const centre = (<box name="st-pills" halign={Gtk.Align.END} />) as Gtk.Box
+    centre.add(pill("Open", false, () => { setSettingsVisible(false); setCenterVisible(true) }))
+    body.add(glassCard("LOOK", kvRow("Cards are drawn as", looks)))
+    body.add(glassCard("BEHAVIOUR", row))
+    body.add(glassCard("TRY IT", kvRow("Send a sample", samples), kvRow("Clerestory (SUPER+U)", centre)))
+  })
+  let unsubs: (() => void)[] = []
+  return {
+    widget: (<box vertical name="st-page">{body}</box>) as Gtk.Widget,
+    start: () => { rebuild(); unsubs = [notifyConfig.subscribe(rebuild), notifyPaused.subscribe(rebuild)] },
+    stop: () => { unsubs.forEach((u) => u()); unsubs = [] },
+  }
+}
+
 // Colour themes (~/.config/themes/*.json). Moved here from the wallpaper
 // carousel, which now uses its chip row for category filters.
 // Spaces -> no-break spaces: a label with a space got a two-line height on
@@ -1585,6 +1623,7 @@ function Settings() {
     display: DisplayPage(),
     bar: BarStudioPage(),
     theme: ThemePage(),
+    notifications: NotificationsPage(),
     network: NetworkPage(),
     bluetooth: BluetoothPage(isOn("bluetooth")),
     storage: StoragePage(),

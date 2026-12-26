@@ -63,6 +63,7 @@ export interface ThemeLook {
   // toggles, command-bar badge, focus ring). A palette key ("red") or a hex.
   highlight?: string
   highlightFg?: string      // text on a solid highlight; palette key or hex (default bg_dark)
+  notifications?: "stained" | "kitt"   // how notification cards are drawn (notifyArt.ts; default stained)
   glass?: GlassLook
 }
 
@@ -447,6 +448,25 @@ const STATIC_CSS = `
     #eq-hseg:last-child { margin-right: 0; }
     #eq-hseg.unlit { background: alpha(@fg_bright, 0.1); }
     #eq-hseg.lit { background: @fg_bright; }
+    /* ============ NOTIFICATIONS (components/Notifications.tsx) ============ */
+    /* The cards are drawn by notifyArt.ts; this is only their text and buttons. */
+    window#notifications { background: transparent; }
+    /* the notification centre: the desktop dimmed behind the row of cards */
+    window#notification-center { background: transparent; }
+    #notification-center-overlay { background: alpha(@bg_dark, 0.55); }
+    #notif-text { font-family: "JetBrainsMono Nerd Font"; font-size: 14px; }
+    /* a dark edge so the words read across the pieces of glass */
+    #notif-text.stained { text-shadow: 0 0 2px #000000, 0 0 2px #000000, 0 0 3px #000000, 0 1px 3px #000000; }
+    #notif-action {
+      background: alpha(#000000, 0.6);
+      border: 1px solid alpha(#ffffff, 0.55);
+      border-radius: 6px;
+      padding: 3px 12px;
+      box-shadow: none;
+    }
+    #notif-action label { color: #ffffff; font-size: 12px; }
+    #notif-action:hover { background: alpha(#ffffff, 0.22); }
+
     /* ============ BREAK POPUP OVERLAY ============ */
     /* ============ DISPLAY ARRANGER (DisplayLayout.tsx) ============ */
     #displays-overlay {

@@ -14,7 +14,8 @@ ags request theme halloween
 AGS (`ags/theme.ts`) does most of the switch: shell CSS, foot colours
 (`~/.config/foot/colors.ini`), GTK gsettings, `hypr/custom/theme.lua`, the
 Firefox chrome, and `.current`. It then runs `apply-theme.sh <name>`, which
-handles what is left: dunst colours, recolouring open foot terminals (OSC
+handles what is left: dunst's look (`dunst-apply.py` writes the glass card colours,
+corner radius and icon set to `~/.config/dunst/dunstrc.d/90-theme.conf`), recolouring open foot terminals (OSC
 escapes), repainting TUIs and keyboard lighting. Run `apply-theme.sh` by hand
 only to re-trigger those hooks — it does not switch the theme.
 

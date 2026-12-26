@@ -53,6 +53,7 @@
     "keyboardStyle": "drpepper",
     "keyboardSleepAnimation": "kitt",
     "highlight": "#6b0716",
+    "notifications": "kitt",
     "highlightFg": "fg_bright"
   }
 }

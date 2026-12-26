@@ -253,7 +253,7 @@ are pinned by the tracked `nvim/lazy-lock.json` and `packages/arch/versions.lock
 
 Themes in `~/.config/themes/*.json` synchronize colors across the AGS shell,
 Foot, GTK, Hyprland (gaps/borders/blur/opacity via `hypr/custom/theme.lua`),
-Firefox, dunst and Neovim:
+Firefox, notifications and Neovim:
 
 - **Mech** — warm dark theme (gruvbox-inspired)
 - **Halo** — Halo / Xbox green
@@ -268,7 +268,8 @@ ags request theme mech
 ```
 
 `ags/theme.ts` applies everything in-process and then runs
-`~/.config/themes/apply-theme.sh <name>`, which only restyles dunst and pokes
+`~/.config/themes/apply-theme.sh <name>`, which only restyles dunst (the fallback
+notification drawer; AGS draws notifications itself, see `ags/README.md`) and pokes
 running apps (foot `SIGUSR1`, nvim `:ReloadSystemTheme` over its server socket,
 `SIGWINCH` to the TUIs). Neovim also syncs on startup via `~/.config/themes/.current`.
 
@@ -337,6 +338,7 @@ the terminal-side keys (foot, tmux, fish, Neovim) and `keys <word>` filters.
 | `Super + Shift + A` | Galaxy overlay |
 | `Super + P` | Planner / pomodoro popup on the focused screen |
 | `Super + W` | Wallpaper carousel + theme picker |
+| `Super + U` | Clerestory: the notification centre (closed notifications; show again, forget, pause) |
 | `Super + ,` | Settings window |
 | `Super + Shift + P` | Display arranger: drag monitors, pin workspaces |
 | `Super + T` | Periodic table |

@@ -6,9 +6,10 @@
 //                                  ⬡ ⬡ ⬢ ⬡ ⬡ ⬡ ⬡  workspaces
 //
 // Mode tiles = power profiles (power-profiles-daemon) + CLOAK = do-not-disturb
-// (dunst). Suit energy = battery. Honeycomb cells = workspaces (click to go,
+// (the shell's notification pause). Suit energy = battery. Honeycomb cells = workspaces (click to go,
 // scroll to step). Colours follow Bar Studio's colour switch (suit / theme).
 // No glow: hard strokes, a honeycomb texture and a dark tint band.
+import { notifyPaused, setNotifyPaused } from "./Notifications"
 import app from "ags/gtk3/app"
 import { Astal } from "ags/gtk3"
 import Gtk from "gi://Gtk?version=3.0"
@@ -66,13 +67,11 @@ const TINT: [number, number, number, number] = [0.03, 0.06, 0.07, 0.62]
 // ── mode tiles: power profiles + cloak (DND) ───────────────────────────────
 // One shared source for every monitor's tiles. The profile is
 // power-profiles-daemon's D-Bus property, pushed on change (also covers
-// powerAuto's automatic switches). dunst has no change signal, so DND is
-// polled — slowly, only while some bar shows the tiles — and re-read right
-// after our own toggle.
+// powerAuto's automatic switches). DND is the shell's own notification pause
+// (Notifications.tsx), a state like any other: nothing is polled.
 const [profile, setProfile] = createState("")
-const [paused, setPaused] = createState(false)
-let tileBars = 0, dndTimer = 0, profileWatched = false
-const readDnd = () => execAsync(["dunstctl", "is-paused"]).then((p) => setPaused(p.trim() === "true")).catch(() => {})
+const paused = notifyPaused
+let profileWatched = false
 function watchModes(): () => void {
   if (caps.powerProfiles && !profileWatched) {
     profileWatched = true
@@ -81,13 +80,7 @@ function watchModes(): () => void {
     pp.connect("notify::active-profile", sync)
     sync()
   }
-  if (caps.dunst && tileBars++ === 0) {
-    readDnd()
-    dndTimer = GLib.timeout_add_seconds(GLib.PRIORITY_LOW, 30, () => { readDnd(); return GLib.SOURCE_CONTINUE })
-  }
-  return () => {
-    if (caps.dunst && --tileBars === 0 && dndTimer) { GLib.source_remove(dndTimer); dndTimer = 0 }
-  }
+  return () => {}
 }
 
 function ModeTiles() {
@@ -136,13 +129,7 @@ function ModeTiles() {
       execAsync(["powerprofilesctl", "set", m.id]).catch(() => {})
     })
   }
-  if (caps.dunst) {
-    tile("\u{f0209}", "CLOAK", "Do not disturb", () => paused.get(), () => {
-      const next = !paused.get()
-      setPaused(next)
-      execAsync(["dunstctl", "set-paused", next ? "true" : "false"]).then(readDnd).catch(() => {})
-    })
-  }
+  tile("\u{f0209}", "CLOAK", "Do not disturb", () => paused.get(), () => setNotifyPaused(!paused.get()))
   const unsubs = [watchModes(), profile.subscribe(refresh), paused.subscribe(refresh), shieldConfig.subscribe(refresh)]
   refresh()
   box.connect("destroy", () => unsubs.forEach((u) => u()))

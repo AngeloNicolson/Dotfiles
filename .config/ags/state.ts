@@ -104,6 +104,23 @@ const [frameConfig, setFrameConfigState] = createState<FrameConfig>({ ...FRAME_D
 const [shieldConfig, setShieldConfigState] = createState<ShieldConfig>({ ...SHIELD_DEFAULTS, ...uiState.shield })
 export { barStyle, frameConfig, shieldConfig, FRAME_DEFAULTS, SHIELD_DEFAULTS }
 
+// Notifications (components/Notifications.tsx; Settings → Notifications).
+// look "theme" follows the colour theme's own choice (look.notifications in
+// its JSON); the others draw every card that way whatever the theme.
+export const NOTIFY_LOOKS = ["theme", "stained", "kitt"] as const
+export type NotifyLook = typeof NOTIFY_LOOKS[number]
+export interface NotifyConfig { look: NotifyLook, sounds: boolean }
+const NOTIFY_DEFAULTS: NotifyConfig = { look: "theme", sounds: true }
+const [notifyConfig, setNotifyConfigState] = createState<NotifyConfig>({ ...NOTIFY_DEFAULTS, ...uiState.notify })
+export { notifyConfig }
+export function setNotifyConfig(patch: Partial<NotifyConfig>) {
+  const next = { ...notifyConfig.get(), ...patch }
+  if (!NOTIFY_LOOKS.includes(next.look)) return
+  uiState.notify = next
+  saveUiState()
+  setNotifyConfigState(next)
+}
+
 export function setBarStyle(style: BarStyle) {
   if (!BAR_STYLES.includes(style)) return
   uiState.barStyle = style

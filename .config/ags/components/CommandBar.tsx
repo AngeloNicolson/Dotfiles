@@ -43,6 +43,10 @@ const ALIASES: Record<string, string[]> = {
   settings: ["toggle-settings"],      // with a page arg it opens (never closes)
   wall: ["toggle-wallpapers"],
   wallpapers: ["toggle-wallpapers"],
+  clerestory: ["toggle-clerestory"],          // the notification centre
+  notifications: ["toggle-clerestory"],
+  herald: ["toggle-settings", "notifications"],   // Settings → Herald (look, sounds, pause)
+  dnd: ["notify-pause", "toggle"],
   bt: ["toggle-bluetooth"],
   bluetooth: ["toggle-bluetooth"],
   displays: ["toggle-displays"],

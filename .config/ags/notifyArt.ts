@@ -1,0 +1,302 @@
+// How a notification card is drawn (components/Notifications.tsx puts the text
+// and buttons on top). Each look is code, not a picture: it is drawn to the
+// card's size, from the notification's level.
+//
+//   stained   a leaded window: a glowing medallion holding the icon, rings of
+//             curved pieces spreading from it, a border of small dashes with
+//             corner roundels, black lead. Still glass: the desktop shows
+//             through, frosted (the "notifications" layer rule, hypr/rules.lua).
+//   kitt      a K.I.T.T. dashboard panel: black, a lit edge, the scanner
+//             sweeping along the bottom and the voice box at the right. Both
+//             move for a few seconds when the notification arrives, then rest.
+import cairo from "cairo"
+import Gdk from "gi://Gdk?version=3.0"
+import GLib from "gi://GLib"
+
+export type Level = "low" | "normal" | "reminder" | "deadline"
+export type LookName = "stained" | "kitt"
+
+export interface CardArt {
+  level: Level
+  seed: number            // fixes a stained card's pattern
+  pix: any | null         // the icon (GdkPixbuf), drawn by the look in its own place
+  born: number            // monotonic seconds when the card appeared
+}
+
+export interface Look {
+  left: number            // room the look keeps beside the text, px
+  right: number
+  top: number
+  bottom: number
+  minHeight: number
+  moves: number           // seconds the look animates after arrival (0 = still)
+  markup(level: Level, title: string, body: string): string
+  paint(cr: any, w: number, h: number, art: CardArt): void
+}
+
+export const CARD_WIDTH = 420
+export const nowSeconds = () => GLib.get_monotonic_time() / 1e6
+
+function rng(seed: number) {   // mulberry32
+  return () => {
+    seed |= 0; seed = (seed + 0x6d2b79f5) | 0
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+function hsv(h: number, s: number, v: number): [number, number, number] {
+  h = ((h % 360) + 360) % 360; s = Math.min(1, Math.max(0, s)); v = Math.min(1, Math.max(0, v))
+  const c = v * s, x = c * (1 - Math.abs(((h / 60) % 2) - 1)), m = v - c
+  const [r, g, b] = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x]
+  return [r + m, g + m, b + m]
+}
+function roundRect(cr: any, x: number, y: number, w: number, h: number, r: number) {
+  cr.newSubPath()
+  cr.arc(x + w - r, y + r, r, -Math.PI / 2, 0)
+  cr.arc(x + w - r, y + h - r, r, 0, Math.PI / 2)
+  cr.arc(x + r, y + h - r, r, Math.PI / 2, Math.PI)
+  cr.arc(x + r, y + r, r, Math.PI, 1.5 * Math.PI)
+  cr.closePath()
+}
+function icon(cr: any, pix: any, x: number, y: number, size: number) {
+  if (!pix) return
+  cr.save()
+  cr.translate(x, y)
+  cr.scale(size / pix.get_width(), size / pix.get_height())
+  Gdk.cairo_set_source_pixbuf(cr, pix, 0, 0)
+  cr.paint()
+  cr.restore()
+}
+const hex = (c: number[]) => "#" + c.map((v) => Math.round(v * 255).toString(16).padStart(2, "0")).join("")
+
+// ── stained glass ───────────────────────────────────────────────────────────
+// field: the glass of the window; accent: the medallion, its ring, the border.
+// Hues in degrees.
+const GLASS: Record<Level, { field: number, spread: number, fs: number, accent: number, as: number, pale: number, dim?: boolean }> = {
+  normal:   { field: 203, spread: 16, fs: 0.86, accent: 27,  as: 0.90, pale: 52 },
+  reminder: { field: 40,  spread: 11, fs: 0.90, accent: 208, as: 0.80, pale: 55 },
+  deadline: { field: 353, spread: 9,  fs: 0.92, accent: 41,  as: 0.92, pale: 30 },
+  low:      { field: 212, spread: 10, fs: 0.14, accent: 40,  as: 0.30, pale: 50, dim: true },
+}
+const BAND = 11, MED = 29, RING = 8, STEP = 30, GLASS_ICON = 38, GLASS_ALPHA = 0.74
+const GLASS_CX = BAND + 10 + MED + RING
+
+interface Piece { r0: number, r1: number, a0: number, a1: number, rgb: [number, number, number] }
+const fields = new Map<string, Piece[]>()   // a card's pieces, by seed and size
+
+// The window is the same above and below the medallion: a colour belongs to a
+// ring and to how far round from the axis the piece sits.
+function glassField(level: Level, seed: number, w: number, h: number): Piece[] {
+  const key = `${level}:${seed}:${w}x${h}`
+  const had = fields.get(key)
+  if (had) return had
+  const L = GLASS[level], out: Piece[] = [], tones = new Map<number, number[]>()
+  const tone = (k: number) => {
+    let t = tones.get(k)
+    if (!t) { const r = rng(seed * 7919 + k); t = [r(), r(), r(), r()]; tones.set(k, t) }
+    return t
+  }
+  const reach = Math.hypot(w - GLASS_CX, h / 2) + STEP
+  for (let k = 0, r0 = MED + RING; r0 < reach; k++, r0 += STEP) {
+    const r1 = r0 + STEP, n = 2 * Math.max(3, Math.round((Math.PI * (r0 + r1) / 2) / 40))
+    const turn = (k % 2) * (Math.PI / n)   // each ring's joints sit between the last ring's
+    for (let i = 0; i < n; i++) {
+      const a0 = turn + (2 * Math.PI * i) / n, a1 = turn + (2 * Math.PI * (i + 1)) / n
+      const mid = (a0 + a1) / 2, fromAxis = Math.round(Math.abs(Math.atan2(Math.sin(mid), Math.cos(mid))) * 1000)
+      const [t0, t1, t2, t3] = tone(k * 100003 + fromAxis)
+      const far = Math.min(1, r0 / 330)   // light: brightest by the medallion
+      const v = (1.0 - 0.52 * far) * (0.8 + 0.2 * t1)
+      const rgb = t0 < 0.09 ? hsv(L.pale, 0.34 * (L.dim ? 0.4 : 1), v + 0.12)
+        : t0 < 0.15 ? hsv(L.accent + (t2 - 0.5) * 14, L.as, v + 0.05)
+        : hsv(L.field + (t2 - 0.5) * 2 * L.spread + 14 * far, L.fs * (0.82 + 0.18 * far) * (0.85 + 0.15 * t3), v)
+      out.push({ r0, r1, a0, a1, rgb })
+    }
+  }
+  if (fields.size > 64) fields.clear()
+  fields.set(key, out)
+  return out
+}
+
+const stained: Look = {
+  left: GLASS_CX + MED + RING + 16,
+  right: BAND + 12,
+  top: BAND + 12,
+  bottom: BAND + 12,
+  minHeight: 2 * (BAND + 8 + MED + RING),
+  moves: 0,
+  markup: (level, title, body) => {
+    const fg = level === "low" ? "#d1d1d1" : "#ffffff"
+    return `<span foreground="${fg}"><b>${title}</b>${body ? "\n" + body : ""}</span>`
+  },
+  paint(cr, w, h, art) {
+    const L = GLASS[art.level], cx = GLASS_CX, cy = h / 2
+    const pieces = glassField(art.level, art.seed, w, h)
+    const sector = (p: { r0: number, r1: number, a0: number, a1: number }) => {
+      cr.newSubPath()
+      cr.arc(cx, cy, p.r1, p.a0, p.a1)
+      cr.arcNegative(cx, cy, p.r0, p.a1, p.a0)
+      cr.closePath()
+    }
+    const lead = (width: number) => { cr.setLineWidth(width); cr.setSourceRGBA(0.02, 0.02, 0.03, 1); cr.stroke() }
+    const glow = (x: number, y: number, r: number) => {
+      const g = new cairo.RadialGradient(x, y, 0, x, y, r)
+      const hot = hsv(L.accent + 18, L.as * 0.35, 1), mid = hsv(L.accent, L.as, 1), rim = hsv(L.accent - 8, L.as, 0.55)
+      g.addColorStopRGBA(0, hot[0], hot[1], hot[2], 0.95)
+      g.addColorStopRGBA(0.55, mid[0], mid[1], mid[2], 0.88)
+      g.addColorStopRGBA(1, rim[0], rim[1], rim[2], 0.85)
+      cr.setSource(g)
+    }
+    cr.save()
+    cr.setLineJoin(cairo.LineJoin.ROUND)
+    roundRect(cr, 1, 1, w - 2, h - 2, 16)
+    cr.clipPreserve()
+    cr.setSourceRGBA(0.02, 0.02, 0.03, 0.9)   // the dark surround the border sits in
+    cr.fill()
+
+    // border: small dashes, accent and field by turns, and a glowing roundel in each corner
+    const dash = (x: number, y: number, dw: number, dh: number, i: number) => {
+      const c = i % 2 ? hsv(L.field + 12, L.fs, 0.78) : hsv(L.accent, L.as, 0.95)
+      roundRect(cr, x, y, dw, dh, 1.5)
+      cr.setSourceRGBA(c[0], c[1], c[2], 0.9)
+      cr.fill()
+    }
+    const inset = 24, t = BAND - 6
+    const nx = Math.round((w - 2 * inset) / 24), lx = (w - 2 * inset) / nx
+    for (let i = 0; i < nx; i++) {
+      dash(inset + i * lx + 1.5, 3.5, lx - 3, t, i)
+      dash(inset + i * lx + 1.5, h - 3.5 - t, lx - 3, t, i)
+    }
+    const ny = Math.max(1, Math.round((h - 2 * inset) / 24)), ly = (h - 2 * inset) / ny
+    for (let i = 0; i < ny; i++) {
+      dash(3.5, inset + i * ly + 1.5, t, ly - 3, i)
+      dash(w - 3.5 - t, inset + i * ly + 1.5, t, ly - 3, i)
+    }
+    for (const [x, y] of [[13, 13], [w - 13, 13], [13, h - 13], [w - 13, h - 13]]) {
+      cr.arc(x, y, 7.5, 0, 2 * Math.PI)
+      glow(x, y, 7.5)
+      cr.fill()
+    }
+
+    // the window itself
+    cr.resetClip()
+    roundRect(cr, BAND, BAND, w - 2 * BAND, h - 2 * BAND, 8)
+    cr.clip()
+    cr.setOperator(cairo.Operator.SOURCE)   // cut the surround away so the glass is see-through
+    cr.setSourceRGBA(0, 0, 0, 0)
+    cr.paint()
+    cr.setOperator(cairo.Operator.OVER)
+    for (const p of pieces) {
+      sector(p)
+      cr.setSourceRGBA(p.rgb[0], p.rgb[1], p.rgb[2], GLASS_ALPHA)
+      cr.fill()
+    }
+    const light = new cairo.RadialGradient(cx, cy, MED, cx, cy, 210)   // light spilling from the medallion
+    light.addColorStopRGBA(0, 1, 1, 1, 0.12)
+    light.addColorStopRGBA(1, 1, 1, 1, 0)
+    cr.setSource(light)
+    cr.paint()
+    for (const p of pieces) { sector(p); lead(2.3) }
+
+    const n = 12   // the ring round the medallion
+    for (let i = 0; i < n; i++) {
+      const c = hsv(L.accent + (i % 2 ? 10 : -6), L.as, i % 2 ? 1 : 0.82)
+      sector({ r0: MED, r1: MED + RING, a0: (2 * Math.PI * i) / n, a1: (2 * Math.PI * (i + 1)) / n })
+      cr.setSourceRGBA(c[0], c[1], c[2], 0.9)
+      cr.fillPreserve()
+      lead(2)
+    }
+    cr.arc(cx, cy, MED, 0, 2 * Math.PI)
+    glow(cx, cy, MED)
+    cr.fillPreserve()
+    lead(2.6)
+
+    cr.resetClip()
+    roundRect(cr, BAND, BAND, w - 2 * BAND, h - 2 * BAND, 8)
+    lead(3)
+    icon(cr, art.pix, cx - GLASS_ICON / 2, cy - GLASS_ICON / 2, GLASS_ICON)
+    cr.restore()
+  },
+}
+
+// ── K.I.T.T. ────────────────────────────────────────────────────────────────
+const DASH: Record<Level, { rgb: [number, number, number], body: number, sweep: number, panel: [number, number, number], heavy?: boolean }> = {
+  low:      { rgb: [0.62, 0.10, 0.12], body: 0.62, sweep: 3.4, panel: [0.02, 0.02, 0.02] },
+  normal:   { rgb: [1.00, 0.10, 0.14], body: 0.90, sweep: 2.2, panel: [0.02, 0.02, 0.02] },
+  reminder: { rgb: [1.00, 0.74, 0.10], body: 0.92, sweep: 2.2, panel: [0.03, 0.025, 0.01] },
+  deadline: { rgb: [1.00, 0.10, 0.14], body: 1.00, sweep: 1.1, panel: [0.26, 0.0, 0.03], heavy: true },
+}
+const PAD = 16, BEZEL = 52, DASH_ICON = 38, VOICE = 39, SCAN = 5, SPEAK = 3.2, MOVES = 8
+
+const kitt: Look = {
+  left: PAD + BEZEL + 16,
+  right: PAD + VOICE + 14,
+  top: 14,
+  bottom: 14 + SCAN + 12,
+  minHeight: BEZEL + 2 * 14 + SCAN + 12,
+  moves: MOVES,
+  markup: (level, title, body) => {
+    const L = DASH[level], g = Math.round(L.body * 255).toString(16).padStart(2, "0")
+    return `<span weight="bold" letter_spacing="1800" foreground="${hex(L.rgb)}">${title.toUpperCase()}</span>`
+      + (body ? `\n<span foreground="#${g}${g}${g}">${body}</span>` : "")
+  },
+  paint(cr, w, h, art) {
+    const L = DASH[art.level], [r, g, b] = L.rgb
+    const age = nowSeconds() - art.born, moving = age < MOVES
+    const top = h - SCAN - 12   // everything above the scanner
+    cr.save()
+    roundRect(cr, 1.5, 1.5, w - 3, h - 3, 10)   // the panel: black, a little see-through, a gloss at the top
+    cr.setSourceRGBA(L.panel[0], L.panel[1], L.panel[2], 0.8)
+    cr.fillPreserve()
+    const gloss = new cairo.LinearGradient(0, 0, 0, h * 0.45)
+    gloss.addColorStopRGBA(0, 1, 1, 1, 0.07)
+    gloss.addColorStopRGBA(1, 1, 1, 1, 0)
+    cr.setSource(gloss)
+    cr.fillPreserve()
+    cr.setLineWidth(L.heavy ? 7 : 5)            // lit edge and its glow
+    cr.setSourceRGBA(r, g, b, 0.16)
+    cr.strokePreserve()
+    cr.setLineWidth(L.heavy ? 2.4 : 1.4)
+    cr.setSourceRGBA(r, g, b, 0.9)
+    cr.stroke()
+
+    const by = (top - BEZEL) / 2                 // the icon in its bezel
+    roundRect(cr, PAD, by, BEZEL, BEZEL, 6)
+    cr.setSourceRGBA(0.07, 0.07, 0.075, 0.95)
+    cr.fillPreserve()
+    cr.setLineWidth(1)
+    cr.setSourceRGBA(r, g, b, 0.5)
+    cr.stroke()
+    icon(cr, art.pix, PAD + (BEZEL - DASH_ICON) / 2, by + (BEZEL - DASH_ICON) / 2, DASH_ICON)
+
+    // voice box: three columns of bars growing from the middle; it speaks on arrival, then rests
+    const cw = 11, cgap = 3, seg = 3, sgap = 2, half = Math.floor((top - 20) / 2 / (seg + sgap))
+    const vx = w - PAD - VOICE, mid = top / 2
+    const speaking = age < SPEAK ? Math.min(1, (SPEAK - age) / 0.5) : 0
+    const voice = speaking * Math.abs(Math.sin(age * 9.1 + art.seed) * 0.6 + Math.sin(age * 23.7 + 2 * art.seed) * 0.4)
+    for (let c = 0; c < 3; c++) {
+      const lit = Math.max(1, Math.round(half * voice * (c === 1 ? 1 : 0.62)))
+      for (let s = 0; s < half; s++)
+        for (const dir of [-1, 1]) {
+          const y = dir < 0 ? mid - (s + 1) * (seg + sgap) + sgap / 2 : mid + s * (seg + sgap) + sgap / 2
+          cr.rectangle(vx + c * (cw + cgap), y, cw, seg)
+          cr.setSourceRGBA(r, g, b, s < lit ? 0.95 : 0.1)
+          cr.fill()
+        }
+    }
+
+    // the scanner: a bright spot sweeping there and back; at rest it sits in the middle
+    const segs = 26, gap = 2, sw = (w - 2 * PAD - (segs - 1) * gap) / segs, sy = top + 2
+    const phase = (age / L.sweep) % 1
+    const head = moving ? (phase < 0.5 ? phase * 2 : 2 - phase * 2) * (segs - 1) : (segs - 1) / 2
+    for (let i = 0; i < segs; i++) {
+      cr.rectangle(PAD + i * (sw + gap), sy, sw, SCAN)
+      cr.setSourceRGBA(r, g, b, Math.max(0.1, 1 - Math.abs(i - head) / 4))
+      cr.fill()
+    }
+    cr.restore()
+  },
+}
+
+export const LOOKS: Record<LookName, Look> = { stained, kitt }
+export const lookFor = (name: string | undefined): Look => LOOKS[name as LookName] ?? stained
