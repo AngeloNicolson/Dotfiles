@@ -2,6 +2,10 @@
 -- Hyprland 0.56+: foot requests blur itself via ext-background-effect only when it is transparent client-side, so alpha lives in foot.ini now
 -- hl.window_rule({ match = { class = "^foot$" }, opacity = "0.75 override 0.75 override" })
 
+-- ink drawing pane (Neovim :InkPane): tiles beside the terminal that opened it
+-- and leaves the keyboard there, so typing in the note carries on.
+hl.window_rule({ match = { class = "^ink-pane$" }, no_initial_focus = true })
+
 -- Swappy (screenshot editor) - float and center
 hl.window_rule({
   match  = { class = "^swappy$" },

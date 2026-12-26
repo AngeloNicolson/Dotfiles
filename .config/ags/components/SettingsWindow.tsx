@@ -534,7 +534,9 @@ export function PowerPage() {
   // permission just fails (no faillock strikes); the polkit rule in
   // system/etc/polkit-1/rules.d grants exactly this start/stop.
   async function setGpuMode(id: string) {
-    if (id === gpuMode || gpuBusy) return
+    if (gpuBusy) return
+    // Already running that way (started by hand, say): still the choice to keep for the next login.
+    if (id === gpuMode) { writeFile(GPU_MODE_FILE, id); return }
     gpuBusy = true
     buildGpu()
     try {

@@ -54,7 +54,7 @@ const ALIASES: Record<string, string[]> = {
   "vol+": ["audio-up"],
   "vol-": ["audio-down"],
 }
-const BUILTINS = ["q", "quit", "e", "edit", "print", "help", "!"]
+const BUILTINS = ["q", "quit", "e", "edit", "print", "ink", "help", "!"]
 
 // ── Shell policy ──
 const ROOT_TOOLS = new Set(["sudo", "doas", "su", "pkexec", "run0"])
@@ -145,6 +145,30 @@ function downloadPdfs(): string[] {
   } catch { return [] }
 }
 
+// :ink — drawings live in the study vault (see ~/projects/personal/ink).
+const DRAWINGS = GLib.get_home_dir() + "/study/knowledge_vault/Study-Vault/assets/drawings"
+
+// Drawing names (without .ink.svg) in DRAWINGS, newest first.
+function drawingNames(): string[] {
+  try {
+    const it = Gio.File.new_for_path(DRAWINGS).enumerate_children("standard::name,time::modified", Gio.FileQueryInfoFlags.NONE, null)
+    const out: [string, number][] = []
+    let info
+    while ((info = it.next_file(null))) {
+      const n = info.get_name()
+      if (n.endsWith(".ink.svg")) out.push([n.slice(0, -8), info.get_attribute_uint64("time::modified")])
+    }
+    return out.sort((a, b) => b[1] - a[1]).slice(0, 50).map(([n]) => n)
+  } catch { return [] }
+}
+
+// :ink [name|path] → the file ink should open (created by ink if missing).
+function drawingPath(arg: string): string {
+  if (!arg) return `${DRAWINGS}/drawing-${GLib.DateTime.new_now_local().format("%Y%m%d-%H%M%S")}.ink.svg`
+  if (arg.includes("/")) return expandHome(arg)
+  return `${DRAWINGS}/${arg.replace(/\.ink\.svg$/, "")}.ink.svg`
+}
+
 // Candidates for the word under completion. Returns [start index of the word, matches].
 function completions(text: string): [number, string[]] {
   const words = text.split(" ")
@@ -162,6 +186,11 @@ function completions(text: string): [number, string[]] {
     if (!arg || "~/Downloads/".startsWith(arg) || arg.startsWith("~/Downloads/"))
       return [6, downloadPdfs().filter((f) => f.startsWith(arg))]
     return [6, pathCompletions(arg)]
+  }
+  if (cmd === "ink") {  // a name with spaces is one argument
+    const arg = text.slice(4)
+    if (arg.includes("/")) return [4, pathCompletions(arg)]
+    return [4, drawingNames().filter((n) => n.startsWith(arg))]
   }
   if (cmd === "e" || cmd === "edit") return [start, pathCompletions(last)]
   if (cmd === "theme" && words.length === 2) return [start, themeNames().filter((t) => t.startsWith(last))]
@@ -377,8 +406,16 @@ export default function CommandBarWindow(gdkMonitor: number | any) {
       runShell(file ? `print-file ${GLib.shell_quote(expandHome(file))}` : "print-file", finish)
       return
     }
+    if (head === "ink") {
+      const file = drawingPath(rest.join(" "))
+      try {
+        GLib.spawn_async(null, ["ink", file], null, GLib.SpawnFlags.SEARCH_PATH, null)
+        finish({ ok: true, text: `drawing ${GLib.path_get_basename(file)}  (? in ink shows its keys)` })
+      } catch (e: any) { say({ ok: false, text: `ink: ${String(e?.message ?? e)}` }) }
+      return
+    }
     if (head === "help") {
-      say({ ok: true, text: ":settings [page]  :wall  :theme <name>  :bar <style>  :!prog args  :e <path>  :print [file]  :q   (Tab lists all)" })
+      say({ ok: true, text: ":settings [page]  :wall  :theme <name>  :bar <style>  :!prog args  :e <path>  :print [file]  :ink [name]  :q   (Tab lists all)" })
       return
     }
     const argv = ALIASES[head] ? [...ALIASES[head], ...rest] : [head, ...rest]

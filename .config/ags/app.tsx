@@ -179,6 +179,16 @@ app.start({
 
       console.log(`Active bars: ${Array.from(bars.keys()).join(", ")}`)
     }
+    // After a screen is disabled/unplugged the overlays stay bound to the dead
+    // output (the bars are rebuilt, overlays are not). If the focused screen
+    // keeps the same GDK index the state doesn't change, so nothing re-binds
+    // and every overlay silently fails to show. Nudge through -1 (= no
+    // monitor) so each window re-binds to the live GdkMonitor.
+    const rebindOverlays = () => {
+      setOverlayMonitor(-1)
+      updateOverlayMonitor()
+      if (overlayMonitor.get() < 0) setOverlayMonitor(0)
+    }
 
     // FRAME's compass runs vertically, so workspaces slide up/down there;
     // SHIELD's runs sideways.
@@ -200,7 +210,7 @@ app.start({
       console.log("Monitor layout changed")
       syncBars()
       updateScale()
-      updateOverlayMonitor()
+      rebindOverlays()
     }
     compositor.onMonitorsChanged(() => {
       monitorsChanged()

@@ -3,3 +3,10 @@
 # area maths with it.
 opentabletdriver
 bc
+# ink (~/projects/personal/ink): the drawing pane for notes (:InkPane in nvim).
+# Build: cmake -B build && cmake --build build && cmake --install build --prefix ~/.local
+sdl3
+cairo
+librsvg
+gdk-pixbuf2
+cmake
