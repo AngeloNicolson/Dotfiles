@@ -1,0 +1,19 @@
+[Unit]
+Description=Companion's nightly check of the cases that do not pass every run (each asked five times)
+# Started with the night's library rebuild and held until it ends: the rebuild shares the GPU and
+# rewrites the texts the cases quote. No timer and nothing waiting in between.
+After=lore-reindex.service
+# About half an hour with the GPU busy: not on battery.
+ConditionACPower=true
+
+[Service]
+Type=oneshot
+# The checkout holds the cases; the installed companion is what is tested.
+ExecStart=%h/projects/personal/kondor-companion/eval/nightly.sh
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin
+Nice=15
+IOSchedulingClass=idle
+TimeoutStartSec=2h
+
+[Install]
+WantedBy=lore-reindex.service
