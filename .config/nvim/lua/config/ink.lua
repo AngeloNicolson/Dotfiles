@@ -151,15 +151,6 @@ local function start_pane()
 	return true
 end
 
--- Opens the pane unless one is open already (the notes workspace starts with it).
-function M.ensure()
-	local pipe = uv.new_pipe(false)
-	pipe:connect(SOCK, function(err)
-		pipe:close()
-		if err then vim.schedule(start_pane) end
-	end)
-end
-
 function M.toggle()
 	send("quit", function(was_running)
 		if was_running then return end
