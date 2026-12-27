@@ -251,11 +251,13 @@ export function levelSound(level: Level, look: Look): string {
   return chant && GLib.file_test(chant, GLib.FileTest.EXISTS) ? chant : LEVEL_SOUND[level]
 }
 // Plays one sound now, stopping the one before it (the Settings page's Play).
+// Every sound goes out at the volume set in Settings → Herald (notifyConfig.volume).
+const play = (file: string) => ["pw-play", "--volume", notifyConfig.get().volume.toFixed(2), file]
 let playing: any = null
 export function playSound(file: string) {
   if (!file || !GLib.file_test(file, GLib.FileTest.EXISTS)) return
   try { playing?.force_exit() } catch {}
-  try { playing = Gio.Subprocess.new(["pw-play", file], Gio.SubprocessFlags.NONE) } catch { playing = null }
+  try { playing = Gio.Subprocess.new(play(file), Gio.SubprocessFlags.NONE) } catch { playing = null }
 }
 // The file played for a notification ("" = none), and plays it. A sender may
 // name its own sound only from the system's sounds, and sounds never pile up.
@@ -267,7 +269,7 @@ function sound(n: any, level: Level, look: Look): string {
   if (!file || !GLib.file_test(file, GLib.FileTest.EXISTS)) return ""
   if (nowSeconds() - lastSound < 1.2) return ""
   lastSound = nowSeconds()
-  try { GLib.spawn_async(null, ["pw-play", file], null, GLib.SpawnFlags.SEARCH_PATH, null) } catch { return "" }
+  try { GLib.spawn_async(null, play(file), null, GLib.SpawnFlags.SEARCH_PATH, null) } catch { return "" }
   return file
 }
 

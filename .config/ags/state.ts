@@ -73,6 +73,32 @@ export function setFavouriteWallpapers(list: string[]) {
   saveUiState()
 }
 
+// Live wallpapers (scenes and videos) stop while the machine runs on battery and
+// come back when it is plugged in. Settings → Power.
+export const [liveOffOnBattery, setLiveOffOnBatteryState] = createState<boolean>(uiState.liveOffOnBattery !== false)
+export function setLiveOffOnBattery(on: boolean) {
+  uiState.liveOffOnBattery = on
+  setLiveOffOnBatteryState(on)
+  saveUiState()
+}
+
+// Who draws the mouse pointer. hardware: the display chip lays it over the
+// picture, so moving it costs no redraw. software: Hyprland paints it into the
+// picture (always works). auto: Hyprland's own choice, software on NVIDIA screens.
+export const POINTER_MODES = ["auto", "hardware", "software"] as const
+export type PointerMode = typeof POINTER_MODES[number]
+// Hyprland's cursor:no_hardware_cursors value for each.
+export const POINTER_OPTION: Record<PointerMode, number> = { auto: 2, hardware: 0, software: 1 }
+export const [pointerMode, setPointerModeState] = createState<PointerMode>(
+  POINTER_MODES.includes(uiState.pointerMode) ? uiState.pointerMode : "auto",
+)
+export function setPointerMode(mode: PointerMode) {
+  if (!POINTER_MODES.includes(mode)) return
+  uiState.pointerMode = mode
+  setPointerModeState(mode)
+  saveUiState()
+}
+
 // Display arranger overlay visibility state
 export const [displaysVisible, setDisplaysVisible] = createState(false)
 
@@ -118,12 +144,13 @@ export const CHANT_NAME = /^(system|[a-z0-9][a-z0-9-]*\.oga)$/   // a bare name:
 // size: how large the cards are drawn, as a multiple of the size the screen
 // itself gives them (scale.ts: a fraction of the screen's short side).
 export const NOTIFY_SIZES: [number, string][] = [[0.8, "Small"], [1, "Normal"], [1.25, "Large"], [1.5, "Huge"]]
+// volume: how loud the sounds are played, 0 to 1 (1 = the clip as it is).
 export interface NotifyConfig {
-  look: NotifyLook, sounds: boolean, size: number
+  look: NotifyLook, sounds: boolean, size: number, volume: number
   chant: Record<ChantLevel, string>, kitt: Record<ChantLevel, string>
 }
 const NOTIFY_DEFAULTS: NotifyConfig = {
-  look: "theme", sounds: true, size: 1,
+  look: "theme", sounds: true, size: 1, volume: 1,
   chant: { normal: "dux-vitae-mortuus.oga", reminder: "regnat-vivus.oga", deadline: "victimae-paschali-laudes.oga" },
   kitt: { normal: "system", reminder: "system", deadline: "system" },
 }
@@ -131,12 +158,15 @@ const [notifyConfig, setNotifyConfigState] = createState<NotifyConfig>({
   ...NOTIFY_DEFAULTS, ...uiState.notify,
   chant: { ...NOTIFY_DEFAULTS.chant, ...uiState.notify?.chant }, kitt: { ...NOTIFY_DEFAULTS.kitt, ...uiState.notify?.kitt },
 })
+if (!Number.isFinite(notifyConfig.get().volume)) setNotifyConfigState({ ...notifyConfig.get(), volume: NOTIFY_DEFAULTS.volume })
 export { notifyConfig }
 export function setNotifyConfig(patch: Partial<NotifyConfig>) {
   const next = { ...notifyConfig.get(), ...patch }
   if (!NOTIFY_LOOKS.includes(next.look)) return
   if (!CHANT_LEVELS.every((l) => CHANT_NAME.test(next.chant?.[l] ?? "") && CHANT_NAME.test(next.kitt?.[l] ?? ""))) return
   if (!NOTIFY_SIZES.some(([s]) => s === next.size)) return
+  if (!Number.isFinite(next.volume)) return
+  next.volume = Math.round(Math.min(1, Math.max(0, next.volume)) * 100) / 100
   uiState.notify = next
   saveUiState()
   setNotifyConfigState(next)

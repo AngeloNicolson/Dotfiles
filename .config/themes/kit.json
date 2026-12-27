@@ -39,7 +39,7 @@
   },
   "look": {
     "opacity": 0.72,
-    "terminalAlpha": 0.98,
+    "terminalAlpha": 0.9,
     "dimInactive": 0,
     "blur": {
       "size": 6,

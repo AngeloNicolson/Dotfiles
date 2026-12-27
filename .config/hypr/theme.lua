@@ -62,7 +62,7 @@ hl.config({
 
 hl.config({
   decoration = {
-    dim_special = 0.5,
+    dim_special = 0,      -- special workspaces open over a blank workspace (special_blank.lua): nothing behind to dim
     blur = {
       special = false,
     },

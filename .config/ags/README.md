@@ -43,7 +43,7 @@ Shared modules at the top level, windows in `components/`.
 | `BluetoothWindow`, `BluetoothActions` | Bluetooth manager popup + Settings → Bluetooth |
 | `AudioEQ` | EQ filter chain, hardware sink volume / mute / selection |
 | `WallpaperCarousel`, `WallpaperLibrary` | Wallpaper carousel (`Super+W`): scan, favourites, apply |
-| `Notifications`, `NotificationCenter`, `../notifyArt.ts` | Herald: AGS is the notification daemon and draws the cards (stained glass or K.I.T.T., per theme or Settings → Herald; levels by `notify-send -c reminder` / `-c deadline` / urgency; pause). Cards are one fixed size, scaled with the screen and by the size picked in Settings; a new one slides down into the top place and the oldest slides off to the right. Each look has a sound per level, picked in Settings from `assets/sounds/` (sung phrases for stained glass). Clerestory (`Super+U`) is its centre. dunst answers only when AGS is down. Tests: `scripts/notify-test.py` |
+| `Notifications`, `NotificationCenter`, `../notifyArt.ts` | Herald: AGS is the notification daemon and draws the cards (stained glass or K.I.T.T., per theme or Settings → Herald; levels by `notify-send -c reminder` / `-c deadline` / urgency; pause). Cards are one fixed size, scaled with the screen and by the size picked in Settings; a new one slides down into the top place and the oldest slides off to the right. Each look has a sound per level, picked in Settings from `assets/sounds/` (sung phrases for stained glass), played at the volume set by the slider there (kept in `ui-state.json`). Clerestory (`Super+U`) is its centre. dunst answers only when AGS is down. Tests: `scripts/notify-test.py` |
 | `CommandBar` | `Super+:` command bar |
 | `DestinationMenu`, `GalaxyOverlay` (+ `*Window`) | Director launcher and galaxy overlay |
 | `PeriodicTable` (+ `Window`), `BreakPopupWindow`, `WorkspaceOsd` | Periodic table, pomodoro break popup, workspace readout |
@@ -78,6 +78,13 @@ onto a 3840x2160 canvas (`--dry-run` shows what it would do).
 - **Stills** (`.jpg`, `.jpeg`, `.png`, `.webp`): awww with a wipe transition
 - **Live** (`.mp4`, `.webm`, `.mkv`, `.avi`, `.mov`): mpvpaper, fullscreen
   (`panscan=1.0`), looping, fade-in on a new selection (not on restart)
+- **Scenes** (folders in `~/.local/share/livewall/` that hold a `preview.jpg`):
+  drawn by `livewall`, listed with the live ones, started again at login by
+  `hypr/scripts/wallpaperdaemon.sh`
+
+Live wallpapers (scenes and videos) stop while the machine runs on battery and
+come back when it is plugged in; the last still shows meanwhile. The switch is
+Settings → Performance → ON BATTERY (`ags request live-on-battery [off|on]`).
 - **Still → live**: awww fades to black and stops, then mpvpaper starts
 - **Live → still**: mpvpaper is killed, awww-daemon starts, the still is applied
 

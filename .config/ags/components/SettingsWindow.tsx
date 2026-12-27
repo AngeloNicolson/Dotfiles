@@ -34,8 +34,8 @@ import { rgbaOf, LIGHT_FALLBACK } from "../colors"
 import GdkPixbuf from "gi://GdkPixbuf"
 import Wp from "gi://AstalWp"
 import Network from "gi://AstalNetwork"
-import { settingsVisible, setSettingsVisible, settingsPage, setSettingsPage, notifyConfig, setNotifyConfig, CHANT_LEVELS, NOTIFY_SIZES, type ChantLevel, type NotifyLook } from "../state"
-import { notifyPaused, setNotifyPaused, setCenterVisible, chantChoices, levelSound, playSound, cardScale } from "./Notifications"
+import { settingsVisible, setSettingsVisible, settingsPage, setSettingsPage, notifyConfig, setNotifyConfig, liveOffOnBattery, setLiveOffOnBattery, pointerMode, setPointerMode, POINTER_MODES, CHANT_LEVELS, NOTIFY_SIZES, type ChantLevel, type NotifyLook } from "../state"
+import { notifyPaused, setNotifyPaused, setCenterVisible, chantChoices, levelSound, playSound, cardScale, themeLook } from "./Notifications"
 import { lookFor, CARD_WIDTH, CARD_HEIGHT } from "../notifyArt"
 import { px } from "../scale"
 import { switchCard, trackFocusCards, markFocusCard, switchRow } from "./glass"
@@ -387,6 +387,26 @@ export function PowerPage() {
 
   const say = (l: Gtk.Label, text: string) => { l.label = text; l.set_visible(!!text) }
 
+  // ── Mouse pointer ──
+  const pointerRow = (<box name="st-pills" halign={Gtk.Align.END} />) as Gtk.Box
+  const pointerHint = (<label name="st-layout-hint" xalign={0} wrap
+    label="Hardware: moving the mouse redraws nothing. Go back to Software if the pointer flickers or vanishes." />) as Gtk.Label
+  const buildPointer = rebuilder(pointerRow, () => {
+    for (const m of POINTER_MODES) pointerRow.add(pill(m, m === pointerMode.get(), () => setPointerMode(m)))
+  })
+  buildPointer()
+  pointerMode.subscribe(buildPointer)
+
+  // ── On battery ──
+  const batteryRules = switchRow()
+  const buildBatteryRules = rebuilder(batteryRules, () => {
+    const on = liveOffOnBattery.get()
+    batteryRules.add(switchCard("LIVE WALLPAPER OFF", on, () => setLiveOffOnBattery(!on),
+      "Animated wallpapers stop while on battery and the last still shows; they come back when plugged in"))
+  })
+  buildBatteryRules()
+  liveOffOnBattery.subscribe(buildBatteryRules)
+
   const card = (label: string, _level: number, active: boolean, onClick: () => void, sensitive = true) =>
     pill(label, active, onClick, sensitive)
   const buildProfiles = rebuilder(profileRow, () => {
@@ -597,7 +617,8 @@ export function PowerPage() {
     <box vertical name="st-page">
       {glassCard("PROFILE",
         caps.powerProfiles ? kvRow("Power profile", profileRow, profileWarn) : <box />,
-        caps.nvidia ? kvRow("GPU mode", gpuRow, gpuMsg) : <box />)}
+        caps.nvidia ? kvRow("GPU mode", gpuRow, gpuMsg) : <box />,
+        kvRow("Mouse pointer", pointerRow, pointerHint))}
 
       <box name="st-card-row" homogeneous>
         {glassCard(caps.battery ? "BATTERY" : "NOW",
@@ -608,6 +629,8 @@ export function PowerPage() {
           status)}
         {glassCard("POWER USE", kvRow("Total", total), kvRow("Split", split), graph)}
       </box>
+
+      {caps.battery ? glassCard("ON BATTERY", batteryRules) : <box />}
 
       {glassCard("THERMALS",
         kvRow("CPU", cpuTemp),
@@ -1437,8 +1460,39 @@ function NotificationsPage() {
   ]
   const sample = (args: string[], title: string, text: string) =>
     GLib.spawn_async(null, ["notify-send", "-a", "Settings", ...args, "--", title, text], null, GLib.SpawnFlags.SEARCH_PATH, null)
+  // The volume slider is moved without rebuilding the page (a rebuild would take
+  // the slider from under the pointer): it is saved once the hand rests, and the
+  // normal sound is played at the new volume to hear it.
+  const shape = () => JSON.stringify({ ...notifyConfig.get(), volume: 0 })   // all but the volume
+  const percent = (v: number) => `${Math.round(v * 100)}%`
+  let built = "", volScale: Gtk.Scale | null = null, volLabel: Gtk.Label | null = null, volTimer = 0, syncing = false
+  const volumeRow = (cfg: { volume: number }) => {
+    const row = (<box name="st-slider-row" />) as Gtk.Box
+    row.add(<label name="st-slider-label" label="VOLUME" xalign={0} /> as Gtk.Widget)
+    volLabel = (<label name="st-kv-val" label={percent(cfg.volume)} widthChars={5} xalign={1} />) as Gtk.Label
+    volScale = slider(cfg.volume, 1, (v) => {
+      volLabel?.set_label(percent(v))
+      if (syncing) return
+      if (volTimer) GLib.source_remove(volTimer)
+      volTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 250, () => {
+        volTimer = 0
+        setNotifyConfig({ volume: v })
+        playSound(levelSound("normal", themeLook()))
+        return GLib.SOURCE_REMOVE
+      })
+    })
+    row.add(volScale)
+    row.add(volLabel)
+    return row
+  }
+  const changed = () => {
+    if (shape() !== built) return rebuild()
+    const v = notifyConfig.get().volume   // only the volume moved (here, or by `ags request notify-volume`)
+    if (volScale && !volTimer && Math.abs(volScale.get_value() - v) > 0.011) { syncing = true; volScale.set_value(v); syncing = false }
+  }
   const rebuild = rebuilder(body, () => {
     const cfg = notifyConfig.get()
+    built = shape()
     const looks = (<box name="st-pills" halign={Gtk.Align.END} />) as Gtk.Box
     for (const [id, label] of LOOKS) looks.add(pill(label, cfg.look === id, () => setNotifyConfig({ look: id }), true, true))
     const row = switchRow()
@@ -1454,7 +1508,7 @@ function NotificationsPage() {
     const k = cardScale()
     const comes = `${Math.round(CARD_WIDTH * k)} \u00d7 ${Math.round(CARD_HEIGHT * k)} on this screen`
     body.add(glassCard("LOOK", kvRow("Cards are drawn as", looks), kvRow(`Card size (${comes})`, sizes)))
-    body.add(glassCard("BEHAVIOUR", row))
+    body.add(glassCard("BEHAVIOUR", row, volumeRow(cfg)))
     // The clip the stained glass look sings for each level: step through the
     // clips in assets/sounds (and the system's sound), and hear the one chosen.
     const choices = chantChoices()
@@ -1481,8 +1535,11 @@ function NotificationsPage() {
   let unsubs: (() => void)[] = []
   return {
     widget: (<box vertical name="st-page">{body}</box>) as Gtk.Widget,
-    start: () => { rebuild(); unsubs = [notifyConfig.subscribe(rebuild), notifyPaused.subscribe(rebuild)] },
-    stop: () => { unsubs.forEach((u) => u()); unsubs = [] },
+    start: () => { rebuild(); unsubs = [notifyConfig.subscribe(changed), notifyPaused.subscribe(rebuild)] },
+    stop: () => {
+      unsubs.forEach((u) => u()); unsubs = []
+      if (volTimer) { GLib.source_remove(volTimer); volTimer = 0; if (volScale) setNotifyConfig({ volume: volScale.get_value() }) }
+    },
   }
 }
 

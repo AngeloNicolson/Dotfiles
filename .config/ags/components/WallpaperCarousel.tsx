@@ -26,8 +26,8 @@ import GdkPixbuf from "gi://GdkPixbuf"
 import { createState } from "ags"
 import { wallpapersVisible, setWallpapersVisible } from "../state"
 import {
-  scanWallpapers, groupsOf, subsOf, favouritePaths, isFavourite, toggleFavourite, isVideo,
-  applyStaticWallpaper, applyLiveWallpaper,
+  scanWallpapers, groupsOf, subsOf, favouritePaths, isFavourite, toggleFavourite, isVideo, isLive, sceneOf, wallpaperName,
+  applyStaticWallpaper, applyLiveWallpaper, applyScene,
   type Wallpaper, type Category,
 } from "./WallpaperLibrary"
 import { px } from "../scale"
@@ -217,7 +217,7 @@ function WallpaperCarousel() {
         cr.setLineWidth(2)
         cr.stroke()
       }
-      if (isVideo(src) && s.w > px(40)) {
+      if (isLive(src) && s.w > px(40)) {
         const r = Math.max(px(9), s.w * 0.07), cx = s.x + r + px(6), cy = s.y + r + px(6)
         cr.arc(cx, cy, r, 0, 2 * Math.PI)
         cr.setSourceRGBA(0, 0, 0, 0.55)
@@ -267,7 +267,8 @@ function WallpaperCarousel() {
   function apply(i: number) {
     const src = walls[i]
     if (!src) return
-    if (isVideo(src)) applyLiveWallpaper(src)
+    if (sceneOf(src)) applyScene(src)
+    else if (isVideo(src)) applyLiveWallpaper(src)
     else applyStaticWallpaper(src)
     setWallpapersVisible(false)
   }
@@ -312,7 +313,7 @@ function WallpaperCarousel() {
 
   function updateTitle() {
     const src = walls[sel]
-    const name = src?.split("/").pop()?.replace(/\.[^.]+$/, "") ?? ""
+    const name = src ? wallpaperName(src) : ""
     const star = src && isFavourite(src) ? `${STAR}  ` : ""
     const counter = walls.length ? `   ${sel + 1}/${walls.length}` : ""
     title.set_label(star + name.replace(/[-_]+/g, " ").toUpperCase() + counter)

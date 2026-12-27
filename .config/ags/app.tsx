@@ -8,6 +8,7 @@ import {
   shieldPanel, setShieldPanel, togglePlanner, galaxyVisible,
   notifyConfig, setNotifyConfig, NOTIFY_LOOKS,
   CHANT_LEVELS, NOTIFY_SIZES,
+  liveOffOnBattery, setLiveOffOnBattery, pointerMode, setPointerMode, POINTER_MODES, POINTER_OPTION, type PointerMode,
 } from "./state"
 import { initTheme, reapplyCss } from "./theme"
 import GLib from "gi://GLib"
@@ -22,6 +23,7 @@ import DestinationWindow from "./components/DestinationWindow"
 import GalaxyWindow from "./components/GalaxyWindow"
 import { galaxyFocus } from "./components/GalaxyOverlay"
 import { startPowerAuto } from "./powerAuto"
+import { watchLiveWallpaperPower } from "./components/WallpaperLibrary"
 import PeriodicTableWindow from "./components/PeriodicTableWindow"
 import BreakPopupWindow from "./components/BreakPopupWindow"
 import NotificationsWindow, {
@@ -131,6 +133,12 @@ const commands: Record<string, (args: string[]) => string> = {
     if (arg) setNotifyConfig({ sounds: arg === "on" })
     return `notification sounds ${notifyConfig.get().sounds ? "on" : "off"}`
   },
+  // How loud the sounds are, as a percentage: notify-volume 60
+  "notify-volume": ([arg]) => {
+    if (arg && !/^\d{1,3}$/.test(arg)) return "usage: notify-volume [0-100]"
+    if (arg) setNotifyConfig({ volume: Math.min(100, Number(arg)) / 100 })
+    return `notification volume ${Math.round(notifyConfig.get().volume * 100)}%`
+  },
   // The clip a look plays for a level: notify-chant reminder regnat-vivus.oga (stained glass),
   // notify-kitt deadline kitt-scanner-3.oga (K.I.T.T.). "system" is the system's own sound.
   ...Object.fromEntries((["chant", "kitt"] as const).map((which) => [`notify-${which}`, ([level, name]: string[]) => {
@@ -155,6 +163,18 @@ const commands: Record<string, (args: string[]) => string> = {
   // Opens the `:` command bar. It runs commands from this table; its `:!`
   // shell runner is keyboard-only and deliberately not exposed here.
   "cmdline": () => { toggleCmdline(); return "cmdline toggled" },
+  // Live wallpapers off while on battery: live-on-battery [off|on] (off = the rule is on)
+  "live-on-battery": ([arg]) => {
+    if (arg === "off" || arg === "on") setLiveOffOnBattery(arg === "off")
+    else if (arg) return "usage: live-on-battery [off|on]"
+    return liveOffOnBattery.get() ? "live wallpapers stop on battery" : "live wallpapers keep running on battery"
+  },
+  // Who draws the mouse pointer: pointer [auto|hardware|software]
+  "pointer": ([arg]) => {
+    if (arg && !POINTER_MODES.includes(arg as PointerMode)) return "usage: pointer [auto|hardware|software]"
+    if (arg) setPointerMode(arg as PointerMode)
+    return `pointer: ${pointerMode.get()}`
+  },
   "help": () => `commands: ${Object.keys(commands).sort().join(", ")}`,
 }
 connectRegistry(
@@ -175,6 +195,10 @@ app.start({
   main() {
     initTheme()
     startPowerAuto()   // unplugged → Power Saver + GPU ECO, plugged in → restore
+    watchLiveWallpaperPower()   // live wallpapers stop on battery (Settings → Power)
+    // The pointer choice lives here, not in the Hyprland config: put it back at login.
+    if (pointerMode.get() !== "auto") compositor.hyprSetPointer(POINTER_OPTION[pointerMode.get()]).catch(() => {})
+    pointerMode.subscribe(() => { compositor.hyprSetPointer(POINTER_OPTION[pointerMode.get()]).catch(() => {}) })
     startTaskNotifier()   // planner "Up next" notifications, UI or not
 
     // GDK index of the focused monitor — overlays bind to this so they always

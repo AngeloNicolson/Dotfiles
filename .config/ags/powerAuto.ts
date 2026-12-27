@@ -72,6 +72,13 @@ export function onPowerModeChange(f: () => void): () => void {
 }
 const changed = () => listeners.forEach((f) => { try { f() } catch {} })
 
+// Told of every confirmed change of power source (true: plugged in).
+const sourceListeners = new Set<(plugged: boolean) => void>()
+export function onPowerSourceChange(f: (plugged: boolean) => void): () => void {
+  sourceListeners.add(f)
+  return () => sourceListeners.delete(f)
+}
+
 // One confirmed change of power source.
 export async function powerSourceChanged(plugged: boolean, act: PowerActions = systemActions): Promise<void> {
   const prev = act.load()
@@ -120,6 +127,7 @@ export function startPowerAuto(act: PowerActions = systemActions) {
         confirmed = now
         pending = null
         powerSourceChanged(now, act)
+        sourceListeners.forEach((f) => { try { f(now) } catch (e) { printerr(`power-auto: ${e}`) } })
       } else {
         pending = now
       }

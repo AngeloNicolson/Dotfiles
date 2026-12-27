@@ -46,7 +46,7 @@ export const ARROWS: Record<number, number> = {
 
 function scrollerOf(w: Gtk.Widget | null): Gtk.ScrolledWindow | null {
   for (let p = w?.get_parent() ?? null; p; p = p.get_parent())
-    if (p instanceof Gtk.ScrolledWindow && p.get_vscrollbar_policy() !== Gtk.PolicyType.NEVER) return p
+    if (p instanceof Gtk.ScrolledWindow && p.vscrollbar_policy !== Gtk.PolicyType.NEVER) return p
   return null
 }
 

@@ -148,6 +148,7 @@ hl.config({
 require("animations")
 require("keybindings")
 require("rules")
+require("special_blank")   -- special workspaces open over a blank workspace
 require("theme")
 
 -- Machine-local files (gitignored). Missing files are skipped silently; errors

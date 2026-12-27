@@ -7,6 +7,9 @@
 //   wallpapers/<set>-originals/        untouched sources, never listed
 //   wallpapers/*.mp4                   live wallpapers (mpvpaper), group "live"
 //
+// Scenes drawn by livewall (~/.local/share/livewall/NAME, made by
+// livewall-import) are in "live" too. A scene is listed by its preview.jpg.
+//
 // Loose files whose prefix is shared by fewer than PREFIX_MIN files land in
 // "misc" so one-off names don't each get their own chip.
 
@@ -14,7 +17,9 @@ import GLib from "gi://GLib"
 import { execAsync } from "ags/process"
 import { hyprSetOption, hyprJson } from "../compositor"
 import { listDir } from "../fsutil"
-import { favouriteWallpapers, setFavouriteWallpapers } from "../state"
+import { favouriteWallpapers, setFavouriteWallpapers, liveOffOnBattery } from "../state"
+import caps, { powerSource } from "../capabilities"
+import { onPowerSourceChange } from "../powerAuto"
 
 export const WALLPAPER_DIR = GLib.get_home_dir() + "/.config/ags/wallpapers"
 const IMAGE_EXTENSIONS = [".jpg", ".jpeg", ".png", ".webp"]
@@ -35,6 +40,19 @@ export interface Category {
 
 const isImage = (name: string) => IMAGE_EXTENSIONS.some((e) => name.toLowerCase().endsWith(e))
 export const isVideo = (name: string) => VIDEO_EXTENSIONS.some((e) => name.toLowerCase().endsWith(e))
+
+const SCENE_DIR = GLib.get_user_data_dir() + "/livewall"
+const SCENE_PREVIEW = "preview.jpg"
+// "templar" for ~/.local/share/livewall/templar/preview.jpg, "" for anything else.
+export function sceneOf(path: string): string {
+  if (!path.startsWith(SCENE_DIR + "/") || !path.endsWith("/" + SCENE_PREVIEW)) return ""
+  const name = path.slice(SCENE_DIR.length + 1, -SCENE_PREVIEW.length - 1)
+  return name.includes("/") ? "" : name
+}
+export const isLive = (path: string) => isVideo(path) || sceneOf(path) !== ""
+// What the carousel calls a wallpaper: the file name, or the scene's folder.
+export const wallpaperName = (path: string) =>
+  sceneOf(path) || (path.split("/").pop()?.replace(/\.[^.]+$/, "") ?? "")
 
 // Entries minus dotfiles, sorted.
 const listVisible = (dir: string) => listDir(dir).filter((n) => !n.startsWith("."))
@@ -69,7 +87,11 @@ export function scanWallpapers(): Wallpaper[] {
   })
   const videos = listVisible(WALLPAPER_DIR).filter(isVideo)
     .map((name) => ({ path: `${WALLPAPER_DIR}/${name}`, group: "live", sub: "" }))
-  return [...images, ...videos]
+  const scenes = listVisible(SCENE_DIR)
+    .map((name) => `${SCENE_DIR}/${name}/${SCENE_PREVIEW}`)
+    .filter((path) => GLib.file_test(path, GLib.FileTest.EXISTS))
+    .map((path) => ({ path, group: "live", sub: "" }))
+  return [...images, ...scenes, ...videos]
 }
 
 // "01-earth" → "EARTH", "jovian-moons" → "JOVIAN MOONS"
@@ -109,14 +131,15 @@ export function toggleFavourite(path: string) {
 // Favourites that still exist on disk, as absolute paths, in starred order.
 export function favouritePaths(): string[] {
   return favouriteWallpapers.get()
-    .map((r) => `${WALLPAPER_DIR}/${r}`)
+    .map((r) => (r.startsWith("/") ? r : `${WALLPAPER_DIR}/${r}`))
     .filter((p) => GLib.file_test(p, GLib.FileTest.EXISTS))
 }
 
 // ── Applying ────────────────────────────────────────────────────────────────
-// Stills go through awww (fade/wipe transitions), live wallpapers through
-// mpvpaper. current.set / current-live.set in AWWW_DIR are what the session
-// restores at login.
+// Stills go through awww (fade/wipe transitions), videos through mpvpaper,
+// scenes through livewall. current.set / current-live.set in AWWW_DIR say what
+// is on; hypr/scripts/wallpaperdaemon.sh reads them at login.
+const stopScene = () => execAsync(["pkill", "-x", "livewall"]).catch(() => {})
 const AWWW_DIR = GLib.get_home_dir() + "/.config/awww"
 const CURRENT_LIVE_FILE = GLib.get_user_runtime_dir() + "/mpvpaper-current"
 // Older AGS builds kept a thumbnail per video here; used as the notification
@@ -127,6 +150,7 @@ function videoThumbPath(videoPath: string): string {
 }
 
 export async function applyStaticWallpaper(path: string) {
+  await stopScene()
   // Force kill any running mpvpaper (avoid killing pomodoro mpv)
   await execAsync(["pkill", "-9", "mpvpaper"]).catch(() => {})
   await execAsync(["pkill", "-9", "-f", "mpv.*no-audio.*loop.*panscan"]).catch(() => {})
@@ -160,7 +184,88 @@ export async function applyStaticWallpaper(path: string) {
   }).catch(() => {})
 }
 
+// ── Off on battery ──────────────────────────────────────────────────────────
+// A live wallpaper keeps the graphics chips busy, so it stops while the machine
+// runs on battery (Settings → Power) and the last still shows instead. The
+// choice stays in current-live.set; plugging in brings it back.
+const onBattery = () => caps.battery !== null && powerSource() === null
+const liveAllowed = () => !(liveOffOnBattery.get() && onBattery())
+const running = (name: string) => execAsync(["pgrep", "-x", name]).then(() => true).catch(() => false)
+const say = (title: string, body: string, icon = "battery") =>
+  execAsync(["notify-send", title, body, "-a", "Wallpaper", "-i", icon, "-r", "91190", "-t", "3000"]).catch(() => {})
+
+// Picked on battery: remembered, started later.
+function heldForBattery(path: string): boolean {
+  if (liveAllowed()) return false
+  GLib.mkdir_with_parents(AWWW_DIR, 0o755)
+  execAsync(["ln", "-sfn", path, `${AWWW_DIR}/current-live.set`]).catch(() => {})
+  say("Live wallpaper is off on battery", "It starts when you plug in. Settings → Power changes this.")
+  return true
+}
+
+// Makes what is running agree with the rule and the power source.
+export async function syncLiveWallpaper(startIfAllowed = true) {
+  const scene = await running("livewall"), video = await running("mpvpaper")
+  if (!liveAllowed()) {
+    if (!scene && !video) return
+    await stopScene()
+    if (video) {
+      // The video had taken awww's place: bring the last still back.
+      await execAsync(["pkill", "-9", "mpvpaper"]).catch(() => {})
+      if (!(await running("awww-daemon"))) {
+        execAsync(["awww-daemon", "--format", "xrgb"]).catch(() => {})
+        await new Promise(resolve => setTimeout(resolve, 600))
+      }
+      await execAsync(["awww", "restore"]).catch(() => {})
+    }
+    say("On battery", "Live wallpaper stopped; it comes back when you plug in.")
+    return
+  }
+  if (!startIfAllowed || scene || video) return
+  let chosen = ""
+  try { chosen = GLib.file_read_link(`${AWWW_DIR}/current-live.set`) } catch {}
+  if (!chosen || !GLib.file_test(chosen, GLib.FileTest.EXISTS)) return
+  if (sceneOf(chosen)) applyScene(chosen)
+  else if (isVideo(chosen)) applyLiveWallpaper(chosen)
+}
+
+// Called once at startup. A session that begins on battery has had its scene
+// started by wallpaperdaemon.sh already; that is put right here. Nothing is
+// started at this point, so the two cannot both start one.
+export function watchLiveWallpaperPower() {
+  syncLiveWallpaper(false)
+  onPowerSourceChange(() => { syncLiveWallpaper() })
+  liveOffOnBattery.subscribe(() => { syncLiveWallpaper() })
+}
+
+// Hyprland blurs behind the FRAME bar's backdrop again for every wallpaper frame;
+// while a scene runs that blur is off. Keep in step with hypr/scripts/wallpaperdaemon.sh.
+// The rain glass sits behind terminals (livewall's default, class foot), the terminals of the
+// special workspaces (open_special_term.sh names them NAME-terminal) and the ink drawing windows.
+const SCENE_ARGS = ["--no-layer-blur", "frame-backdrop", "--rain-class", "ink", "--rain-class", "ink-pane", "--rain-class", "notes-terminal", "--rain-class", "candor-terminal"]
+
+// A livewall scene. It draws over awww, which stays up underneath, so the last
+// still is there again the moment the scene stops. SIGTERM, not -9: livewall
+// takes its Hyprland blur rule away on the way out.
+export async function applyScene(path: string) {
+  const name = sceneOf(path)
+  if (!name) return
+  if (heldForBattery(path)) return
+  await execAsync(["pkill", "-9", "mpvpaper"]).catch(() => {})
+  await stopScene()
+  await new Promise(resolve => setTimeout(resolve, 300))
+  execAsync(["setsid", "-f", "livewall", name, ...SCENE_ARGS]).catch((e) => print(`wallpaper: livewall failed: ${e}`))
+  GLib.mkdir_with_parents(AWWW_DIR, 0o755)
+  execAsync(["ln", "-sfn", path, `${AWWW_DIR}/current-live.set`]).catch(() => {})
+  execAsync([
+    "notify-send", "Live wallpaper set", name.replace(/[-_]+/g, " "),
+    "-a", "Wallpaper", "-i", path, "-r", "91190", "-t", "2000"
+  ]).catch(() => {})
+}
+
 export async function applyLiveWallpaper(path: string) {
+  if (heldForBattery(path)) return
+  await stopScene()
   // Force kill any existing mpvpaper (avoid killing pomodoro mpv)
   await execAsync(["pkill", "-9", "mpvpaper"]).catch(() => {})
   await execAsync(["pkill", "-9", "-f", "mpv.*no-audio.*loop.*panscan"]).catch(() => {})

@@ -163,6 +163,9 @@ export async function hyprSetOption(key: string, value: string | number | boolea
   await hyprEval(`hl.config({ ${expr} })`)
 }
 
+// Hardware or software mouse pointer (state.ts POINTER_OPTION has the values).
+export const hyprSetPointer = (noHardware: number) => hyprSetOption("cursor:no_hardware_cursors", noHardware)
+
 // hyprDispatch("hl.dsp.exit()") — a Lua dispatcher expression.
 export async function hyprDispatch(lua: string): Promise<void> {
   if (!hypr) return

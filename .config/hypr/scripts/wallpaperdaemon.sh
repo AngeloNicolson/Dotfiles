@@ -21,3 +21,17 @@ if ! awww query 2>/dev/null | grep -q 'image: '; then
         awww img "$first" --transition-type none
     fi
 fi
+
+# A live scene was on when the session ended: put it back. livewall draws over
+# awww, so the still above stays as what shows if it is ever stopped.
+live="$(readlink "${XDG_CONFIG_HOME:-$HOME/.config}/awww/current-live.set" 2>/dev/null)"
+case "$live" in
+    */livewall/*/preview.jpg)
+        scene="$(basename "$(dirname "$live")")"
+        if command -v livewall >/dev/null && ! pgrep -x livewall >/dev/null; then
+            # Same options as AGS gives it (WallpaperLibrary.ts SCENE_ARGS).
+            setsid -f livewall "$scene" --no-layer-blur frame-backdrop --rain-class ink --rain-class ink-pane \
+                --rain-class notes-terminal --rain-class candor-terminal >/dev/null 2>&1
+        fi
+        ;;
+esac
