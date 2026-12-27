@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=mpv (URL handler)
+Comment=Play mpv:// URLs handed off from the browser
+Exec=mpv-url %u
+Terminal=false
+NoDisplay=true
+MimeType=x-scheme-handler/mpv;

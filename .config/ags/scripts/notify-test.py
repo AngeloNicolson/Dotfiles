@@ -170,6 +170,14 @@ def the_level_sounds_and_their_player_are_installed():
     check(shutil.which("pw-play"), "pw-play is not installed")
 
 @test("source")
+def the_stained_glass_chants_are_in_the_repo():
+    src = read(os.path.join(AGS, "state.ts"))
+    names = re.findall(r'(?:normal|reminder|deadline): "([a-z0-9-]+\.oga)"', src)
+    check(len(names) == 3, f"expected three chant clips as the defaults in state.ts, found {names}")
+    missing = [n for n in names if not os.path.exists(os.path.join(AGS, "assets/sounds", n))]
+    check(not missing, "missing chant clips: " + ", ".join(missing))
+
+@test("source")
 def the_shell_config_bundles():
     out = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "ags-notify-test-bundle.js")
     r = run(["ags", "bundle", os.path.join(AGS, "app.tsx"), out], timeout=120)
@@ -187,10 +195,10 @@ def companion_binary_answers_a_dry_run():
 
 
 # notify-send -A waits for a button or a close, so those run in the background.
-def waiting(name, *args):
+def waiting(name, *args, body="test"):
     t = title(name)
     pace(args)
-    p = subprocess.Popen(["notify-send", *args, "--", t, "test"], stdout=subprocess.PIPE, text=True)
+    p = subprocess.Popen(["notify-send", *args, "--", t, body], stdout=subprocess.PIPE, text=True)
     return t, p
 
 # ── live: levels, one test per real sender ───────────────────────────────────
@@ -436,7 +444,7 @@ def a_sender_cannot_have_any_file_played_as_its_sound():
         ags("notify-sounds", "on")
         time.sleep(1.3)
         c = card(send("Own sound", "-a", "Test", "-h", "string:sound-file:/tmp/not-a-system-sound.oga"))
-        check(c and c["sound"].endswith("message.oga"), f"played {c and c['sound']!r}")
+        check(c and c["sound"].endswith(("message.oga", state()["chant"]["normal"])), f"played {c and c['sound']!r}")
         clear()
     finally:
         ags("notify-sounds", "on" if was else "off")
@@ -492,15 +500,31 @@ def settings_can_pick_a_look_whatever_the_theme():
         ags("notify-look", was)
 
 @test("live")
+def cards_stay_one_size_whatever_they_say():
+    long = "This body goes on and on, far past what one card can hold. " * 6
+    stay = ("-t", "60000")   # pacing under the flood limit can take longer than a card's usual stay
+    titles = [send("Size short", "-a", "Test", *stay, body="one line"), send("Size long", "-a", "Test", *stay, body=long)]
+    t, p = waiting("Size buttons", "-a", "Test", *stay, "-A", "a=Open", "-A", "b=Later", body=long)
+    titles.append(t)
+    time.sleep(0.8)
+    heights = {c["summary"]: c["height"] for c in state()["cards"] if c["summary"] in titles}
+    clear()
+    p.wait(timeout=5)
+    check(len(heights) == 3, f"expected three cards up, saw {sorted(heights)}")
+    check(len(set(heights.values())) == 1, f"cards differ in height: {heights}")
+
+@test("live")
 def sounds_follow_the_level_and_the_switch():
     was = state()["sounds"]
-    want = {"normal": "message.oga", "reminder": "complete.oga", "deadline": "dialog-warning.oga"}
+    stock = {"normal": "message.oga", "reminder": "complete.oga", "deadline": "dialog-warning.oga"}
+    chant = {k: (stock[k] if v == "system" else v) for k, v in state()["chant"].items()}   # as picked in Settings
     try:
         ags("notify-sounds", "on")
         for level, args in (("normal", []), ("reminder", ["-c", "reminder"]), ("deadline", ["-c", "deadline"])):
             time.sleep(1.3)   # sounds never pile up: one at most every 1.2 s
             c = card(send(f"Sound {level}", "-a", "Test", *args))
-            check(c and c["sound"].endswith(want[level]), f"{level} played {c and c['sound']!r}, expected {want[level]}")
+            want = (chant if c and c["look"] == "stained" else stock)[level]   # stained glass sings, K.I.T.T. beeps
+            check(c and c["sound"].endswith(want), f"{level} played {c and c['sound']!r}, expected {want}")
             clear()
         c = card(send("Sound low", "-a", "Test", "-u", "low"))
         check(c and c["sound"] == "", f"a low card played {c and c['sound']!r}")

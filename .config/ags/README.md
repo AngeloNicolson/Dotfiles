@@ -2,27 +2,13 @@
 
 ## Dependencies
 
-```bash
-# Required
-sudo pacman -S bluez bluez-utils brightnessctl dunst gammastep
+The package lists in `packages/arch/` are the one place dependencies are kept
+(`core.txt` is required; `media.txt` adds the live wallpapers, `display.txt`
+the colour temperature / gamma / shader controls). `./install.sh packages`
+installs them, and `./install.sh doctor` reports what this machine is missing.
 
-# Wallpaper system
-sudo pacman -S awww mpvpaper ffmpeg socat
-
-# Audio EQ (PipeWire filter-chain)
-sudo pacman -S pipewire wireplumber
-
-# Display controls (color temperature, gamma, RGB shaders)
-yay -S wl-gammarelay-rs hyprshade
-
-# Enable bluetooth
-sudo systemctl enable --now bluetooth.service
-
-# Create PipeWire filter-chain config directory
-mkdir -p ~/.config/pipewire/filter-chain.conf.d
-```
-
-### Hyprland autostart (add to ~/.config/hypr/custom/execs.lua, inside the hyprland.start handler)
+The display controls need `wl-gammarelay-rs` running; start it from
+`~/.config/hypr/custom/execs.lua`, inside the `hyprland.start` handler:
 ```lua
 hl.exec_cmd("wl-gammarelay-rs")
 ```
@@ -57,7 +43,7 @@ Shared modules at the top level, windows in `components/`.
 | `BluetoothWindow`, `BluetoothActions` | Bluetooth manager popup + Settings → Bluetooth |
 | `AudioEQ` | EQ filter chain, hardware sink volume / mute / selection |
 | `WallpaperCarousel`, `WallpaperLibrary` | Wallpaper carousel (`Super+W`): scan, favourites, apply |
-| `Notifications`, `NotificationCenter`, `../notifyArt.ts` | Herald: AGS is the notification daemon and draws the cards (stained glass or K.I.T.T., per theme or Settings → Herald; levels by `notify-send -c reminder` / `-c deadline` / urgency; sounds; pause). Clerestory (`Super+U`) is its centre. dunst answers only when AGS is down. Tests: `scripts/notify-test.py` |
+| `Notifications`, `NotificationCenter`, `../notifyArt.ts` | Herald: AGS is the notification daemon and draws the cards (stained glass or K.I.T.T., per theme or Settings → Herald; levels by `notify-send -c reminder` / `-c deadline` / urgency; pause). Cards are one fixed size, scaled with the screen and by the size picked in Settings; a new one slides down into the top place and the oldest slides off to the right. Each look has a sound per level, picked in Settings from `assets/sounds/` (sung phrases for stained glass). Clerestory (`Super+U`) is its centre. dunst answers only when AGS is down. Tests: `scripts/notify-test.py` |
 | `CommandBar` | `Super+:` command bar |
 | `DestinationMenu`, `GalaxyOverlay` (+ `*Window`) | Director launcher and galaxy overlay |
 | `PeriodicTable` (+ `Window`), `BreakPopupWindow`, `WorkspaceOsd` | Periodic table, pomodoro break popup, workspace readout |
@@ -84,6 +70,10 @@ all); `Super+/` shows the live list.
 The wallpaper carousel (`Super+W`) shows everything under
 `~/.config/ags/wallpapers/`, grouped into category chips, with starred
 favourites (layout notes at the top of `components/WallpaperLibrary.ts`).
+
+`scripts/import-wallpapers.py SRC SET` imports a folder of images as a set:
+sub-folders become the category chips, and images that are not 16:9 are fitted
+onto a 3840x2160 canvas (`--dry-run` shows what it would do).
 
 - **Stills** (`.jpg`, `.jpeg`, `.png`, `.webp`): awww with a wipe transition
 - **Live** (`.mp4`, `.webm`, `.mkv`, `.avi`, `.mov`): mpvpaper, fullscreen

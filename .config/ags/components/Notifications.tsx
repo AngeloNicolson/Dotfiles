@@ -19,7 +19,8 @@
 //
 // Settings → Notifications picks the look (follow the theme, or one look
 // whatever the theme) and turns the sounds on or off. A sound is one short
-// file per level, played once when a card appears; low cards are silent, and
+// file per level (a sung phrase with the stained glass look, the system's
+// sounds with K.I.T.T.), played once when a card appears; low cards are silent, and
 // so is a sender that asks for silence (the suppress-sound hint).
 //
 // Nothing a sender says is trusted (herald.ts): its text is cleaned and cut,
@@ -39,13 +40,16 @@ import GLib from "gi://GLib"
 import Pango from "gi://Pango"
 import GdkPixbuf from "gi://GdkPixbuf"
 import Gio from "gi://Gio"
+import cairo from "cairo"
 import Notifd from "gi://AstalNotifd"
 import { readFile, writeFile } from "ags/file"
 import { loadTheme } from "../theme"
 import { currentTheme } from "./ThemeSelector"
-import { notifyConfig } from "../state"
+import { notifyConfig, CHANT_NAME } from "../state"
+import { U, uFor } from "../scale"
+import { getMonitors, gdkIndexFor } from "../compositor"
 import { MAX, clean, plain, allow, limits, destinationOf, describe, go, onOpenClerestory } from "../herald"
-import { CARD_WIDTH, lookFor, nowSeconds, type CardArt, type Level, type Look } from "../notifyArt"
+import { CARD_HEIGHT, CARD_WIDTH, lookFor, nowSeconds, type CardArt, type Level, type Look } from "../notifyArt"
 
 const GAP = 10, MARGIN = 12, LIMIT = 5
 // How long a card stays when its sender does not say (ms), as dunst had it.
@@ -64,6 +68,8 @@ const LONGEST = 10 * 60 * 1000
 const ICON_BYTES = 8 * 1024 * 1024
 interface Card {
   id: number, widget: any, art: CardArt, look: Look, timer: number, past: Past
+  x: number, y: number, to: number, speed: number   // where it is on the stage, where it is going, how fast it leaves
+  w: number, h: number                              // its size on screen, fixed when it was built
   stay: number, actions: string[], tag: string, sound: string
 }
 
@@ -118,7 +124,89 @@ const pastOf = (n: any): Past => {
 // A kept notification's words as markup for a look.
 export const bodyMarkup = (p: Past) => GLib.markup_escape_text(p.body, -1)
 export const titleMarkup = (p: Past) => GLib.markup_escape_text(p.summary, -1)
-const stack = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, spacing: GAP, visible: true })
+// The cards sit on a stage of one fixed size, in the screen's top right corner,
+// so the window never changes size and a card is never stretched. They make a
+// column like a list: a new card slides down from the screen's edge into the
+// top place and pushes the others down. A card that goes slides off to the
+// right (the oldest, at the bottom, goes first as a rule) and any under it
+// move up. The stage is see-through and takes clicks only on the cards.
+// The motion timer runs only while something is moving.
+//
+// Size: a card is drawn at CARD_WIDTH x CARD_HEIGHT times a factor: the screen's
+// own (scale.ts, a fraction of its short side, as for the rest of the panel)
+// times the size picked in Settings → Herald. The art is drawn by code, so it
+// stays sharp at any factor.
+export function cardScale(): number {
+  let u = U
+  try {
+    const idx = (stage.get_toplevel() as any)?.monitor
+    const mon = typeof idx === "number" ? getMonitors().find((m) => gdkIndexFor(m) === idx) : null
+    if (mon) u = uFor(mon)
+  } catch {}
+  return u * (notifyConfig.get().size || 1)
+}
+// The stage's measures at the present factor.
+const dims = () => {
+  const k = cardScale(), w = Math.round(CARD_WIDTH * k), h = Math.round(CARD_HEIGHT * k)
+  const gap = Math.round(GAP * k), margin = Math.round(MARGIN * k)
+  return { k, w, h, gap, margin, row: h + gap }
+}
+// A Gtk.Layout, not a Gtk.Fixed: it keeps its own size and cuts off a card that
+// slides past its edge, where a Fixed would grow to hold it and move the window.
+const stage = new Gtk.Layout({ visible: true, name: "notif-stage" })
+let staged = ""
+function sizeStage() {
+  const d = dims(), w = d.w + d.margin, h = d.margin + LIMIT * d.row
+  if (staged === `${w}x${h}`) return
+  staged = `${w}x${h}`
+  stage.set_size_request(w, h)
+  stage.set_size(w, h)
+  try { (stage.get_toplevel() as any)?.resize?.(w, h) } catch {}   // the window follows at once, larger or smaller
+}
+sizeStage()
+const leaving: Card[] = []
+let mover = 0
+function touch() {
+  const win = stage.get_toplevel()?.get_window?.()
+  if (!win) return
+  const region = new cairo.Region()
+  for (const c of cards) region.unionRectangle({ x: Math.round(c.x), y: Math.round(c.y), width: c.w, height: c.h })
+  try { win.input_shape_combine_region(region, 0, 0) } catch (e) { console.error("notifications: input region", e) }
+}
+function step(): boolean {
+  let moving = false
+  const edge = dims().w + dims().margin
+  for (const c of cards) {
+    const d = c.to - c.y
+    if (Math.abs(d) < 0.5) c.y = c.to
+    else { c.y += d * 0.22; moving = true }
+    stage.move(c.widget, Math.round(c.x), Math.round(c.y))
+  }
+  for (const c of [...leaving]) {
+    c.speed += 3.5
+    c.x += c.speed
+    if (c.x < edge) { stage.move(c.widget, Math.round(c.x), Math.round(c.y)); continue }
+    leaving.splice(leaving.indexOf(c), 1)
+    stage.remove(c.widget)
+    c.widget.destroy()
+  }
+  touch()
+  return moving || leaving.length > 0
+}
+// Sends every card to its place (newest on top) and starts the motion.
+function settle() {
+  const d = dims()
+  sizeStage()
+  cards.forEach((c, i) => { c.to = d.margin + (cards.length - 1 - i) * d.row })
+  if (mover) return
+  mover = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 16, () => {
+    if (step()) return GLib.SOURCE_CONTINUE
+    mover = 0
+    if (!cards.length) setShown(false)
+    return GLib.SOURCE_REMOVE
+  })
+}
+stage.connect("realize", touch)
 let notifd: any = null
 let ticker = 0
 
@@ -134,13 +222,48 @@ export const LEVEL_SOUND: Record<Level, string> = {
   reminder: SOUNDS + "complete.oga",
   deadline: SOUNDS + "dialog-warning.oga",
 }
+// The stained glass look sings instead: one phrase per level, cut from the
+// Easter sequence "Victimae paschali laudes" (assets/sounds/README.md has every
+// clip). K.I.T.T. keeps the system's sounds. Which clip goes with which level
+// is picked in Settings → Herald (notifyConfig.chant); as first set up, with
+// the words placed by where the singer pauses:
+//   normal    "dux vitae mortuus"         the prince of life, who died,
+//   reminder  "regnat vivus"              reigns alive
+//   deadline  "Victimae paschali laudes"  praises to the Paschal victim
+// The verse they come from: "Mors et vita duello conflixere mirando: dux vitae
+// mortuus, regnat vivus" (death and life fought in a wondrous duel: the prince
+// of life, who died, reigns alive).
+const CHANTS = `${GLib.get_user_config_dir()}/ags/assets/sounds/`
+// What a level can be given: every clip in assets/sounds, then the system's sound.
+export function chantChoices(): string[] {
+  const names: string[] = []
+  try {
+    const dir = GLib.Dir.open(CHANTS, 0)
+    for (let f = dir.read_name(); f !== null; f = dir.read_name()) if (CHANT_NAME.test(f) && f !== "system") names.push(f)
+  } catch {}
+  return [...names.sort(), "system"]
+}
+// The file a level plays under a look ("" = none).
+export function levelSound(level: Level, look: Look): string {
+  if (level === "low") return ""
+  const name = (look === lookFor("stained") ? notifyConfig.get().chant : notifyConfig.get().kitt)[level]
+  const chant = name !== "system" && CHANT_NAME.test(name) ? CHANTS + name : ""
+  return chant && GLib.file_test(chant, GLib.FileTest.EXISTS) ? chant : LEVEL_SOUND[level]
+}
+// Plays one sound now, stopping the one before it (the Settings page's Play).
+let playing: any = null
+export function playSound(file: string) {
+  if (!file || !GLib.file_test(file, GLib.FileTest.EXISTS)) return
+  try { playing?.force_exit() } catch {}
+  try { playing = Gio.Subprocess.new(["pw-play", file], Gio.SubprocessFlags.NONE) } catch { playing = null }
+}
 // The file played for a notification ("" = none), and plays it. A sender may
 // name its own sound only from the system's sounds, and sounds never pile up.
 let lastSound = 0
-function sound(n: any, level: Level): string {
+function sound(n: any, level: Level, look: Look): string {
   if (!notifyConfig.get().sounds || n.suppress_sound) return ""
   const own = n.sound_file && GLib.canonicalize_filename(n.sound_file, null).startsWith("/usr/share/sounds/") ? n.sound_file : ""
-  const file = own || LEVEL_SOUND[level]
+  const file = own || levelSound(level, look)
   if (!file || !GLib.file_test(file, GLib.FileTest.EXISTS)) return ""
   if (nowSeconds() - lastSound < 1.2) return ""
   lastSound = nowSeconds()
@@ -191,23 +314,34 @@ function tick() {
 function build(n: any): Card {
   const look = themeLook(), level = levelOf(n), past = pastOf(n)
   const art: CardArt = { level, seed: n.id, pix: loadIcon(n), born: nowSeconds() }
+  const d = dims(), k = d.k, s = (v: number) => Math.round(v * k)
+  // Sizes in the stylesheet follow the panel's own factor; a card's follow the card's.
+  const sized = (w: any, css: string) => {
+    const p = new Gtk.CssProvider()
+    p.load_from_data(new TextEncoder().encode(`* { ${css} }`))
+    w.get_style_context().add_provider(p, Gtk.STYLE_PROVIDER_PRIORITY_USER)
+  }
   const card = new Gtk.EventBox({ visible: true, visible_window: false })
-  card.set_size_request(CARD_WIDTH, look.minHeight)
-  card.connect("draw", (w: any, cr: any) => {
-    look.paint(cr, w.get_allocated_width(), w.get_allocated_height(), art)
+  card.set_size_request(d.w, d.h)   // one size always: the text is cut to fit, below
+  card.connect("draw", (_w: any, cr: any) => {
+    cr.save()
+    cr.scale(d.w / CARD_WIDTH, d.h / CARD_HEIGHT)   // the look draws at its own size; the factor does the rest
+    look.paint(cr, CARD_WIDTH, CARD_HEIGHT, art)
+    cr.restore()   // the text and buttons are sized by their own measures, not by this
     return false   // the text and buttons draw on top
   })
 
   const body = new Gtk.Box({
     orientation: Gtk.Orientation.VERTICAL, visible: true, valign: Gtk.Align.CENTER,
-    margin_start: look.left, margin_end: look.right, margin_top: look.top, margin_bottom: look.bottom,
   })
   const text = new Gtk.Label({
     visible: true, name: "notif-text", xalign: 0, wrap: true, max_width_chars: 1, use_markup: true,
-    lines: 9, ellipsize: Pango.EllipsizeMode.END,   // a long body cannot make a card that fills the screen
+    lines: 3, ellipsize: Pango.EllipsizeMode.END,   // the title and two lines of the body at most
   })
   text.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
-  text.set_size_request(CARD_WIDTH - look.left - look.right, -1)
+  text.set_size_request(d.w - s(look.left) - s(look.right), -1)
+  const font = Math.max(8, s(look === lookFor("kitt") ? 14 : 16))
+  sized(text, `font-size: ${font}px;`)
   text.get_style_context().add_class(look === lookFor("kitt") ? "kitt" : "stained")
   text.set_markup(look.markup(level, titleMarkup(past), bodyMarkup(past)))
   body.add(text)
@@ -215,15 +349,28 @@ function build(n: any): Card {
   const all = n.get_actions() ?? []
   const actions = all.filter((a: any) => a.id !== "default").slice(0, MAX.buttons)
   if (actions.length) {
-    const row = new Gtk.Box({ visible: true, spacing: 8, margin_top: 8 })
+    const row = new Gtk.Box({ visible: true, spacing: s(8), margin_top: s(4) })
     for (const a of actions) {
       const b = new Gtk.Button({ visible: true, label: clean(a.label ?? "", MAX.button) || "?", name: "notif-action" })
       b.connect("clicked", () => { n.invoke(a.id); n.dismiss() })
+      sized(b, `min-height: ${s(22)}px; padding: 0 ${s(12)}px; font-size: ${Math.max(7, s(12))}px;`)
+      sized(b.get_child(), `font-size: ${Math.max(7, s(12))}px;`)
       row.add(b)
     }
     body.add(row)
   }
-  card.add(body)
+  // Held to the card's room whatever the font does: anything past it is cut off.
+  const room = d.h - s(look.top) - s(look.bottom)
+  // The title is one line; the body gets the lines left over, less the buttons' row.
+  const line = font * 1.34, buttons = actions.length ? s(22) + s(4) + 4 : 0
+  text.set_lines(Math.max(1, Math.floor((room - buttons) / line) - 1))
+  const hold = new Gtk.ScrolledWindow({
+    visible: true, valign: Gtk.Align.CENTER, hscrollbar_policy: Gtk.PolicyType.NEVER, vscrollbar_policy: Gtk.PolicyType.EXTERNAL,
+    propagate_natural_height: true, max_content_height: room,
+    margin_start: s(look.left), margin_end: s(look.right), margin_top: s(look.top), margin_bottom: s(look.bottom),
+  })
+  hold.add(body)
+  card.add(hold)
 
   card.add_events(Gdk.EventMask.BUTTON_PRESS_MASK)
   card.connect("button-press-event", (_w: any, ev: any) => {
@@ -243,7 +390,7 @@ function build(n: any): Card {
     n.expire()
     return GLib.SOURCE_REMOVE
   }) : 0
-  return { id: n.id, widget: card, art, look, timer, past, stay, actions: actions.map((a: any) => a.id), tag: tagOf(n), sound: "" }
+  return { id: n.id, widget: card, art, look, timer, past, stay, actions: actions.map((a: any) => a.id), tag: tagOf(n), sound: "", x: 0, y: -d.h, to: d.margin, speed: 0, w: d.w, h: d.h }
 }
 
 // A left click: go where the notification leads, else run its sender's
@@ -254,16 +401,19 @@ function follow(n: any, past: Past) {
   n.dismiss()
 }
 
-function drop(id: number, closed = false) {
+// Takes a card down: it slides off to the right, or goes at once when another
+// card is taking its place. Returns where it was.
+function drop(id: number, atOnce = false): number | null {
   const h = held.indexOf(id)
   if (h >= 0) held.splice(h, 1)
   const i = cards.findIndex((c) => c.id === id)
-  if (i < 0) return
+  if (i < 0) return null
   const [c] = cards.splice(i, 1)
   if (c.timer) GLib.source_remove(c.timer)
-  stack.remove(c.widget)
-  c.widget.destroy()
-  if (!cards.length) setShown(false)
+  if (atOnce) { stage.remove(c.widget); c.widget.destroy() }
+  else leaving.push(c)
+  settle()
+  return c.y
 }
 
 function show(id: number, redraw = false, quiet = false) {
@@ -273,15 +423,17 @@ function show(id: number, redraw = false, quiet = false) {
     if (!held.includes(id)) held.push(id)
     return
   }
-  drop(id)   // a replaced notification takes a fresh card
+  const was = drop(id, true)   // a replaced notification takes a fresh card, from where the old one was
   const tag = tagOf(n)
   if (tag) cards.filter((c) => c.tag === tag && c.past.app === (n.app_name ?? "")).forEach((c) => notifd.get_notification(c.id)?.dismiss())
   while (cards.length >= LIMIT) notifd.get_notification(cards[0].id)?.dismiss() ?? drop(cards[0].id)
   const c = build(n)
-  if (!redraw && !quiet) c.sound = sound(n, c.art.level)   // an update to a card already up makes no new sound
+  if (!redraw && !quiet) c.sound = sound(n, c.art.level, c.look)   // an update to a card already up makes no new sound
+  if (was !== null) c.y = was   // otherwise it comes down from the screen's edge
   cards.push(c)
-  stack.add(c.widget)
+  stage.put(c.widget, c.x, Math.round(c.y))
   setShown(true)
+  settle()
   if (c.look.moves) tick()
 }
 
@@ -307,7 +459,7 @@ export function listJson(): string {
     cards: cards.map((c) => ({
       id: c.id, app: c.past.app, summary: c.past.summary, body: c.past.body, level: c.art.level, stay: c.stay,
       actions: c.actions, tag: c.tag, sound: c.sound, open: c.past.open, leads: describe(c.past.open),
-      look: c.look === names.kitt ? "kitt" : "stained",
+      look: c.look === names.kitt ? "kitt" : "stained", height: c.widget.get_allocated_height(),
     })),
   })
 }
@@ -392,7 +544,7 @@ export function startNotifications() {
     keep(pastOf(n))
     show(id, false, replaced)
   })
-  notifd.connect("resolved", (_d: any, id: number) => drop(id, true))
+  notifd.connect("resolved", (_d: any, id: number) => { drop(id) })
   // A theme switch redraws what is up in the new look.
   const redraw = () => [...cards].forEach((c) => show(c.id, true))
   currentTheme.subscribe(redraw)
@@ -408,14 +560,12 @@ export default function NotificationsWindow(gdkMonitor: number | any) {
       visible={shown}
       monitor={gdkMonitor}
       anchor={TOP | RIGHT}
-      marginTop={MARGIN}
-      marginRight={MARGIN}
       exclusivity={Astal.Exclusivity.NORMAL}
       keymode={Astal.Keymode.NONE}
       application={app}
       layer={Astal.Layer.OVERLAY}
     >
-      {stack}
+      {stage}
     </window>
   )
 }

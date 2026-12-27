@@ -454,14 +454,16 @@ const STATIC_CSS = `
     /* the notification centre: the desktop dimmed behind the row of cards */
     window#notification-center { background: transparent; }
     #notification-center-overlay { background: alpha(@bg_dark, 0.55); }
+    #notif-stage { background: transparent; }
     #notif-text { font-family: "JetBrainsMono Nerd Font"; font-size: 14px; }
     /* a dark edge so the words read across the pieces of glass */
-    #notif-text.stained { text-shadow: 0 0 2px #000000, 0 0 2px #000000, 0 0 3px #000000, 0 1px 3px #000000; }
+    #notif-text.stained { font-size: 16px; text-shadow: 0 0 2px #000000, 0 0 2px #000000, 0 0 3px #000000, 0 0 5px #000000, 0 1px 4px #000000; }
     #notif-action {
       background: alpha(#000000, 0.6);
       border: 1px solid alpha(#ffffff, 0.55);
       border-radius: 6px;
-      padding: 3px 12px;
+      padding: 0 12px;
+      min-height: 22px;
       box-shadow: none;
     }
     #notif-action label { color: #ffffff; font-size: 12px; }

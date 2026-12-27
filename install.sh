@@ -575,7 +575,7 @@ mod_symlinks() {
     local config_dirs=(
         ags bat cava dunst fish foot gtk-3.0 gtk-4.0 hypr lazygit mpd mpv
         ncmpcpp nvim rofi swappy systemd themes tmux-powerline wireplumber
-        wlogout yazi yt-x zathura OpenTabletDriver
+        wlogout yazi yt-x zathura OpenTabletDriver vulkan
     )
 
     info "Config directories"
@@ -600,6 +600,18 @@ mod_symlinks() {
             local name="$(basename "$script")"
             ensure_symlink "$script" "$HOME/.local/bin/$name"
         done
+    fi
+
+    # Desktop entries for those scripts (mpv-url: the mpv: link handler).
+    if [[ -d "$DOTFILES_DIR/.local/share/applications" ]]; then
+        info "Desktop entries (.local/share/applications)"
+        mkdir -p "$HOME/.local/share/applications"
+        local entry
+        for entry in "$DOTFILES_DIR/.local/share/applications/"*.desktop; do
+            [[ -f "$entry" ]] || continue
+            ensure_symlink "$entry" "$HOME/.local/share/applications/$(basename "$entry")"
+        done
+        command -v update-desktop-database &>/dev/null && run update-desktop-database "$HOME/.local/share/applications"
     fi
 }
 
@@ -779,17 +791,22 @@ mod_theme() {
 mod_firefox() {
     header "Firefox"
 
-    local profile_dir
-    profile_dir="$(find "$HOME/.mozilla/firefox" -maxdepth 1 -type d -name "*.default-release" 2>/dev/null | head -n 1)"
+    # Every profile that has been started once (it holds a prefs.js), whatever
+    # it is called: a renamed or extra profile gets the theme too.
+    local profile_dir found=0
+    for profile_dir in "$HOME/.mozilla/firefox"/*/; do
+        profile_dir="${profile_dir%/}"
+        [[ -f "$profile_dir/prefs.js" ]] || continue
+        found=1
+        ensure_symlink "$DOTFILES_DIR/.mozilla/firefox/chrome" "$profile_dir/chrome"
+        ensure_symlink "$DOTFILES_DIR/.mozilla/firefox/user.js" "$profile_dir/user.js"
+    done
 
-    if [[ -z "$profile_dir" ]]; then
+    if [[ "$found" == 0 ]]; then
         warn "No Firefox profile found"
         info "Run Firefox once, then re-run: ./install.sh firefox"
         return 0
     fi
-
-    ensure_symlink "$DOTFILES_DIR/.mozilla/firefox/chrome" "$profile_dir/chrome"
-    ensure_symlink "$DOTFILES_DIR/.mozilla/firefox/user.js" "$profile_dir/user.js"
     success "Firefox theme installed"
 }
 
@@ -1178,7 +1195,7 @@ update_followups() {
 
     local -a mods=()
     touched '^packages/'                                         && mods+=(packages)
-    touched '^install\.sh$|^\.local/bin/|^\.config/[^/]+/?$'    && mods+=(symlinks)
+    touched '^install\.sh$|^\.local/bin/|^\.local/share/applications/|^\.config/[^/]+/?$'    && mods+=(symlinks)
     touched '^install\.sh$|\.(sh|py)$'                           && mods+=(scripts)
     touched '^install\.sh$|\.example$'                           && mods+=(templates)
     touched '^install\.sh$'                                      && mods+=(dirs)

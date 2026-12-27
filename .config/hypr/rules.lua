@@ -69,9 +69,11 @@ end
 
 -- AGS planner + pomodoro popup: blur behind its glass panels.
 hl.layer_rule({ match = { namespace = "planner" }, blur = true, ignore_alpha = 0.2 })
--- dunst: a notification is a glass card like the popups (themes/dunst-apply.py
--- sets its fill and outline from the theme).
-hl.layer_rule({ match = { namespace = "notifications" }, blur = true, ignore_alpha = 0.2 })
+-- Herald (AGS notifications): blur behind the glass cards. dunst, the fallback
+-- when AGS is down, uses the same namespace. No compositor animation: Herald
+-- slides its own cards (down on arrival, off to the right when they go), and
+-- the compositor's would stretch them.
+hl.layer_rule({ match = { namespace = "notifications" }, blur = true, ignore_alpha = 0.2, no_anim = true })
 -- AGS FRAME bar: same, the band + rail backdrop blurs like a terminal when translucent.
 hl.layer_rule({ match = { namespace = "frame-backdrop" }, blur = true, ignore_alpha = 0.2 })
 

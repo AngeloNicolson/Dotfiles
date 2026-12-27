@@ -3,8 +3,8 @@
 // card's size, from the notification's level.
 //
 //   stained   a leaded window: a glowing medallion holding the icon, rings of
-//             curved pieces spreading from it, a border of small dashes with
-//             corner roundels, black lead. Still glass: the desktop shows
+//             curved pieces spreading from it, black lead between them and
+//             one lead line round the edge. Still glass: the desktop shows
 //             through, frosted (the "notifications" layer rule, hypr/rules.lua).
 //   kitt      a K.I.T.T. dashboard panel: black, a lit edge, the scanner
 //             sweeping along the bottom and the voice box at the right. Both
@@ -35,6 +35,9 @@ export interface Look {
 }
 
 export const CARD_WIDTH = 420
+// Every popup card is this tall, whatever it says: text that does not fit is
+// cut with an ellipsis (the Clerestory shows it whole).
+export const CARD_HEIGHT = 108   // the title, two lines of body; or two lines and a row of buttons
 export const nowSeconds = () => GLib.get_monotonic_time() / 1e6
 
 function rng(seed: number) {   // mulberry32
@@ -71,7 +74,7 @@ function icon(cr: any, pix: any, x: number, y: number, size: number) {
 const hex = (c: number[]) => "#" + c.map((v) => Math.round(v * 255).toString(16).padStart(2, "0")).join("")
 
 // ── stained glass ───────────────────────────────────────────────────────────
-// field: the glass of the window; accent: the medallion, its ring, the border.
+// field: the glass of the window; accent: the medallion and its ring.
 // Hues in degrees.
 const GLASS: Record<Level, { field: number, spread: number, fs: number, accent: number, as: number, pale: number, dim?: boolean }> = {
   normal:   { field: 203, spread: 16, fs: 0.86, accent: 27,  as: 0.90, pale: 52 },
@@ -79,8 +82,8 @@ const GLASS: Record<Level, { field: number, spread: number, fs: number, accent: 
   deadline: { field: 353, spread: 9,  fs: 0.92, accent: 41,  as: 0.92, pale: 30 },
   low:      { field: 212, spread: 10, fs: 0.14, accent: 40,  as: 0.30, pale: 50, dim: true },
 }
-const BAND = 11, MED = 29, RING = 8, STEP = 30, GLASS_ICON = 38, GLASS_ALPHA = 0.74
-const GLASS_CX = BAND + 10 + MED + RING
+const BAND = 2, MED = 29, RING = 8, STEP = 30, GLASS_ICON = 38, GLASS_ALPHA = 0.5
+const GLASS_CX = 21 + MED + RING   // the medallion's centre, from the card's left edge
 
 interface Piece { r0: number, r1: number, a0: number, a1: number, rgb: [number, number, number] }
 const fields = new Map<string, Piece[]>()   // a card's pieces, by seed and size
@@ -149,43 +152,9 @@ const stained: Look = {
     }
     cr.save()
     cr.setLineJoin(cairo.LineJoin.ROUND)
-    roundRect(cr, 1, 1, w - 2, h - 2, 16)
-    cr.clipPreserve()
-    cr.setSourceRGBA(0.02, 0.02, 0.03, 0.9)   // the dark surround the border sits in
-    cr.fill()
-
-    // border: small dashes, accent and field by turns, and a glowing roundel in each corner
-    const dash = (x: number, y: number, dw: number, dh: number, i: number) => {
-      const c = i % 2 ? hsv(L.field + 12, L.fs, 0.78) : hsv(L.accent, L.as, 0.95)
-      roundRect(cr, x, y, dw, dh, 1.5)
-      cr.setSourceRGBA(c[0], c[1], c[2], 0.9)
-      cr.fill()
-    }
-    const inset = 24, t = BAND - 6
-    const nx = Math.round((w - 2 * inset) / 24), lx = (w - 2 * inset) / nx
-    for (let i = 0; i < nx; i++) {
-      dash(inset + i * lx + 1.5, 3.5, lx - 3, t, i)
-      dash(inset + i * lx + 1.5, h - 3.5 - t, lx - 3, t, i)
-    }
-    const ny = Math.max(1, Math.round((h - 2 * inset) / 24)), ly = (h - 2 * inset) / ny
-    for (let i = 0; i < ny; i++) {
-      dash(3.5, inset + i * ly + 1.5, t, ly - 3, i)
-      dash(w - 3.5 - t, inset + i * ly + 1.5, t, ly - 3, i)
-    }
-    for (const [x, y] of [[13, 13], [w - 13, 13], [13, h - 13], [w - 13, h - 13]]) {
-      cr.arc(x, y, 7.5, 0, 2 * Math.PI)
-      glow(x, y, 7.5)
-      cr.fill()
-    }
-
-    // the window itself
-    cr.resetClip()
-    roundRect(cr, BAND, BAND, w - 2 * BAND, h - 2 * BAND, 8)
+    // the window itself: glass to the edge, inside one lead line
+    roundRect(cr, BAND, BAND, w - 2 * BAND, h - 2 * BAND, 15)
     cr.clip()
-    cr.setOperator(cairo.Operator.SOURCE)   // cut the surround away so the glass is see-through
-    cr.setSourceRGBA(0, 0, 0, 0)
-    cr.paint()
-    cr.setOperator(cairo.Operator.OVER)
     for (const p of pieces) {
       sector(p)
       cr.setSourceRGBA(p.rgb[0], p.rgb[1], p.rgb[2], GLASS_ALPHA)
@@ -212,7 +181,7 @@ const stained: Look = {
     lead(2.6)
 
     cr.resetClip()
-    roundRect(cr, BAND, BAND, w - 2 * BAND, h - 2 * BAND, 8)
+    roundRect(cr, BAND, BAND, w - 2 * BAND, h - 2 * BAND, 15)
     lead(3)
     icon(cr, art.pix, cx - GLASS_ICON / 2, cy - GLASS_ICON / 2, GLASS_ICON)
     cr.restore()

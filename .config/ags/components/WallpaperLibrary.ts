@@ -115,9 +115,9 @@ export function favouritePaths(): string[] {
 
 // ── Applying ────────────────────────────────────────────────────────────────
 // Stills go through awww (fade/wipe transitions), live wallpapers through
-// mpvpaper. current.set / current-live.set in SWWW_DIR are what the session
+// mpvpaper. current.set / current-live.set in AWWW_DIR are what the session
 // restores at login.
-const SWWW_DIR = GLib.get_home_dir() + "/.config/awww"
+const AWWW_DIR = GLib.get_home_dir() + "/.config/awww"
 const CURRENT_LIVE_FILE = GLib.get_user_runtime_dir() + "/mpvpaper-current"
 // Older AGS builds kept a thumbnail per video here; used as the notification
 // icon when present.
@@ -150,11 +150,11 @@ export async function applyStaticWallpaper(path: string) {
     "--transition-duration", "1.5",
     "--transition-fps", "60"
   ]).then(() => {
-    execAsync(["rm", "-f", `${SWWW_DIR}/current.set`]).catch(() => {})
-    execAsync(["rm", "-f", `${SWWW_DIR}/current-live.set`]).catch(() => {})
-    execAsync(["ln", "-sf", path, `${SWWW_DIR}/current.set`]).catch(() => {})
+    execAsync(["rm", "-f", `${AWWW_DIR}/current.set`]).catch(() => {})
+    execAsync(["rm", "-f", `${AWWW_DIR}/current-live.set`]).catch(() => {})
+    execAsync(["ln", "-sf", path, `${AWWW_DIR}/current.set`]).catch(() => {})
     execAsync([
-      "dunstify", "Wallpaper changed",
+      "notify-send", "Wallpaper changed",
       "-a", "Wallpaper", "-i", path, "-r", "91190", "-t", "2000"
     ]).catch(() => {})
   }).catch(() => {})
@@ -177,23 +177,23 @@ export async function applyLiveWallpaper(path: string) {
     // No monitor info — leave empty and let the caller fall back.
   }
 
-  // Check if swww is running
-  let swwwRunning = false
+  // Check if awww is running
+  let awwwRunning = false
   try {
     await execAsync(["pgrep", "awww-daemon"])
-    swwwRunning = true
+    awwwRunning = true
   } catch {
-    swwwRunning = false
+    awwwRunning = false
   }
 
-  // Set Hyprland background to black (fallback when swww dies)
+  // Set Hyprland background to black (fallback when awww dies)
   await hyprSetOption("misc:background_color", "0x000000").catch(() => {})
   await hyprSetOption("misc:disable_hyprland_logo", true).catch(() => {})
   await hyprSetOption("misc:disable_splash_rendering", true).catch(() => {})
   await hyprSetOption("misc:force_default_wallpaper", -1).catch(() => {})
 
-  if (swwwRunning) {
-    // Fade swww to black
+  if (awwwRunning) {
+    // Fade awww to black
     await execAsync([
       "awww", "clear", "000000",
       "--transition-type", "fade",
@@ -204,7 +204,7 @@ export async function applyLiveWallpaper(path: string) {
     // Wait for fade to complete
     await new Promise(resolve => setTimeout(resolve, 500))
 
-    // Kill swww
+    // Kill awww
     await execAsync(["pkill", "-9", "awww-daemon"]).catch(() => {})
     await new Promise(resolve => setTimeout(resolve, 50))
   }
@@ -247,15 +247,15 @@ export async function applyLiveWallpaper(path: string) {
   }
 
   // Save current live wallpaper
-  execAsync(["rm", "-f", `${SWWW_DIR}/current-live.set`]).catch(() => {})
-  execAsync(["ln", "-sf", path, `${SWWW_DIR}/current-live.set`]).catch(() => {})
+  execAsync(["rm", "-f", `${AWWW_DIR}/current-live.set`]).catch(() => {})
+  execAsync(["ln", "-sf", path, `${AWWW_DIR}/current-live.set`]).catch(() => {})
 
   // Get thumbnail for notification
   const thumbPath = videoThumbPath(path)
   const notifyIcon = GLib.file_test(thumbPath, GLib.FileTest.EXISTS) ? thumbPath : "video-x-generic"
 
   execAsync([
-    "dunstify", "Live wallpaper set",
+    "notify-send", "Live wallpaper set",
     "-a", "Wallpaper", "-i", notifyIcon, "-r", "91190", "-t", "2000"
   ]).catch(() => {})
 }

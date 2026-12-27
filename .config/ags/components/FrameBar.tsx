@@ -16,6 +16,9 @@
 import app from "ags/gtk3/app"
 import { Astal } from "ags/gtk3"
 import Gtk from "gi://Gtk?version=3.0"
+import Gdk from "gi://Gdk?version=3.0"
+import GLib from "gi://GLib"
+import GdkPixbuf from "gi://GdkPixbuf"
 import { rgbaOf } from "../colors"
 import cairo from "cairo"
 import { frameConfig } from "../state"
@@ -119,7 +122,7 @@ function Rail(gdkMonitor: number) {
       application={app}
     >
       <box name="frame-rail-box" vertical widthRequest={px(cfg.rail)}>
-        <label name="frame-rail-logo" label={"\u{f08c7}"} />
+        {railMark()}
         <box vexpand />
         {WorkspaceCompass(true)}
         <box vexpand />
@@ -131,6 +134,27 @@ function Rail(gdkMonitor: number) {
 }
 
 // Every window the FRAME style needs on one monitor.
+// The mark at the head of the rail: Companion's Templar shield
+// (assets/marks/companion.svg, the drawing from the Companion repo), rendered
+// at the screen's own pixel density so it stays sharp. The old glyph is the
+// fallback when the drawing cannot be loaded.
+function railMark(): Gtk.Widget {
+  const file = `${GLib.get_user_config_dir()}/ags/assets/marks/companion.svg`
+  const image = new Gtk.Image({ visible: true, name: "frame-rail-logo" })
+  const load = () => {
+    const k = image.get_scale_factor()
+    const pix = GdkPixbuf.Pixbuf.new_from_file_at_scale(file, -1, px(26) * k, true)
+    image.set_from_surface(Gdk.cairo_surface_create_from_pixbuf(pix, k, null))
+  }
+  try {
+    load()
+    image.connect("notify::scale-factor", () => { try { load() } catch {} })
+    return image
+  } catch {
+    return (<label name="frame-rail-logo" label={"\u{f08c7}"} />) as Gtk.Widget
+  }
+}
+
 export default function FrameBar(gdkMonitor: number): Gtk.Window[] {
   return [
     passThrough(Backdrop(gdkMonitor)),

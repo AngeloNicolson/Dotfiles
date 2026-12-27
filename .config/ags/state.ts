@@ -109,13 +109,34 @@ export { barStyle, frameConfig, shieldConfig, FRAME_DEFAULTS, SHIELD_DEFAULTS }
 // its JSON); the others draw every card that way whatever the theme.
 export const NOTIFY_LOOKS = ["theme", "stained", "kitt"] as const
 export type NotifyLook = typeof NOTIFY_LOOKS[number]
-export interface NotifyConfig { look: NotifyLook, sounds: boolean }
-const NOTIFY_DEFAULTS: NotifyConfig = { look: "theme", sounds: true }
-const [notifyConfig, setNotifyConfigState] = createState<NotifyConfig>({ ...NOTIFY_DEFAULTS, ...uiState.notify })
+// chant: the clip the stained glass look sings for each level, a file name in
+// assets/sounds/ or "system" for the system's own sound (Settings → Herald).
+export const CHANT_LEVELS = ["normal", "reminder", "deadline"] as const
+export type ChantLevel = typeof CHANT_LEVELS[number]
+export const CHANT_NAME = /^(system|[a-z0-9][a-z0-9-]*\.oga)$/   // a bare name: never a path
+// kitt: the same for the K.I.T.T. look ("system" until a clip is picked).
+// size: how large the cards are drawn, as a multiple of the size the screen
+// itself gives them (scale.ts: a fraction of the screen's short side).
+export const NOTIFY_SIZES: [number, string][] = [[0.8, "Small"], [1, "Normal"], [1.25, "Large"], [1.5, "Huge"]]
+export interface NotifyConfig {
+  look: NotifyLook, sounds: boolean, size: number
+  chant: Record<ChantLevel, string>, kitt: Record<ChantLevel, string>
+}
+const NOTIFY_DEFAULTS: NotifyConfig = {
+  look: "theme", sounds: true, size: 1,
+  chant: { normal: "dux-vitae-mortuus.oga", reminder: "regnat-vivus.oga", deadline: "victimae-paschali-laudes.oga" },
+  kitt: { normal: "system", reminder: "system", deadline: "system" },
+}
+const [notifyConfig, setNotifyConfigState] = createState<NotifyConfig>({
+  ...NOTIFY_DEFAULTS, ...uiState.notify,
+  chant: { ...NOTIFY_DEFAULTS.chant, ...uiState.notify?.chant }, kitt: { ...NOTIFY_DEFAULTS.kitt, ...uiState.notify?.kitt },
+})
 export { notifyConfig }
 export function setNotifyConfig(patch: Partial<NotifyConfig>) {
   const next = { ...notifyConfig.get(), ...patch }
   if (!NOTIFY_LOOKS.includes(next.look)) return
+  if (!CHANT_LEVELS.every((l) => CHANT_NAME.test(next.chant?.[l] ?? "") && CHANT_NAME.test(next.kitt?.[l] ?? ""))) return
+  if (!NOTIFY_SIZES.some(([s]) => s === next.size)) return
   uiState.notify = next
   saveUiState()
   setNotifyConfigState(next)

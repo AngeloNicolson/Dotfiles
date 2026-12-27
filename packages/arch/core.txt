@@ -48,9 +48,14 @@ bluez-utils
 awww
 ffmpeg
 
-# Notifications (libnotify: notify-send in scripts; upower: battery events for
-# scripts/batterynotify.sh; psmisc: killall in themes/apply-theme.sh)
+# Notifications (Herald in AGS draws them, through libastal-notifd from
+# libastal-meta; dunst is the fallback while AGS is down; libnotify: notify-send
+# in scripts; sound-theme-freedesktop + pipewire-audio: the level sounds, played
+# with pw-play; upower: battery events for scripts/batterynotify.sh; psmisc:
+# killall in themes/apply-theme.sh)
 dunst
+sound-theme-freedesktop
+pipewire-audio
 libnotify
 upower
 psmisc

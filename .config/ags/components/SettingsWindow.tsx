@@ -34,8 +34,9 @@ import { rgbaOf, LIGHT_FALLBACK } from "../colors"
 import GdkPixbuf from "gi://GdkPixbuf"
 import Wp from "gi://AstalWp"
 import Network from "gi://AstalNetwork"
-import { settingsVisible, setSettingsVisible, settingsPage, setSettingsPage, notifyConfig, setNotifyConfig, type NotifyLook } from "../state"
-import { notifyPaused, setNotifyPaused, setCenterVisible } from "./Notifications"
+import { settingsVisible, setSettingsVisible, settingsPage, setSettingsPage, notifyConfig, setNotifyConfig, CHANT_LEVELS, NOTIFY_SIZES, type ChantLevel, type NotifyLook } from "../state"
+import { notifyPaused, setNotifyPaused, setCenterVisible, chantChoices, levelSound, playSound, cardScale } from "./Notifications"
+import { lookFor, CARD_WIDTH, CARD_HEIGHT } from "../notifyArt"
 import { px } from "../scale"
 import { switchCard, trackFocusCards, markFocusCard, switchRow } from "./glass"
 import { spatialNav, isTyping, ARROWS } from "./vimNav"
@@ -1447,8 +1448,34 @@ function NotificationsPage() {
     for (const [label, args, title, text] of SAMPLES) samples.add(pill(label, false, () => sample(args, title, text)))
     const centre = (<box name="st-pills" halign={Gtk.Align.END} />) as Gtk.Box
     centre.add(pill("Open", false, () => { setSettingsVisible(false); setCenterVisible(true) }))
-    body.add(glassCard("LOOK", kvRow("Cards are drawn as", looks)))
+    // Size: a multiple of what the screen itself gives a card, shown as it comes out here.
+    const sizes = (<box name="st-pills" halign={Gtk.Align.END} />) as Gtk.Box
+    for (const [s, label] of NOTIFY_SIZES) sizes.add(pill(label, cfg.size === s, () => setNotifyConfig({ size: s })))
+    const k = cardScale()
+    const comes = `${Math.round(CARD_WIDTH * k)} \u00d7 ${Math.round(CARD_HEIGHT * k)} on this screen`
+    body.add(glassCard("LOOK", kvRow("Cards are drawn as", looks), kvRow(`Card size (${comes})`, sizes)))
     body.add(glassCard("BEHAVIOUR", row))
+    // The clip the stained glass look sings for each level: step through the
+    // clips in assets/sounds (and the system's sound), and hear the one chosen.
+    const choices = chantChoices()
+    const said = (name: string) => name === "system" ? "System sound" : name.replace(/\.oga$/, "").replace(/-/g, " ")
+    const soundRow = (which: "chant" | "kitt") => (level: ChantLevel) => {
+      const look = lookFor(which === "chant" ? "stained" : "kitt")
+      const at = Math.max(0, choices.indexOf(cfg[which][level]))
+      const step = (by: number) => {
+        const name = choices[(at + by + choices.length) % choices.length]
+        setNotifyConfig({ [which]: { ...cfg[which], [level]: name } })
+        playSound(levelSound(level, look))
+      }
+      const pick = (<box name="st-pills" halign={Gtk.Align.END} />) as Gtk.Box
+      pick.add(pill("\u2039", false, () => step(-1), choices.length > 1, true))
+      pick.add(<label name="st-kv-val" label={said(cfg[which][level])} widthChars={24} xalign={0.5} /> as Gtk.Widget)
+      pick.add(pill("\u203a", false, () => step(1), choices.length > 1, true))
+      pick.add(pill("Play", false, () => playSound(levelSound(level, look))))
+      return kvRow(level[0].toUpperCase() + level.slice(1), pick)
+    }
+    body.add(glassCard("STAINED GLASS SOUNDS", ...CHANT_LEVELS.map(soundRow("chant"))))
+    body.add(glassCard("K.I.T.T. SOUNDS", ...CHANT_LEVELS.map(soundRow("kitt"))))
     body.add(glassCard("TRY IT", kvRow("Send a sample", samples), kvRow("Clerestory (SUPER+U)", centre)))
   })
   let unsubs: (() => void)[] = []

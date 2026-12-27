@@ -77,7 +77,6 @@ export const caps = {
   lightbar: pathExists("/usr/local/bin/omen-lightbar"),   // Omen front light bar switch
   keyboardRgb: hasKeyboardRgb(),     // themed keyboard lighting (themes/keyboard-apply.py backends)
   powerProfiles: hasCmd("powerprofilesctl"),
-  dunst: hasCmd("dunstctl"),
   plansync: hasCmd("plansync"),
   mpv: hasCmd("mpv"),
 }

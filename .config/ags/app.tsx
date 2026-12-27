@@ -7,6 +7,7 @@ import {
   barStyle, setBarStyle, BAR_STYLES, frameConfig, type BarStyle,
   shieldPanel, setShieldPanel, togglePlanner, galaxyVisible,
   notifyConfig, setNotifyConfig, NOTIFY_LOOKS,
+  CHANT_LEVELS, NOTIFY_SIZES,
 } from "./state"
 import { initTheme, reapplyCss } from "./theme"
 import GLib from "gi://GLib"
@@ -25,7 +26,7 @@ import PeriodicTableWindow from "./components/PeriodicTableWindow"
 import BreakPopupWindow from "./components/BreakPopupWindow"
 import NotificationsWindow, {
   startNotifications, notifyPaused, setNotifyPaused, closeNewest, closeAll, historyText, historyPop, toggleCenter,
-  listJson, invokeAction, forgetMatching, followNewest,
+  listJson, invokeAction, forgetMatching, followNewest, chantChoices,
 } from "./components/Notifications"
 import NotificationCenterWindow from "./components/NotificationCenter"
 import WorkspaceOsdWindow from "./components/WorkspaceOsd"
@@ -129,6 +130,21 @@ const commands: Record<string, (args: string[]) => string> = {
     if (arg && !["on", "off"].includes(arg)) return "usage: notify-sounds [on|off]"
     if (arg) setNotifyConfig({ sounds: arg === "on" })
     return `notification sounds ${notifyConfig.get().sounds ? "on" : "off"}`
+  },
+  // The clip a look plays for a level: notify-chant reminder regnat-vivus.oga (stained glass),
+  // notify-kitt deadline kitt-scanner-3.oga (K.I.T.T.). "system" is the system's own sound.
+  ...Object.fromEntries((["chant", "kitt"] as const).map((which) => [`notify-${which}`, ([level, name]: string[]) => {
+    if (level && !CHANT_LEVELS.includes(level as any)) return `usage: notify-${which} [${CHANT_LEVELS.join("|")}] [${chantChoices().join("|")}]`
+    if (level && name) {
+      if (!chantChoices().includes(name)) return `no such clip: ${name} (${chantChoices().join(", ")})`
+      setNotifyConfig({ [which]: { ...notifyConfig.get()[which], [level]: name } })
+    }
+    return JSON.stringify(notifyConfig.get()[which])
+  }])),
+  // How large the cards are, as a multiple of the screen's own size for them: notify-size 1.25
+  "notify-size": ([s]) => {
+    if (s) setNotifyConfig({ size: Number(s) })
+    return `card size: ${notifyConfig.get().size} (${NOTIFY_SIZES.map(([n, label]) => `${n} ${label}`).join(", ")})`
   },
   "notify-list": () => listJson(),
   "notify-invoke": ([action]) => (!action ? "usage: notify-invoke <action>" : invokeAction(action) ? "invoked" : "no card has that action"),

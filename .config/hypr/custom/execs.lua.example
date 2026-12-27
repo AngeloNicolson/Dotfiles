@@ -30,8 +30,4 @@ hl.on("hyprland.start", function()
   -- hl.exec_cmd("otd-daemon")
   -- hl.exec_cmd("sleep 2 && ~/.config/hypr/scripts/tablet_map_focused.sh")
   -- hl.exec_cmd("~/.config/hypr/scripts/tablet_event_listener.sh")
-
-  -- Multi-monitor focus workaround: focus + warp the cursor to a window that
-  -- opens on an empty workspace of another monitor.
-  -- hl.exec_cmd("~/.config/hypr/scripts/autofocus_new_window.sh")
 end)
