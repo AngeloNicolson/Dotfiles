@@ -10,6 +10,8 @@
 # Modules: packages symlinks scripts templates dirs services ags theme nvim tmux
 #          shell wallpapers hostconfig firefox ollama printing update doctor lock
 #          fonts — download the theme fonts (Unifraktur, Anurati) when missing
+#          safesearch — asks "Are you Christian?"; on Y blocks porn sites and forces
+#                       safe search (system/safe-search.sh, sudo)
 #          livewall — build and install the live wallpaper renderer (not in a full install)
 #          omen (alias: keyboard-rgb) — HP Omen Max 16 machine profile
 #          (The tablet component only installs packages; no module of its own.)
@@ -828,6 +830,44 @@ open(sys.argv[3], "wb").write(z.read(name))' "$tmp/got" "$file" "$tmp/font" 2>/d
     return 0
 }
 
+# safesearch: block porn sites and force safe search for every browser, through
+# /etc/hosts (system/safe-search.sh; needs sudo). Part of a full install, and
+# safe to run again: each run fetches the current site list.
+# Undo: sudo system/safe-search.sh remove
+mod_safesearch() {
+    header "Porn block + safe search"
+
+    local script="$DOTFILES_DIR/system/safe-search.sh"
+    if [[ ! -x "$script" ]]; then
+        warn "system/safe-search.sh not found in the dotfiles"
+        return 1
+    fi
+    if ! command -v curl &>/dev/null; then
+        warn "curl not found — install it, then re-run: ./install.sh safesearch"
+        return 1
+    fi
+    # Asked every time; nothing is changed without a Y. Non-interactive runs
+    # (--yes) take the answer from OPT_CHRISTIAN=y, else skip.
+    local answer
+    if [[ "$ASSUME_YES" == "1" ]]; then
+        answer="${OPT_CHRISTIAN:-n}"
+    else
+        answer=$(ask_yn "Are you Christian?" n)
+    fi
+    if [[ "$answer" != [Yy] ]]; then
+        info "Skipped — nothing changed. To apply later: ./install.sh safesearch"
+        return 0
+    fi
+
+    info "Writing the block list to /etc/hosts (sudo)..."
+    if run sudo "$script" apply; then
+        [[ "$DRY_RUN" == "1" ]] || success "Porn sites blocked and safe search forced (restart browsers)"
+    else
+        error "could not apply — run: sudo $script apply"
+        return 1
+    fi
+}
+
 # livewall: the live wallpaper renderer (livewall/ in this repo, C++/GLES).
 # Built out of the tree and installed to ~/.local, where wallpaperdaemon.sh and
 # AGS look for it. Not part of a full install: run ./install.sh livewall.
@@ -1608,6 +1648,7 @@ run_module() {
         theme)     mod_theme ;;
         livewall)  mod_livewall ;;
         fonts)     mod_fonts ;;
+        safesearch) mod_safesearch ;;
         firefox)   mod_firefox ;;
         ollama)    mod_ollama ;;
         printing)  mod_printing ;;
@@ -1688,7 +1729,7 @@ if [[ $# -eq 0 ]]; then
     # omen (machine profile) runs before theme: the theme's first apply paints the keyboard.
     CORE_MODULES=(packages symlinks scripts templates dirs wallpapers services)
     is_omen && CORE_MODULES+=(omen)
-    CORE_MODULES+=(ags theme fonts shell hostconfig)
+    CORE_MODULES+=(ags theme fonts shell hostconfig safesearch)
     OPTIONAL_MODULES=()
 
     chosen neovim  && OPTIONAL_MODULES+=(nvim)
