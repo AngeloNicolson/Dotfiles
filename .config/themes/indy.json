@@ -1,6 +1,7 @@
 {
   "name": "indy",
   "displayName": "Indiana Jones",
+  "shelved": true,
   "colors": {
     "bg": "#1a120b",
     "bg_dark": "#120c07",

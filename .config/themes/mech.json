@@ -1,6 +1,7 @@
 {
   "name": "mech",
   "displayName": "Mech",
+  "shelved": true,
   "colors": {
     "bg": "#1d1f20",
     "bg_dark": "#1d2021",
