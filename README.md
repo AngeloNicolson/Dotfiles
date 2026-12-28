@@ -94,6 +94,8 @@ no lock before sleep); `hypridle` only starts if installed.
 | `omen` | HP Omen Max 16 only (machine profile, alias `keyboard-rgb`): omen-rgb tool, udev rules (RGB access, keyboard / Bluetooth / webcam autosuspend off, Wi-Fi D3cold), EC keyboard-backlight switch (script + boot service + resume hook + acpi_call autoload), light bar, Wi-Fi resume fix |
 | `ags` | Runs `npm install`, clears compiled bundle |
 | `theme` | Applies the default theme (mech) via `ags request theme` when AGS is running, plus dunst via `apply-theme.sh` |
+| `fonts` | Downloads the fonts the Templar theme draws with into `~/.local/share/fonts` when missing: UnifrakturMaguntia and UnifrakturCook (blackletter, Open Font Licence) and Anurati (the wallpaper clock's day name; free for personal use only). None is kept in this repo |
+| `livewall` | Builds the live wallpaper renderer in `livewall/` (C++/GLES; needs cmake, wayland-protocols, libpng) and installs it to `~/.local`. Not part of a full install: run `./install.sh livewall`; `update` rebuilds it when `livewall/` changed and it is already installed |
 | `wallpapers` | Downloads wallpapers from the `wallpapers-v1` GitHub release (skips existing); generates a default if none |
 | `nvim` | `Lazy! restore` — installs the exact plugin versions in `lazy-lock.json` |
 | `tmux` | Clones tpm and installs tmux plugins |

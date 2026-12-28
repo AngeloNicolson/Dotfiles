@@ -9,6 +9,8 @@
 #   update       = git pull, then re-run only the modules whose inputs changed
 # Modules: packages symlinks scripts templates dirs services ags theme nvim tmux
 #          shell wallpapers hostconfig firefox ollama printing update doctor lock
+#          fonts — download the theme fonts (Unifraktur, Anurati) when missing
+#          livewall — build and install the live wallpaper renderer (not in a full install)
 #          omen (alias: keyboard-rgb) — HP Omen Max 16 machine profile
 #          (The tablet component only installs packages; no module of its own.)
 
@@ -769,6 +771,94 @@ mod_ags() {
     success "Compiled bundle cleared"
 }
 
+# Fonts the Templar theme draws with, fetched into ~/.local/share/fonts when
+# missing (none is kept in this repo). Without them AGS still runs: the
+# wallpaper clock draws its own letters and the cards use the default face.
+#   UnifrakturMaguntia, UnifrakturCook  blackletter, SIL Open Font Licence (google/fonts)
+#   Anurati                             the wallpaper clock's day name; free for
+#                                       personal use only (Emmeran Richard), from a mirror
+FONTS=(
+    # family | file kept | where from | the page it is linked from, if the site asks for one
+    "UnifrakturMaguntia|UnifrakturMaguntia.ttf|https://github.com/google/fonts/raw/main/ofl/unifrakturmaguntia/UnifrakturMaguntia-Book.ttf"
+    "UnifrakturCook|UnifrakturCook-Bold.ttf|https://github.com/google/fonts/raw/main/ofl/unifrakturcook/UnifrakturCook-Bold.ttf"
+    "Anurati|Anurati-Regular.otf|https://font.download/dl/font/anurati.zip|https://font.download/font/anurati"
+)
+mod_fonts() {
+    header "Fonts"
+
+    local dir="$HOME/.local/share/fonts" entry family file url from tmp got=0
+    if ! command -v curl &>/dev/null || ! command -v fc-scan &>/dev/null; then
+        warn "curl or fontconfig not found — install them, then re-run: ./install.sh fonts"
+        return 0
+    fi
+    for entry in "${FONTS[@]}"; do
+        IFS='|' read -r family file url from <<<"$entry"
+        if fc-list : family 2>/dev/null | grep -qix "$family"; then
+            skip "$family already installed"
+            continue
+        fi
+        if [[ "$DRY_RUN" == "1" ]]; then
+            info "(dry-run) would download $family to $dir/$file"
+            continue
+        fi
+        tmp="$(mktemp -d)"
+        if ! curl -fsSL -m 60 -A "Mozilla/5.0 (X11; Linux x86_64; rv:130.0) Gecko/20100101 Firefox/130.0" ${from:+-e "$from"} -o "$tmp/got" "$url"; then
+            warn "$family: download failed ($url)"
+            rm -rf "$tmp"; continue
+        fi
+        if [[ "$url" == *.zip ]]; then   # the font is the one file wanted out of the archive
+            python3 -I -c 'import sys, zipfile
+z = zipfile.ZipFile(sys.argv[1])
+name = next((n for n in z.namelist() if n.rsplit("/", 1)[-1] == sys.argv[2]), None)
+if not name: sys.exit(1)
+open(sys.argv[3], "wb").write(z.read(name))' "$tmp/got" "$file" "$tmp/font" 2>/dev/null \
+                || { warn "$family: $file not in the archive"; rm -rf "$tmp"; continue; }
+        else
+            mv "$tmp/got" "$tmp/font"
+        fi
+        # keep it only if fontconfig reads it as the family asked for
+        if fc-scan --format '%{family}\n' "$tmp/font" 2>/dev/null | grep -qi "^$family"; then
+            mkdir -p "$dir" && install -m 644 "$tmp/font" "$dir/$file" && success "$family installed" && got=1
+        else
+            warn "$family: what came back is not that font; left out"
+        fi
+        rm -rf "$tmp"
+    done
+    [[ "$got" == "1" ]] && { fc-cache -f "$dir" 2>/dev/null; info "Restart AGS to use the new fonts"; }
+    return 0
+}
+
+# livewall: the live wallpaper renderer (livewall/ in this repo, C++/GLES).
+# Built out of the tree and installed to ~/.local, where wallpaperdaemon.sh and
+# AGS look for it. Not part of a full install: run ./install.sh livewall.
+mod_livewall() {
+    header "livewall"
+
+    local src="$DOTFILES_DIR/livewall" build="${XDG_CACHE_HOME:-$HOME/.cache}/livewall-build"
+    if [[ ! -f "$src/CMakeLists.txt" ]]; then
+        warn "livewall/ not found in the dotfiles"
+        return 0
+    fi
+    local tool
+    for tool in cmake pkg-config wayland-scanner; do
+        if ! command -v "$tool" &>/dev/null; then
+            warn "$tool not found — install it (cmake, pkgconf, wayland, wayland-protocols, libpng, mesa), then re-run: ./install.sh livewall"
+            return 0
+        fi
+    done
+    if [[ "$DRY_RUN" == "1" ]]; then
+        info "(dry-run) would build $src in $build and install to ~/.local"
+        return 0
+    fi
+    if cmake -S "$src" -B "$build" -DCMAKE_INSTALL_PREFIX="$HOME/.local" >/dev/null \
+        && cmake --build "$build" -j >/dev/null \
+        && cmake --install "$build" >/dev/null; then
+        success "livewall built and installed to ~/.local/bin (a running one keeps the old build until restarted)"
+    else
+        error "livewall did not build — run: cmake -S $src -B $build && cmake --build $build"
+    fi
+}
+
 mod_theme() {
     header "Theme"
 
@@ -1202,6 +1292,7 @@ update_followups() {
     touched '^install\.sh$|^\.config/systemd/'                   && mods+=(services)
     is_omen && touched '^system/'                                && mods+=(omen)
     touched '^\.config/ags/'                                     && mods+=(ags)
+    command -v livewall &>/dev/null && touched '^livewall/'       && mods+=(livewall)
     chosen neovim && touched '^\.config/nvim/lazy-lock\.json$'   && mods+=(nvim)
     chosen firefox && touched '^\.mozilla/'                      && mods+=(firefox)
     mods+=(doctor)
@@ -1515,6 +1606,8 @@ run_module() {
         services)  mod_services ;;
         ags)       mod_ags ;;
         theme)     mod_theme ;;
+        livewall)  mod_livewall ;;
+        fonts)     mod_fonts ;;
         firefox)   mod_firefox ;;
         ollama)    mod_ollama ;;
         printing)  mod_printing ;;
@@ -1595,7 +1688,7 @@ if [[ $# -eq 0 ]]; then
     # omen (machine profile) runs before theme: the theme's first apply paints the keyboard.
     CORE_MODULES=(packages symlinks scripts templates dirs wallpapers services)
     is_omen && CORE_MODULES+=(omen)
-    CORE_MODULES+=(ags theme shell hostconfig)
+    CORE_MODULES+=(ags theme fonts shell hostconfig)
     OPTIONAL_MODULES=()
 
     chosen neovim  && OPTIONAL_MODULES+=(nvim)
