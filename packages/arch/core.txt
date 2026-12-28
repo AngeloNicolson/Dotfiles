@@ -48,6 +48,24 @@ bluez-utils
 awww
 ffmpeg
 
+# Live wallpaper (livewall/, built by `./install.sh livewall`): compiler and
+# build tools, the Wayland protocol files it generates code from, libpng for
+# the scene pictures, libglvnd for EGL and GLES. ffmpeg above also serves
+# livewall-import.
+cmake
+gcc
+make
+pkgconf
+wayland
+wayland-protocols
+libpng
+libglvnd
+
+# `./install.sh fonts`: curl fetches the theme fonts, fontconfig checks and
+# registers them (python, above, unpacks the one that comes as an archive)
+curl
+fontconfig
+
 # Notifications (Herald in AGS draws them, through libastal-notifd from
 # libastal-meta; dunst is the fallback while AGS is down; libnotify: notify-send
 # in scripts; sound-theme-freedesktop + pipewire-audio: the level sounds, played
