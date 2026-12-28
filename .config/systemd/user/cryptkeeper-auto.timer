@@ -1,0 +1,9 @@
+[Unit]
+Description=Back up to the encrypted drive a few minutes after login and every hour after
+
+[Timer]
+OnStartupSec=3min
+OnUnitActiveSec=1h
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,79 @@
+#!/bin/sh
+# Keep the encrypted drive's copies current without being asked.
+#
+#   cryptkeeper-auto            sync if the drive is open and anything is behind; say so in a notification
+#   cryptkeeper-auto --plugged  the drive has just been plugged in: say it wants unlocking
+#
+# Only what stands in ~/cold-storage is kept this way: one link there for each private repo or folder
+# that is on no other machine (ln -s ~/projects/personal/ink ~/cold-storage/). Something linked there
+# that cryptkeeper does not keep yet is adopted first. Everything else cryptkeeper keeps waits for a
+# `cryptkeeper sync` by hand.
+#
+# Run by cryptkeeper-auto.timer a few minutes after login and every hour after, and by the drive's
+# mount the moment it is unlocked. Does nothing, and costs a few seconds, when the drive is not
+# plugged in, is still locked, or holds everything already. The drive is never unlocked from here:
+# its passphrase is typed by hand (`cryptkeeper unlock`).
+set -u
+PATH=$HOME/.local/bin:/usr/local/bin:/usr/bin
+conf=${XDG_CONFIG_HOME:-$HOME/.config}/cryptkeeper/keeper.conf
+label=$(sed -n 's/^label[[:space:]]\{1,\}//p' "$conf" 2>/dev/null | head -n 1)
+mount=/run/media/$(id -un)/${label:-CRYPT}
+
+if [ "${1:-}" = "--plugged" ]; then
+    mountpoint -q "$mount" ||
+        notify-send -a Cryptkeeper "The encrypted drive is plugged in" "Unlock it and what is behind is copied: cryptkeeper unlock" 2>/dev/null
+    exit 0
+fi
+mountpoint -q "$mount" || { echo "the drive is not open ($mount): nothing done"; exit 0; }
+
+cold=${COLD_STORAGE:-$HOME/cold-storage}
+# each thing in the folder, by the name cryptkeeper keeps it under (keeper.conf: "repo NAME PATH")
+names=
+for entry in "$cold"/*; do
+    [ -e "$entry" ] || continue
+    real=$(readlink -f "$entry")
+    name=
+    while read -r kind n path; do
+        case $kind in repo | folder) ;; *) continue ;; esac
+        case $path in "~/"*) path=$HOME/${path#"~/"} ;; esac
+        if [ "$(readlink -f "$path" 2>/dev/null)" = "$real" ]; then
+            name=$n
+            break
+        fi
+    done < "$conf"
+    if [ -z "$name" ]; then
+        name=$(basename "$entry")
+        if cryptkeeper adopt "$real" --name "$name" > /dev/null 2>&1; then
+            echo "adopted $name ($real)"
+        else
+            echo "could not adopt $real: left out"
+            continue
+        fi
+    fi
+    names="$names $name"
+done
+[ -n "$names" ] || { echo "nothing stands in $cold: nothing done"; exit 0; }
+
+# shellcheck disable=SC2086  # the names are words, one each
+status=$(cryptkeeper status $names 2>&1) || { echo "$status" | tail -n 3; exit 1; }
+# "+" is commits or files not on the drive; "~" is uncommitted work only, which is saved again quietly
+new=$(printf '%s\n' "$status" | grep -c '^  + ')
+wip=$(printf '%s\n' "$status" | grep -c '^  ~ ')
+if [ "$new" -eq 0 ] && [ "$wip" -eq 0 ]; then
+    echo "everything in $cold is on the drive"
+    exit 0
+fi
+
+# shellcheck disable=SC2086
+out=$(cryptkeeper sync $names 2>&1)
+code=$?
+last=$(printf '%s\n' "$out" | grep -E '[0-9]+ kept, [0-9]+ failed' | tail -n 1)
+echo "${last:-$out}"
+failed=$(printf '%s\n' "$last" | sed -n 's/.* \([0-9][0-9]*\) failed.*/\1/p')
+if [ "$code" -ne 0 ] || [ "${failed:-1}" -ne 0 ]; then
+    notify-send -a Cryptkeeper -u critical "Backup to the drive failed" "${last:-cryptkeeper sync stopped}. See: cryptkeeper status" 2>/dev/null
+    exit 1
+fi
+# Uncommitted work alone is saved every hour: no notification for that.
+[ "$new" -gt 0 ] && notify-send -a Cryptkeeper "Backed up to the drive" "$new behind were copied. ${last%%.*}." 2>/dev/null
+exit 0

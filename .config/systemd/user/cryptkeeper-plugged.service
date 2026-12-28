@@ -1,0 +1,10 @@
+[Unit]
+Description=Say that the encrypted drive is plugged in and wants unlocking (cryptkeeper-auto --plugged)
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/cryptkeeper-auto --plugged
+
+[Install]
+# the drive's encrypted partition, by its UUID (keeper.conf: device)
+WantedBy=dev-disk-by\x2duuid-fcd0c815\x2d3a48\x2d4503\x2d8556\x2df5700eccfce7.device

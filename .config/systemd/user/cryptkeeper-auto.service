@@ -1,0 +1,17 @@
+[Unit]
+Description=Copy what is behind in ~/cold-storage to the encrypted drive, if it is open (cryptkeeper-auto)
+Documentation=file://%h/.local/bin/cryptkeeper-auto
+# Started by the timer, and by the drive's mount the moment it is unlocked.
+After=run-media-%u-CRYPT.mount
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/cryptkeeper-auto
+# Background chore: never competes with the session for CPU or disk.
+Nice=19
+CPUSchedulingPolicy=idle
+IOSchedulingClass=idle
+TimeoutStartSec=3h
+
+[Install]
+WantedBy=run-media-%u-CRYPT.mount
