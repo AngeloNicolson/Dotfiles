@@ -2,7 +2,7 @@
 // remove_device) and its property setters (powered, discoverable, pairable,
 // trusted) are synchronous D-Bus round-trips, and BlueZ can sit on them for
 // seconds (powering off with a headset attached, forgetting a device that is
-// mid-connect) — long enough to freeze the whole shell. Everything here goes
+// mid-connect) - long enough to freeze the whole shell. Everything here goes
 // through Gio.DBusConnection.call() and resolves on the main loop instead.
 // The Astal objects still pick up the result via PropertiesChanged, so the
 // existing notify:: hooks keep working.

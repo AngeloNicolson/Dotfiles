@@ -14,6 +14,6 @@ device="$(backlight_device)"
 if [ -n "$device" ]; then
     brightnessctl -d "$device" set "${percent}%"
 else
-    # No backlight device (e.g. desktop with an external monitor) — nothing to do.
+    # No backlight device (e.g. desktop with an external monitor) - nothing to do.
     exit 0
 fi

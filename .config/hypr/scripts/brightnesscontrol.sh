@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Brightness keys (keybindings.lua): brightnesscontrol.sh i|d  — ±5 % on the
+# Brightness keys (keybindings.lua): brightnesscontrol.sh i|d  - ±5 % on the
 # panel backlight picked by backlight-device.sh (never brightnessctl's default).
 . "$(dirname "$0")/backlight-device.sh"
 

@@ -1,5 +1,5 @@
 #!/bin/bash
-# wifi-resume-fix — bring the Wi-Fi card back when it does not survive suspend.
+# wifi-resume-fix - bring the Wi-Fi card back when it does not survive suspend.
 #
 # Seen 2026-11-28 on the Omen Max 16 (Intel card, iwlwifi/iwlmld): after s2idle
 # the PCIe link to the card stayed down, every register read 0xFFFFFFFF and

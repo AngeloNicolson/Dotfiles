@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# dpms.sh on|off [MONITOR] — DPMS toggle that works under both the Lua config
+# dpms.sh on|off [MONITOR] - DPMS toggle that works under both the Lua config
 # (hl.dsp.dpms) and the legacy hyprlang one (hyprctl dispatch dpms ...).
 # Used by hypridle.conf, whose on-timeout/on-resume lines can't pick per-session.
 . "$(dirname "$0")/hypr-compat.sh"

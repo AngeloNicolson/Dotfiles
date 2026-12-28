@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Lock the session with whichever locker is installed. The lock screen is an
 # optional component of the install (hyprlock), so this is a no-op when none is
-# present — callers (lid close, power key) still suspend fine without it.
+# present - callers (lid close, power key) still suspend fine without it.
 #
 # While locked the keyboard runs the K.I.T.T. scanner (kitt, needs omen-rgb);
-# it is stopped — and the static layout restored — the moment the locker exits.
+# it is stopped - and the static layout restored - the moment the locker exits.
 # Hyprland sits in the "locked" submap (keybindings.lua) meanwhile, which
 # swallows Space: it starts the scanner's password-entry mode (keypad lit) and
 # would otherwise be typed into the password. kitt (--submap locked) resets the

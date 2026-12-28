@@ -46,7 +46,7 @@ function getMusicFiles(themeName: string, subdir: string): string[] {
   return listDir(dir).filter((n) => /\.(mp3|ogg|flac|wav)$/.test(n)).map((n) => `${dir}/${n}`)
 }
 
-// mpv JSON IPC: one connection per mpv instance, written to directly — a fade
+// mpv JSON IPC: one connection per mpv instance, written to directly - a fade
 // is up to 40 commands in 2 s, too many for a shell + socat each. mpv answers
 // every command and broadcasts events, so replies are drained and dropped
 // (unread, they would fill the socket and block mpv).
@@ -258,7 +258,7 @@ function drawProgressRing(w: Gtk.Widget, cr: any, width: number, height: number)
   const totalMin = total > 0 ? Math.ceil(total / 60) : workMinutes.get()
   const minutesRem = total > 0 ? Math.ceil(remaining / 60) : totalMin
 
-  // Overflow ring (red, thin outer edge) — for timers > 60 min
+  // Overflow ring (red, thin outer edge) - for timers > 60 min
   const edge = Math.min(cx, cy) - 2
   const overflowTotal = Math.min(Math.max(0, totalMin - 60), 60)
   const overflowR1 = edge
@@ -268,14 +268,14 @@ function drawProgressRing(w: Gtk.Widget, cr: any, width: number, height: number)
     drawRingSegments(cr, cx, cy, overflowR1, overflowR2, overflowLit, C.overflow, C.dim, overflowTotal)
   }
 
-  // Minutes ring (yellow) — 1 segment per minute, max 60
+  // Minutes ring (yellow) - 1 segment per minute, max 60
   const mr1 = overflowR2 - 1
   const mr2 = mr1 - 16
   const mainLit = Math.min(minutesRem, 60)
   const mainTotal = Math.min(totalMin, 60)
   drawRingSegments(cr, cx, cy, mr1, mr2, mainLit, C.work, C.dim, mainTotal)
 
-  // Seconds ring (white) — ticks down each second within the minute
+  // Seconds ring (white) - ticks down each second within the minute
   const sr1 = mr2 - 3
   const sr2 = sr1 - 12
   const secondSegs = total > 0
@@ -337,7 +337,7 @@ function onTimerComplete() {
       const next = currentBlock.get() + 1
       setCurrentBlock(next)
       if (next >= totalBlocks.get()) {
-        // All blocks complete — go idle, fade out
+        // All blocks complete - go idle, fade out
         setPhase("idle")
         setSecondsRemaining(0)
         setTotalSeconds(0)
@@ -359,7 +359,7 @@ function onTimerComplete() {
         })
       })
     } else {
-      // Session done — go idle, fade out
+      // Session done - go idle, fade out
       setPhase("idle")
       setSecondsRemaining(0)
       setTotalSeconds(0)
@@ -370,7 +370,7 @@ function onTimerComplete() {
   }
 }
 
-// Timer tick — decrements every second when running
+// Timer tick - decrements every second when running
 GLib.timeout_add(GLib.PRIORITY_DEFAULT, 1000, () => {
   if (running.get()) {
     const rem = secondsRemaining.get()
@@ -496,7 +496,7 @@ export default function Pomodoro() {
           </button>
         </box>
 
-        {/* Study block dots — click to set total, completed blocks fade out during session */}
+        {/* Study block dots - click to set total, completed blocks fade out during session */}
         <box
           name="pomo-blocks-row"
           visible={studyBlockMode} noShowAll

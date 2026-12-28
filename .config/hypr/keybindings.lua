@@ -8,10 +8,10 @@ local mainMod = "SUPER" -- windows key
 local dsp = hl.dsp
 
 -- Modifier rules:
---   SUPER                — focus & navigate (workspaces, windows, desktop UI)
---   SUPER + SHIFT        — move & send (push windows to workspaces/positions)
---   SUPER + CTRL         — window properties (resize, float, pin, fullscreen, kill, layout)
---   RIGHT ALT / MOD5     — app launching & standard shortcuts (Tab, F4)
+--   SUPER                - focus & navigate (workspaces, windows, desktop UI)
+--   SUPER + SHIFT        - move & send (push windows to workspaces/positions)
+--   SUPER + CTRL         - window properties (resize, float, pin, fullscreen, kill, layout)
+--   RIGHT ALT / MOD5     - app launching & standard shortcuts (Tab, F4)
 
 local function bind(mods, key, dispatcher, opts)
   local keys = (mods ~= "" and (mods .. " + ") or "") .. key
@@ -110,7 +110,7 @@ bind("",                  "print", dsp.exec_cmd("~/.config/hypr/scripts/screensh
 
 bind("MOD5", "Return", dsp.exec_cmd("foot"))
 bind("MOD5", "F",      dsp.exec_cmd("firefox"))
--- Right-Alt+B — Zen on the browser overlay. rules.lua routes the window to
+-- Right-Alt+B - Zen on the browser overlay. rules.lua routes the window to
 -- special:browser; zen-overlay starts it only if it isn't already running and
 -- then reveals the overlay. SUPER+B remains the plain show/hide toggle.
 -- (qutebrowser is still reachable through the Right-Alt+W profile chord.)
@@ -118,7 +118,7 @@ bind("MOD5", "B",      dsp.exec_cmd("$HOME/.local/bin/zen-overlay"))
 bind("MOD5", "E",      dsp.exec_cmd("nemo"))  -- optional app, not in the package lists (pacman -S nemo)
 bind("MOD5", "A",      dsp.exec_cmd("$HOME/.local/bin/armorpaint"))
 
--- Browser profiles — leader chord: Right-Alt+W, then w=work / p=personal / d=dev
+-- Browser profiles - leader chord: Right-Alt+W, then w=work / p=personal / d=dev
 -- (qutebrowser is an optional app, not in the package lists: pacman -S qutebrowser)
 bind("MOD5", "W", dsp.submap("browser"))
 hl.define_submap("browser", function()
@@ -151,7 +151,7 @@ bind("MOD5", "F4", dsp.exec_cmd("hyprctl kill"))
 
 -- ── Hardware & System ────────────────────────────────────────────────────────
 
--- Blur cycle (light → default → heavy) — "transparency button"
+-- Blur cycle (light → default → heavy) - "transparency button"
 bind("", "XF86Calculator", lib.cycle_blur)
 
 -- Rotate the external monitor (auto-detected, first non-laptop output) landscape <-> portrait
@@ -170,7 +170,7 @@ bind("", "XF86PowerOff", dsp.exec_cmd("systemctl suspend"), { locked = true })
 
 -- Lock screen: scripts/lock.sh enters this submap for as long as hyprlock runs
 -- and resets it when the locker exits. Space is swallowed here (locked = true so
--- it fires under the session lock) — it is the "press Space to start" key for
+-- it fires under the session lock) - it is the "press Space to start" key for
 -- the keyboard scanner's password-entry mode and must not land in hyprlock's
 -- password field. Every other key passes through to hyprlock as normal. kitt
 -- resets this submap once entry mode starts (so only the first Space is eaten)

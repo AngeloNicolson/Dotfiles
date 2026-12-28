@@ -4,13 +4,13 @@
 # logind's default (HandleLidSwitch=suspend) puts the laptop into s2idle on
 # every lid close with no external screen. Suspend is manual only here (power
 # key, power menu, `systemctl suspend`); a lid close just locks and blanks the
-# panel — see lid-switch.sh. A block inhibitor does that without touching
+# panel - see lid-switch.sh. A block inhibitor does that without touching
 # /etc: an active session may take handle-lid-switch without a password.
 #
 # The power key is taken the same way: Hyprland binds XF86PowerOff to
 # `systemctl suspend` (keybindings.lua), and without this logind's default
 # HandlePowerKey=poweroff would also fire on the same press. The lid part is
-# unchanged by adding it — each --what is an independent inhibitor.
+# unchanged by adding it - each --what is an independent inhibitor.
 #
 # The inhibitor lives exactly as long as this Hyprland instance, so the greeter
 # and TTYs keep logind's own behaviour and a re-login does not stack a second

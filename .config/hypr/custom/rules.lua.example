@@ -18,7 +18,7 @@
 -- ── Workspace → monitor bindings ─────────────────────────────────────────────
 -- Pin workspaces to monitors so they survive hotplug. Use your real monitor
 -- names (run `hyprctl monitors -j | jq -r '.[].name'`). Omit on a single-monitor
--- machine — everything defaults to the one screen. (The AGS display arranger,
+-- machine - everything defaults to the one screen. (The AGS display arranger,
 -- SUPER+SHIFT+P, writes the same kind of rules to custom/displays.lua.)
 -- hl.workspace_rule({ workspace = "1", monitor = "eDP-1", default = true })
 -- hl.workspace_rule({ workspace = "2", monitor = "eDP-1" })
@@ -26,6 +26,6 @@
 
 -- Special (overlay) workspaces are declared in the tracked rules.lua without a
 -- monitor. To keep one on a particular screen, re-declare it here with the
--- same gaps plus a monitor key — the later rule wins:
+-- same gaps plus a monitor key - the later rule wins:
 -- hl.workspace_rule({ workspace = "special:browser",  gaps_in = 24, gaps_out = 64, monitor = "DP-2" })
 -- hl.workspace_rule({ workspace = "special:document", gaps_in = 24, gaps_out = 64, monitor = "DP-2" })

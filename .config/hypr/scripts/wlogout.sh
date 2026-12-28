@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 #
-# Dynamic wlogout launcher — from 43PR/dotfiles (MIT, see ~/.config/wlogout/LICENSE-43PR).
+# Dynamic wlogout launcher - from 43PR/dotfiles (MIT, see ~/.config/wlogout/LICENSE-43PR).
 #
-# Replicates the author's look — one button per row, 20px spacing,
-# right-anchored column — but computes the L/R/T/B margins from the
+# Replicates the author's look - one button per row, 20px spacing,
+# right-anchored column - but computes the L/R/T/B margins from the
 # focused monitor at launch time, so the menu auto-arranges on any
 # display size instead of using hardcoded ultrawide margins.
 #

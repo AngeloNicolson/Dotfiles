@@ -32,7 +32,7 @@ function updateState() {
   setPendingChangeRequests(pendingCRs)
 }
 
-// Start daemon subprocess — outputs JSON lines. Only spawned when the plansync
+// Start daemon subprocess - outputs JSON lines. Only spawned when the plansync
 // binary exists on this machine; everything downstream just sees "no peers".
 export const syncDaemon = caps.plansync ? createSubprocess(
   { type: "starting" } as SyncEvent,
@@ -82,14 +82,14 @@ export const syncDaemon = caps.plansync ? createSubprocess(
   },
 ) : null
 
-// CLI helper — run plansync commands through the daemon's IPC. argv, no
+// CLI helper - run plansync commands through the daemon's IPC. argv, no
 // shell: an invite URI is pasted in by the user.
 async function plansyncCmd(args: string[]): Promise<any> {
   try {
     const out = await execAsync(["plansync", ...args])
     return JSON.parse(out.trim())
   } catch (e) {
-    print(`[plansync] command failed: ${args.join(" ")} — ${e}`)
+    print(`[plansync] command failed: ${args.join(" ")} - ${e}`)
     return null
   }
 }

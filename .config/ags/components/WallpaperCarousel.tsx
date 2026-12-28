@@ -1,4 +1,4 @@
-// Wallpaper carousel — the hyprquickpaper look: a row of tall wallpaper strips,
+// Wallpaper carousel - the hyprquickpaper look: a row of tall wallpaper strips,
 // biggest in the middle and shrinking toward the edges, sliding smoothly as
 // you scroll. Filter chips underneath pick what's shown: starred favourites,
 // everything, or one category (sets with sub-folders get a second chip row).
@@ -90,7 +90,7 @@ function WallpaperCarousel() {
   const groupRow = (<box name="wc-filters" halign={Gtk.Align.CENTER} />) as Gtk.Box
   // FlowBox so a set with many sub-categories wraps instead of overflowing
   // Fills the width (with side margins) so it wraps to the screen rather than
-  // to a fixed chip count — long names would otherwise push it off-screen.
+  // to a fixed chip count - long names would otherwise push it off-screen.
   const subRow = new Gtk.FlowBox({
     selection_mode: Gtk.SelectionMode.NONE,
     min_children_per_line: 1,
@@ -180,8 +180,8 @@ function WallpaperCarousel() {
       cr.setFontSize(px(14))
       cr.setSourceRGBA(...color("fg_dim"))
       const t = filter === "fav"
-        ? "NO FAVOURITES YET — press f on a wallpaper to star it, Tab for all"
-        : "NO WALLPAPERS — add images to ~/.config/ags/wallpapers"
+        ? "NO FAVOURITES YET - press f on a wallpaper to star it, Tab for all"
+        : "NO WALLPAPERS - add images to ~/.config/ags/wallpapers"
       const e = cr.textExtents(t)
       cr.moveTo((canvas.get_allocated_width() - e.width) / 2, canvas.get_allocated_height() / 2)
       cr.showText(t)
@@ -275,7 +275,7 @@ function WallpaperCarousel() {
 
   // Smooth-scroll events report direction as "invalid" (whose value happens to
   // be UP), so trust the direction only when its ok flag says so; otherwise
-  // accumulate deltas — one strip per notch, touchpads included.
+  // accumulate deltas - one strip per notch, touchpads included.
   let scrollAcc = 0
   canvas.connect("scroll-event", (_w: any, ev: any) => {
     const [okDir, dir] = ev.get_scroll_direction()
@@ -450,8 +450,8 @@ function WallpaperCarousel() {
       </box>
     </box>
   ) as Gtk.Widget
-  // Size the top spacer from the monitor height — never from any allocation,
-  // which would feed back through the spacer — so the band is centred at
+  // Size the top spacer from the monitor height - never from any allocation,
+  // which would feed back through the spacer - so the band is centred at
   // BAND_CENTRE of the screen regardless of what's under it.
   function placeBand() {
     const win = widget.get_window()

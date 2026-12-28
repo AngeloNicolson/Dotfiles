@@ -1,4 +1,4 @@
-/* App launcher — from 43PR/dotfiles (MIT, see LICENSE-43PR). Opened by SUPER+Space → hypr/scripts/launcher.sh */
+/* App launcher - from 43PR/dotfiles (MIT, see LICENSE-43PR). Opened by SUPER+Space → hypr/scripts/launcher.sh */
 
 configuration {
     modes: "combi";

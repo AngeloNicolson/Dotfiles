@@ -1,4 +1,4 @@
-# system/ — root-owned files to stage by hand
+# system/ - root-owned files to stage by hand
 
 Nothing here is symlinked by `install.sh`; these live outside `$HOME` and need
 root. Copy them in with `install` (keeps mode/owner sane), then activate.
@@ -26,7 +26,7 @@ Check: `sysctl kernel.perf_event_paranoid` -> `1`.
 samples (perf record/stat on a PID, hotspot, async-profiler) without opening
 CPU-wide sampling or kernel addresses to every local user. For a session that
 needs more (system-wide `perf record -a`, resolved kernel frames), relax it
-temporarily — it reverts on reboot or `sudo sysctl --system`:
+temporarily - it reverts on reboot or `sudo sysctl --system`:
 
 ```sh
 sudo sysctl kernel.perf_event_paranoid=-1 kernel.kptr_restrict=0
@@ -57,7 +57,7 @@ required on that machine. It clones arfelious/omen-rgb-linux to
 `~/projects/personal/omen-rgb-linux-src`, installs it with `uv tool install`
 (+ evdev), installs the udev rules (`70-omen-rgb.rules` below and
 `50-hp-keyboard-nosuspend.rules`, which turns USB autosuspend off for the
-keyboard — it drops keys, backspace especially, after long sessions otherwise —
+keyboard - it drops keys, backspace especially, after long sessions otherwise:
 and `50-bt-webcam-nosuspend.rules`, the same for the Intel Bluetooth adapter and
 the webcam, which otherwise drop headset audio/mic and the camera mid-call),
 stages the EC backlight switch (next section), and the services module enables
@@ -81,7 +81,7 @@ look.keyboardStyle/Color/Highlight/Brightness in the theme JSON; the keyboard
 stores it in flash so it survives reboots); `keyboard-reactive.service` flashes
 pressed keys, shows Super keybind hints and crossfades the layout in from the
 theme's lock look after a wake (hypridle's after_sleep_cmd sends it SIGUSR2);
-`kitt` runs the lock-screen animation — one per theme via look.keyboardSleepAnimation:
+`kitt` runs the lock-screen animation - one per theme via look.keyboardSleepAnimation:
 `kitt` K.I.T.T. scanner (kit), `blood` blood runs on a black board (halloween),
 `visor` Master Chief's visor with a sweeping glint (halo); base/head from the theme's keyboard style, override
 with look.keyboardSleep / look.keyboardSleepHighlight; while locked the
@@ -96,7 +96,7 @@ and lock.sh runs it while locked.
 
 Off by default. `system/usr/local/bin/omen-lightbar off | on [RRGGBB] | apply | status`
 sends HP's light bar WMI command (`\_SB.WMID.WMAA`, command `0x20009`, type 11,
-128-byte payload) through acpi_call — the stock hp-wmi driver has no light bar
+128-byte payload) through acpi_call - the stock hp-wmi driver has no light bar
 support, and the patched one from omen-fan-control is not needed for off / one
 static colour. The choice is saved in `/var/lib/omen-lightbar/`;
 `omen-lightbar.service` re-applies it at boot and the systemd-sleep hook after
@@ -108,7 +108,7 @@ password. Change the "on" colour with `sudo omen-lightbar on 4cc810`.
 ### The backlight power switch (dark after boot / lid open)
 
 The LEDs' power switch is not in the RGB controller but in the embedded
-controller (EC) — it is what Fn+F4 toggles — and it comes up OFF after a cold
+controller (EC) - it is what Fn+F4 toggles - and it comes up OFF after a cold
 boot and after s2idle suspend (lid close). The USB interface cannot flip it:
 the controller acks every command and reports "lit" (`0x80` status byte `0xC8`)
 while the board stays dark (verified 2026-10-31 with `0x09 01`+pages and `0x0C`).

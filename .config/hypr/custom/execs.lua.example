@@ -2,7 +2,7 @@
 -- https://wiki.hypr.land/Configuring/Basics/Autostart/
 -- Everything inside the hyprland.start handler is the old `exec-once`.
 -- Shell-wide autostart (AGS, portal reset, battery notify, wallpaper daemon,
--- backlight, hypridle) already lives in the tracked hyprland.lua — only add
+-- backlight, hypridle) already lives in the tracked hyprland.lua - only add
 -- what is specific to THIS machine here.
 
 hl.on("hyprland.start", function()
@@ -15,7 +15,7 @@ hl.on("hyprland.start", function()
   -- hl.exec_cmd("firefox")
 
   -- Multi-monitor: with more than one `default = true` workspace (one per
-  -- screen in custom/rules.lua) Hyprland may focus the external at login —
+  -- screen in custom/rules.lua) Hyprland may focus the external at login:
   -- force workspace 1 once the monitors have settled.
   -- hl.timer(function() hl.dispatch(hl.dsp.focus({ workspace = 1 })) end, { timeout = 2000, type = "oneshot" })
 

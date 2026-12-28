@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Battery notifications for the laptop's own battery (started from hyprland.lua).
-#   low (20 %) / critical (10 %) while discharging — once per crossing: the
+#   low (20 %) / critical (10 %) while discharging - once per crossing: the
 #   warning re-arms only after the level climbs 5 % back above the threshold
 #   or the charger goes in, so a level hovering at 20 % does not spam.
 #   charger plugged / unplugged, and "fully charged" once per charge.
 #
 # The battery is the first power_supply of type Battery whose scope is not
-# "Device" — that excludes Bluetooth headsets, mice and other HID batteries.
+# "Device" - that excludes Bluetooth headsets, mice and other HID batteries.
 # Events come from `upower --monitor` (any power change wakes the loop at
 # once); a 60 s read timeout is the fallback poll. No battery = exit quietly.
 #
@@ -68,7 +68,7 @@ check() {
     else
         low_sent=0 crit_sent=0
         if { [ "$status" = Full ] || [ "$cap" -ge 100 ]; } && [ "$full_sent" = 0 ]; then
-            notify low "Battery fully charged" "${cap}% — you can unplug the charger"
+            notify low "Battery fully charged" "${cap}% - you can unplug the charger"
             full_sent=1
         fi
     fi
@@ -81,7 +81,7 @@ if command -v upower >/dev/null 2>&1; then
     while :; do
         IFS= read -r -t "$POLL" _
         rc=$?
-        [ $rc -ne 0 ] && [ $rc -le 128 ] && break   # EOF: upower died — fall back to polling
+        [ $rc -ne 0 ] && [ $rc -le 128 ] && break   # EOF: upower died - fall back to polling
         check
     done < <(upower --monitor 2>/dev/null)
 fi

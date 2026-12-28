@@ -45,7 +45,7 @@ function initListener() {
       const name = args.split(",")[1] ?? ""
       if (name) flash(`WS ${name}`)
     } else if (event === "activespecial") {
-      // args: "NAME,MONITOR" — NAME is empty when the overlay closes
+      // args: "NAME,MONITOR" - NAME is empty when the overlay closes
       const raw = args.split(",")[0] ?? ""
       if (!raw) return
       const key = raw.replace(/^special:/, "")

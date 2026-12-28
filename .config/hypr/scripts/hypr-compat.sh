@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# hypr-compat.sh — source this from scripts that poke Hyprland at runtime.
+# hypr-compat.sh - source this from scripts that poke Hyprland at runtime.
 #
 # Hyprland 0.57 reads only the Lua config (hyprland.lua): `hyprctl keyword` no
 # longer exists and `hyprctl dispatch` expects Lua (hl.dsp.*) expressions. These
@@ -28,7 +28,7 @@ hypr_lua_str() {
     printf '"%s"' "$s"
 }
 
-# Numbers/booleans go through bare, everything else quoted — mirrors what the
+# Numbers/booleans go through bare, everything else quoted - mirrors what the
 # Lua config expects for option values (hl.config rejects "6" for an int).
 hypr_lua_value() {
     case "$1" in

@@ -21,7 +21,7 @@ hl.window_rule({
 -- Overlays (browser/document/media) get wide gaps around the app; the
 -- full-screen terminal/app scratchpads keep tight ones.
 -- To pin a special workspace to one monitor, add `monitor = "<name>"` in the
--- gitignored custom/rules.lua (see custom/rules.lua.example) — not here.
+-- gitignored custom/rules.lua (see custom/rules.lua.example) - not here.
 for _, ws in ipairs({ "special", "special:browser", "special:document", "special:media" }) do
   hl.workspace_rule({ workspace = ws, gaps_in = 24, gaps_out = 64 })
 end
@@ -31,7 +31,7 @@ end
 
 -- Route apps to special workspaces
 hl.window_rule({ match = { class = "^firefox$" }, workspace = "special:browser silent" })
--- Zen maps its main window floating (1200x720) — force it to tile like Firefox.
+-- Zen maps its main window floating (1200x720) - force it to tile like Firefox.
 hl.window_rule({ match = { class = "^zen$" }, workspace = "special:browser silent", tile = true })
 
 -- qutebrowser. Note the class is "org.qutebrowser.qutebrowser" (native Wayland),
@@ -40,7 +40,7 @@ hl.window_rule({ match = { class = "^org\\.qutebrowser\\.qutebrowser$" }, worksp
 
 -- Browser file-chooser (xdg-desktop-portal-gtk) is a separate toplevel, not a
 -- child of Firefox, so it doesn't inherit the special:browser routing. Send it
--- to the same overlay and float it so it sits on top of Firefox — visible and
+-- to the same overlay and float it so it sits on top of Firefox - visible and
 -- clickable. No pin (pinning made closing a dialog hide the overlay).
 hl.window_rule({ match = { class = "^xdg-desktop-portal-gtk$" }, float = true, workspace = "special:browser silent" })
 hl.window_rule({ match = { class = "^org\\.pwmt\\.zathura$" }, workspace = "special:document silent" })
@@ -78,7 +78,7 @@ hl.layer_rule({ match = { namespace = "notifications" }, blur = true, ignore_alp
 hl.layer_rule({ match = { namespace = "frame-backdrop" }, blur = true, ignore_alpha = 0.2 })
 
 -- AGS wallpaper carousel (SUPER+W): the strips appear instantly (no_anim) over
--- a separate frosted backdrop layer that fades in — blur included — over 1.7s.
+-- a separate frosted backdrop layer that fades in - blur included - over 1.7s.
 -- The carousel stretches fadeLayersIn for that one map (WallpaperCarousel.tsx).
 hl.layer_rule({ match = { namespace = "wallpapers" }, no_anim = true })
 hl.layer_rule({ match = { namespace = "wallpapers-backdrop" }, blur = true, ignore_alpha = 0.2, animation = "fade" })

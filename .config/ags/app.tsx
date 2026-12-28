@@ -124,7 +124,7 @@ const commands: Record<string, (args: string[]) => string> = {
   },
   // Volume keys (hyprland.lua) come through here so they act on the selected
   // hardware sink, not on @DEFAULT_AUDIO_SINK@ (the EQ filter node while the
-  // EQ is on — muting that silenced playback and WirePlumber persisted it).
+  // EQ is on - muting that silenced playback and WirePlumber persisted it).
   "audio-mute": () => { toggleHwMute(); return "audio: mute toggled" },
   "audio-up": () => { stepHwVolume(0.05); return "audio: +5%" },
   "audio-down": () => { stepHwVolume(-0.05); return "audio: -5%" },
@@ -217,7 +217,7 @@ app.start({
     pointerMode.subscribe(() => { compositor.hyprSetPointer(POINTER_OPTION[pointerMode.get()]).catch(() => {}) })
     startTaskNotifier()   // planner "Up next" notifications, UI or not
 
-    // GDK index of the focused monitor — overlays bind to this so they always
+    // GDK index of the focused monitor - overlays bind to this so they always
     // appear on the screen the user is looking at, not a hardcoded monitor 0.
     const [overlayMonitor, setOverlayMonitor] = createState(0)
     const updateOverlayMonitor = () => {

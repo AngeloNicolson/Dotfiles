@@ -37,8 +37,8 @@ external is the first other connected output), so it works on any laptop.
 The lid never suspends the machine: `lid-inhibit.sh` (started from
 `hyprland.lua`) holds logind's `handle-lid-switch` and `handle-power-key`
 inhibitors for the life of the Hyprland session. Suspend is manual only (power
-key — Hyprland's `XF86PowerOff` bind runs `systemctl suspend`, logind's own
-power-off action is inhibited — power menu, `systemctl suspend`).
+key - Hyprland's `XF86PowerOff` bind runs `systemctl suspend`, logind's own
+power-off action is inhibited - power menu, `systemctl suspend`).
 
 **When opening the lid:**
 1. If the AGS display arranger saved a layout (`custom/displays.lua`) it is

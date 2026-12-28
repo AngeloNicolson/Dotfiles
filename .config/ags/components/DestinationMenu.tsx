@@ -46,7 +46,7 @@ interface Destination {
 
 const settingsPage = (page: string) => () => toggleSettings(page) // a page always opens, never toggles shut
 
-// NB: array order is load-bearing — the parallax depth of the unnamed
+// NB: array order is load-bearing - the parallax depth of the unnamed
 // destinations comes from their index.
 const DESTINATIONS: Destination[] = [
   // === LARGE PLANETS (corners) ===
@@ -146,7 +146,7 @@ interface Target {
   y: number
   r: number
   rect?: [number, number, number, number]  // the label, when it sits outside the circle
-  lx: number  // resting position (no parallax) — arrow keys navigate on these
+  lx: number  // resting position (no parallax) - arrow keys navigate on these
   ly: number
 }
 
@@ -703,7 +703,7 @@ export default function DestinationMenu() {
     cr.arc(x, y, actualSize, 0, 2 * Math.PI)
     cr.fill()
 
-    // Main border — solid and thicker when selected
+    // Main border - solid and thicker when selected
     cr.setSourceRGBA(...P.accent, (isSelected ? 1 : 0.7) * alpha)
     cr.setLineWidth(isSelected ? 4 : 2)
     cr.arc(x, y, actualSize, 0, 2 * Math.PI)
@@ -815,7 +815,7 @@ export default function DestinationMenu() {
     cr.arc(x, y, r, 0, 2 * Math.PI)
     cr.fill()
 
-    // Border — solid and thicker when selected
+    // Border - solid and thicker when selected
     cr.setSourceRGBA(...edge, (isSelected ? 1 : 0.7) * alpha)
     cr.setLineWidth(isSelected ? 4 : 2)
     cr.arc(x, y, r, 0, 2 * Math.PI)

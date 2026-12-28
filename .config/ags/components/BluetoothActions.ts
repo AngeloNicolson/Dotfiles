@@ -51,9 +51,9 @@ export function toggleDevice(
       try { await connectDevice(dev) } catch (e) {
         console.error("BT connect failed:", e)
         const msg = bluezError(e)
-        // Link key rejected — usually re-paired on the Windows dual-boot or reset.
+        // Link key rejected - usually re-paired on the Windows dual-boot or reset.
         onError(/key-missing|Permission denied/i.test(msg)
-          ? "PAIRING KEY STALE — HIT RE-PAIR 󰑐"
+          ? "PAIRING KEY STALE - HIT RE-PAIR 󰑐"
           : `CONNECT FAILED: ${msg}`)
       }
     } else {
@@ -72,7 +72,7 @@ export function toggleDevice(
         console.error("BT pair/connect failed:", e)
         const msg = bluezError(e)
         onError(/Authentication|not available|ConnectionAttemptFailed|Page Timeout/i.test(msg)
-          ? "PAIR REFUSED — PUT HEADSET IN PAIRING MODE, THEN SCAN"
+          ? "PAIR REFUSED - PUT HEADSET IN PAIRING MODE, THEN SCAN"
           : `PAIR FAILED: ${msg}`)
       }
     }
@@ -131,13 +131,13 @@ export async function repairDevice(
     await execAsync(["bash", "-c", REPAIR_SCRIPT, "repair", addr])
     // BlueZ misbehaves when connecting mid-discovery
     await stopDiscovery(adapter).catch(() => {})
-    setNotice(`PAIRED ${name} — LINKING…`)
+    setNotice(`PAIRED ${name} - LINKING…`)
     await execAsync(["bluetoothctl", "connect", addr])
     setNotice(`${name} READY`, 4000)
   } catch (e) {
     console.error("BT re-pair failed:", e)
     stopDiscovery(adapter).catch(() => {})
-    setNotice(`RE-PAIR FAILED — ${name} NOT IN PAIRING MODE? SCAN + PAIR WHEN IT IS`, 10000)
+    setNotice(`RE-PAIR FAILED - ${name} NOT IN PAIRING MODE? SCAN + PAIR WHEN IT IS`, 10000)
   } finally {
     repairing = false
   }

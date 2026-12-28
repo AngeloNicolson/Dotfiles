@@ -113,8 +113,8 @@ Interactive day planner with recurring event scheduling, in the planner popup (`
 12:00-13:00  Lunch
 14:00  Quick standup (15-min default)
 ```
-- `HH:MM-HH:MM  Description` — timed range event
-- `HH:MM  Description` — single 15-minute slot
+- `HH:MM-HH:MM  Description` - timed range event
+- `HH:MM  Description` - single 15-minute slot
 
 ### Recurring Schedule Format (`schedule.plan`)
 ```
@@ -148,8 +148,8 @@ Interactive day planner with recurring event scheduling, in the planner popup (`
 | `@YYYY-MM-DD` | Exact date (for variations) |
 
 **Date variations** (in `@YYYY-MM-DD` sections):
-- `+HH:MM-HH:MM  Desc` — add an event for that date
-- `-HH:MM  Desc` — cancel a recurring event for that date
+- `+HH:MM-HH:MM  Desc` - add an event for that date
+- `-HH:MM  Desc` - cancel a recurring event for that date
 
 ### Merge Order
 ```
@@ -165,8 +165,8 @@ schedule.plan recurring → schedule.plan date variations → YYYY-MM-DD.plan
 - **Ctrl+Scroll** → zoom in/out (change row height)
 
 ### Styling
-- **Regular events** — bright blue cards
-- **Recurring events** (from `schedule.plan`) — dimmer teal cards
+- **Regular events** - bright blue cards
+- **Recurring events** (from `schedule.plan`) - dimmer teal cards
 
 ## Planner popup
 

@@ -1,7 +1,7 @@
 -- Machine-specific monitor layout (gitignored). Required by hyprland.lua before
 -- custom/general.lua, so anything in general.lua still wins.
 --
--- Don't write this by hand — generate it from the monitors that are actually
+-- Don't write this by hand - generate it from the monitors that are actually
 -- connected (resolution, DPI-based scale, left-to-right layout):
 --
 --   ~/.config/hypr/scripts/gen-host-config.sh            # first time

@@ -311,8 +311,8 @@ function createPlansDir() {
 }
 
 export default function Planner() {
-  // The size factor at build time. Everything below — including layout
-  // recomputed later from timers/signals — sizes with it.
+  // The size factor at build time. Everything below - including layout
+  // recomputed later from timers/signals - sizes with it.
   const planU = U
   const px = (n: number) => Math.round(n * planU)
   const DEFAULT_ROW_H = px(72)
@@ -756,7 +756,7 @@ export default function Planner() {
         cardVisual.get_style_context().add_provider(provider, Gtk.STYLE_PROVIDER_PRIORITY_USER)
       }
 
-      // Clip container — prevents GTK from expanding card beyond cardH
+      // Clip container - prevents GTK from expanding card beyond cardH
       const clipScroll = new Gtk.ScrolledWindow({
         hscrollbar_policy: Gtk.PolicyType.NEVER,
         vscrollbar_policy: Gtk.PolicyType.NEVER,
@@ -764,7 +764,7 @@ export default function Planner() {
       clipScroll.set_size_request(-1, cardH)
       clipScroll.add(cardVisual)
 
-      // EventBox — visible_window for own GdkWindow (events + cursor)
+      // EventBox - visible_window for own GdkWindow (events + cursor)
       const eb = new Gtk.EventBox({ visible_window: true })
       const rgba = new Gdk.RGBA()
       rgba.red = 0; rgba.green = 0; rgba.blue = 0; rgba.alpha = 0
@@ -1028,7 +1028,7 @@ export default function Planner() {
           const gridLine = (<box name="plan-gridline" />) as Gtk.Widget
           gridSelf.pack_start(gridLine, false, false, 0)
 
-          // Hour row — no events here, just the time label + empty cell
+          // Hour row - no events here, just the time label + empty cell
           const rowContent = (
             <box name="plan-row">
               <label name="plan-hour-label" label={pad2(hr)} />

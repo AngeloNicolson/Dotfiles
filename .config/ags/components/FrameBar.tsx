@@ -1,4 +1,4 @@
-// FRAME bar style — a Sumi-like band drawn round the whole desktop, with a
+// FRAME bar style - a Sumi-like band drawn round the whole desktop, with a
 // wider left rail carrying workspaces, status glyphs and a vertical clock.
 //
 //   backdrop  BOTTOM layer, full screen, click-through to nothing (it sits

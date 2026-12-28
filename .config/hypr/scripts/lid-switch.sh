@@ -19,7 +19,7 @@ source "$(dirname "$0")/monitor-helpers.sh"
 source "$(dirname "$0")/hypr-compat.sh"   # hypr_monitor / hypr_dispatch (Lua IPC helpers)
 
 LAPTOP="$(mon_laptop)"
-[ -z "$LAPTOP" ] && exit 0   # no internal panel (desktop) — nothing to do
+[ -z "$LAPTOP" ] && exit 0   # no internal panel (desktop) - nothing to do
 
 LAPTOP_SCALE="${LAPTOP_SCALE:-auto}"
 LAPTOP_MODE="${LAPTOP_MODE:-preferred}"
@@ -61,7 +61,7 @@ fi
 if [ "$ACTION" = "open" ]; then
     DISPLAYS_LUA="$HOME/.config/hypr/custom/displays.lua"
     if [ -f "$DISPLAYS_LUA" ] && hypr_is_lua && grep -q "output = \"$LAPTOP\"" "$DISPLAYS_LUA"; then
-        # A layout saved by the AGS display arranger wins. Apply it directly —
+        # A layout saved by the AGS display arranger wins. Apply it directly:
         # re-enabling the panel at 0x0 first would briefly overlap whatever
         # external sits at 0x0 and trip Hyprland's "monitors overlap" warning.
         hypr_eval "dofile($(hypr_lua_str "$DISPLAYS_LUA"))"
@@ -120,7 +120,7 @@ else
             hypr_monitor "$EXTERNAL,preferred,0x0,1"
         fi
     else
-        # No external — lock and blank the panel. No suspend: that is manual
+        # No external - lock and blank the panel. No suspend: that is manual
         # only (lid-inhibit.sh keeps logind from doing it on lid close).
         loginctl lock-session
         hypr_dispatch "dpms off $LAPTOP" "hl.dsp.dpms({ action = \"off\", monitor = $(hypr_lua_str "$LAPTOP") })"

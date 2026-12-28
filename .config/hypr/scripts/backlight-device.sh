@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Shared backlight device picker — source it, then call backlight_device.
+# Shared backlight device picker - source it, then call backlight_device.
 # Used by brightnesscontrol.sh, init-backlight.sh and idle-brightness.sh so the
 # keys, the login level and the idle dim all drive the same panel.
 #
 # Order:
 #   1. $BACKLIGHT_DEVICE if set (host override in custom/env.lua)
-#   2. the first "backlight" class device that is not nvidia_* — on hybrid-GPU
+#   2. the first "backlight" class device that is not nvidia_* - on hybrid-GPU
 #      laptops nvidia_0 is listed first but drives nothing visible
 #   3. whatever backlight device exists
 # Prints nothing when there is no backlight (desktop with external monitors).

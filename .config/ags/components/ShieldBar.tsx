@@ -1,4 +1,4 @@
-// SHIELD bar style — Halo-themed top bar of three floating pills.
+// SHIELD bar style - Halo-themed top bar of three floating pills.
 //
 //  ( ⬡ 󰕾 ᛒ 󰖩 80 )        ( |┄ 1 ┄·┄ 2 ┄·┄ 3 ┄| )        ( 12:04 SAT 03 / )
 //
@@ -246,7 +246,7 @@ function volumeRow(label: string, ep: any) {
   )
 }
 
-// OUT follows the hardware sink selected in Settings → Audio — see BarWidgets'
+// OUT follows the hardware sink selected in Settings → Audio - see BarWidgets'
 // VolumeGlyph for why not default_speaker.
 function hwVolumeRow(label: string) {
   const s = new Gtk.Scale({

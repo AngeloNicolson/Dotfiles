@@ -1,4 +1,4 @@
-// Periodic table — standard 18-column IUPAC layout, f-block beneath and aligned
+// Periodic table - standard 18-column IUPAC layout, f-block beneath and aligned
 // under groups 3–17. Hover (or tap) an element for its details; hover a legend
 // entry to pick out that category.
 //
@@ -27,7 +27,7 @@ const CATEGORY_LABEL: Record<Category, string> = {
   unknown: "Unknown properties",
 }
 
-// symbol name mass — index = atomic number - 1
+// symbol name mass - index = atomic number - 1
 const DATA = `
 H Hydrogen 1.008|He Helium 4.0026
 Li Lithium 6.94|Be Beryllium 9.0122|B Boron 10.81|C Carbon 12.011|N Nitrogen 14.007|O Oxygen 15.999|F Fluorine 18.998|Ne Neon 20.180

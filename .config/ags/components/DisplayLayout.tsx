@@ -1,4 +1,4 @@
-// Display arrangement overlay — drag monitors around, pick mode/scale/rotation,
+// Display arrangement overlay - drag monitors around, pick mode/scale/rotation,
 // pin workspaces to screens, then APPLY (live) with a timed keep/revert guard.
 //
 // Persistence: the chosen layout is written to ~/.config/hypr/custom/displays.lua
@@ -234,7 +234,7 @@ async function probeWorkspaces(): Promise<Record<string, string>> {
 
 // ── Component ────────────────────────────────────────────────────────────────
 
-// `embed`: hosted inside another window (Settings → Display) — no CLOSE button.
+// `embed`: hosted inside another window (Settings → Display) - no CLOSE button.
 export function DisplayLayout(embed = false) {
   let mons: Mon[] = []
   let pins: Record<string, string> = {}
@@ -336,7 +336,7 @@ export function DisplayLayout(embed = false) {
       cr.selectFontFace(FONT, cairo.FontSlant.NORMAL, cairo.FontWeight.BOLD)
       cr.setFontSize(Math.min(px(30), h / 5))
       cr.setSourceRGBA(...color("fg_bright", sel ? 0.9 : 0.5))
-      centeredText(cr, wsList.length ? wsList.join(" ") : "—", x + w / 2, y + h / 2)
+      centeredText(cr, wsList.length ? wsList.join(" ") : "-", x + w / 2, y + h / 2)
     }
     return false
   })
@@ -421,7 +421,7 @@ export function DisplayLayout(embed = false) {
     canvas.queue_draw()
   }
 
-  // Rebuilds run from GLib/async callbacks, outside any gnim scope — give each
+  // Rebuilds run from GLib/async callbacks, outside any gnim scope - give each
   // one its own root so JSX has a context and the previous one is disposed.
   let panelDispose: (() => void) | null = null
   function rebuildPanel() {

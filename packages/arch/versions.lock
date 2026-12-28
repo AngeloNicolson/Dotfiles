@@ -1,4 +1,4 @@
-# Locked AUR package versions — generated from working system
+# Locked AUR package versions - generated from working system
 # Format: package=version [sha256=<hex of the .pkg.tar.zst in the pkg-v1 release>]
 #   install.sh downloads ONLY <package>-<version>-<arch>.pkg.tar.zst from the
 #   release; with sha256= it also refuses a file whose hash differs. To add one:

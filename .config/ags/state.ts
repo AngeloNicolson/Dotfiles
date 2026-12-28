@@ -2,9 +2,9 @@ import { createState } from "ags"
 import { readFile, writeFile } from "ags/file"
 import GLib from "gi://GLib"
 
-// Persisted UI state — survives AGS restart / reboot. Lives in the XDG state
+// Persisted UI state - survives AGS restart / reboot. Lives in the XDG state
 // dir (machine-local), NOT the config dir, which is a symlink into the dotfiles
-// repo — state files don't belong in git.
+// repo - state files don't belong in git.
 const STATE_DIR = GLib.get_user_state_dir() + "/ags"
 const UI_STATE_FILE = STATE_DIR + "/ui-state.json"
 const LEGACY_UI_STATE_FILE = GLib.get_user_config_dir() + "/ags/ui-state.json"
@@ -223,7 +223,7 @@ export const [shieldPanel, setShieldPanel] = createState<ShieldPanel>(null)
 export const [bluetoothWindowVisible, setBluetoothWindowVisible] = createState(false)
 
 // Bumped on every open so the overlay's monitor binding re-reads the focused
-// monitor then (and only then — not while it closes).
+// monitor then (and only then - not while it closes).
 export const [bluetoothOpens, setBluetoothOpens] = createState(0)
 export const [displaysOpens, setDisplaysOpens] = createState(0)
 

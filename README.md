@@ -22,11 +22,11 @@ cd ~/dotfiles
 ./install.sh
 ```
 
-(`--depth 1` is fine — wallpapers are not in git; the `wallpapers` module pulls
+(`--depth 1` is fine - wallpapers are not in git; the `wallpapers` module pulls
 them from the `wallpapers-v1` release.)
 
 The installer detects your distro, shows what is always installed, asks first
-which machine this is (HP Omen Max 16? — auto-detected from DMI/USB, Enter
+which machine this is (HP Omen Max 16? - auto-detected from DMI/USB, Enter
 accepts), then a yes/no question per optional component (lock screen, idle
 dimming, themed look, Neovim, tmux, printing, media, wallpaper pack, NVIDIA,
 Firefox, …),
@@ -39,7 +39,7 @@ Flags: `--dry-run` prints every change without touching the system, `--yes` runs
 non-interactively (machine + components from `OPT_<NAME>=y|n` env → `install.conf`
 → auto-detect / defaults),
 and `./install.sh doctor` audits a machine against what the config expects *for
-the components you chose* — e.g. no lock screen selected, no complaint that
+the components you chose* - e.g. no lock screen selected, no complaint that
 hyprlock is missing.
 
 ```
@@ -90,14 +90,14 @@ no lock before sleep); `hypridle` only starts if installed.
 | `scripts` | Makes all scripts executable |
 | `templates` | Copies `.example` templates for machine-specific configs |
 | `dirs` | Creates supplementary dirs (PipeWire, shaders) |
-| `services` | Enables the user units listed in `install.sh` (`bluetooth-autoconnect.service`, `lore-reindex.timer`, `docs-refresh.timer`, `companion-remind.path` when `companion` is installed, plus `keyboard-reactive.service` on an Omen Max 16) — not every unit in the repo. The `*.wants/` enable links are gitignored, so each machine's enabled set comes from this list |
+| `services` | Enables the user units listed in `install.sh` (`bluetooth-autoconnect.service`, `lore-reindex.timer`, `docs-refresh.timer`, `companion-remind.path` when `companion` is installed, plus `keyboard-reactive.service` on an Omen Max 16) - not every unit in the repo. The `*.wants/` enable links are gitignored, so each machine's enabled set comes from this list |
 | `omen` | HP Omen Max 16 only (machine profile, alias `keyboard-rgb`): omen-rgb tool, udev rules (RGB access, keyboard / Bluetooth / webcam autosuspend off, Wi-Fi D3cold), EC keyboard-backlight switch (script + boot service + resume hook + acpi_call autoload), light bar, Wi-Fi resume fix |
 | `ags` | Runs `npm install`, clears compiled bundle |
 | `theme` | Applies the default theme (mech) via `ags request theme` when AGS is running, plus dunst via `apply-theme.sh` |
 | `fonts` | Downloads the fonts the Templar theme draws with into `~/.local/share/fonts` when missing: UnifrakturMaguntia and UnifrakturCook (blackletter, Open Font Licence) and Anurati (the wallpaper clock's day name; free for personal use only). None is kept in this repo |
 | `livewall` | Builds the live wallpaper renderer in `livewall/` (C++/GLES; needs cmake, wayland-protocols, libpng) and installs it to `~/.local`. Not part of a full install: run `./install.sh livewall`; `update` rebuilds it when `livewall/` changed and it is already installed |
 | `wallpapers` | Downloads wallpapers from the `wallpapers-v1` GitHub release (skips existing); generates a default if none |
-| `nvim` | `Lazy! restore` — installs the exact plugin versions in `lazy-lock.json` |
+| `nvim` | `Lazy! restore` - installs the exact plugin versions in `lazy-lock.json` |
 | `tmux` | Clones tpm and installs tmux plugins |
 | `shell` | `chsh` to fish (skips when already set / no TTY) |
 | `hostconfig` | Runs `gen-host-config.sh` (monitors + scale) when inside a Hyprland session |
@@ -119,7 +119,7 @@ no lock before sleep); `hypridle` only starts if installed.
 ./install.sh update          # Pull the latest commits and apply what changed
 ```
 
-The installer is idempotent — safe to re-run at any time.
+The installer is idempotent - safe to re-run at any time.
 
 ### Updating an installed machine
 
@@ -128,7 +128,7 @@ The installer is idempotent — safe to re-run at any time.
 ```
 
 Every config directory under `~/.config` is a symlink into the clone, so the
-files themselves are updated by `git pull` — there is nothing to scan or copy.
+files themselves are updated by `git pull` - there is nothing to scan or copy.
 The per-machine files (`hypr/custom/*.lua`, `foot/host.ini`,
 `fish/system-local.fish`, `swappy/config`, `install.conf`) are gitignored, so a
 pull can never touch them. `update` adds what a pull alone does not do:
@@ -139,7 +139,7 @@ pull can never touch them. `update` adds what a pull alone does not do:
 - inside a session, `hyprctl reload` when `hypr/` changed and an AGS restart
   when `ags/` changed (the theme re-applies itself from `themes/.current`);
 - warns when a `.example` template changed after your copy was made from it,
-  with the `diff` to run — the copy is never overwritten;
+  with the `diff` to run - the copy is never overwritten;
 - refuses to pull over uncommitted edits to tracked files, and warns when this
   clone has commits that were never pushed.
 
@@ -150,7 +150,7 @@ remote on the ones that need an update.
 
 ### New machine checklist
 
-1. `./install.sh` (or `./install.sh --yes` unattended) — packages, symlinks, templates,
+1. `./install.sh` (or `./install.sh --yes` unattended) - packages, symlinks, templates,
    plugins, shell, services, theme.
 2. Log into Hyprland (`start-hyprland` from a TTY), then generate the monitor layout
    and scale for the displays actually connected:
@@ -161,7 +161,7 @@ remote on the ones that need an update.
    scale snapped to an integer logical size, left-to-right layout) and sets
    `LAPTOP_SCALE` in `custom/env.lua`. Use `--dry-run` to preview, `--force` to
    regenerate, `--scale 1.5` to pin the laptop panel.
-3. `./install.sh doctor` — fix anything it lists.
+3. `./install.sh doctor` - fix anything it lists.
 4. Omen Max 16: reboot once if the installer said so (acpi_call loads at boot; until
    then the keyboard backlight needs Fn+F4 after boot or lid-open).
 
@@ -179,13 +179,13 @@ remote on the ones that need an update.
 ### Hyprland config format (Lua)
 
 Hyprland ≥ 0.55 reads `hypr/hyprland.lua` (the hyprlang `.conf` format is removed
-in 0.57). The Lua tree mirrors the old split — `hyprland.lua`, `animations.lua`,
-`keybindings.lua`, `rules.lua`, `theme.lua`, `lib.lua` (helpers), `custom/*.lua`
-— and is validated by `Hyprland --verify-config` in CI and `install.sh doctor`.
+in 0.57). The Lua tree mirrors the old split (`hyprland.lua`, `animations.lua`,
+`keybindings.lua`, `rules.lua`, `theme.lua`, `lib.lua` (helpers), `custom/*.lua`)
+and is validated by `Hyprland --verify-config` in CI and `install.sh doctor`.
 
 Runtime scripts talk to Hyprland through `hypr/scripts/hypr-compat.sh`
 (`hypr_set`, `hypr_monitor`, `hypr_dispatch`, `hypr_eval`) and AGS's
-`compositor.ts` (`hyprSetOption`, `hyprDispatch`) — under Lua `hyprctl keyword`
+`compositor.ts` (`hyprSetOption`, `hyprDispatch`) - under Lua `hyprctl keyword`
 no longer exists and `hyprctl dispatch` takes `hl.dsp.*` expressions, so these
 helpers build the `hyprctl eval` / `hl.dsp.*` forms in one place.
 
@@ -193,25 +193,25 @@ helpers build the `hyprctl eval` / `hl.dsp.*` forms in one place.
 
 Everything is authored against a 2048×1280 *logical* reference (2560×1600 @ 1.25)
 and scales from there. The goal: on any machine and screen the bar, widgets and
-overlays occupy the *same fraction* of the display. One number drives it —
+overlays occupy the *same fraction* of the display. One number drives it:
 `U = min(logical width, logical height) / 1280`, so `U = 1` here, ≈0.84 on a
-1080p panel at scale 1, ≈1.69 on 4K at scale 1 — and nothing machine-specific
+1080p panel at scale 1, ≈1.69 on 4K at scale 1 - and nothing machine-specific
 (monitor names, GPU env, backlight device) lives in a tracked file.
 
-- **Hyprland** — `hl.monitor({ output = "", mode = "preferred", position = "auto", scale = 1 })`
+- **Hyprland** - `hl.monitor({ output = "", mode = "preferred", position = "auto", scale = 1 })`
   is the universal fallback; `gen-host-config.sh` picks a scale from the panel's
   physical DPI and writes the gitignored `custom/monitors.lua`; workspace → monitor
   pins, GPU env and autostart that depend on hardware live in `custom/*.lua`.
   Scripts detect the laptop panel / external by connector class, never by name.
-- **AGS** — `scale.ts` computes `U` from the focused monitor's logical short
+- **AGS** - `scale.ts` computes `U` from the focused monitor's logical short
   side and scales the whole generated stylesheet with one regex pass (`px` →
   `px·U`) plus the JS-sized widgets via `px()`; windows on a second monitor with
   a different factor get a scoped copy of the px rules (`scopedCss`). Overlays
   open on the focused monitor, and GDK monitors are matched to Hyprland ones by
   geometry rather than index.
-- **foot** — `dpi-aware=no`, sizes in logical points so text tracks the compositor
+- **foot** - `dpi-aware=no`, sizes in logical points so text tracks the compositor
   scale; bump per machine in `foot/host.ini`.
-- **GTK** — no hardcoded `gtk-xft-dpi`; cursor theme/size come from one place
+- **GTK** - no hardcoded `gtk-xft-dpi`; cursor theme/size come from one place
   (`Bibata-Modern-Ice`, 20) in both `gtk-3.0/4.0/settings.ini` and `hypr/theme.lua`.
 
 ### CI
@@ -257,11 +257,11 @@ Themes in `~/.config/themes/*.json` synchronize colors across the AGS shell,
 Foot, GTK, Hyprland (gaps/borders/blur/opacity via `hypr/custom/theme.lua`),
 Firefox, notifications and Neovim:
 
-- **Mech** — warm dark theme (gruvbox-inspired)
-- **Halo** — Halo / Xbox green
-- **K.I.T** — monochrome (from 43PR, see the JSON's `_source` note)
-- **Indy** — Indiana Jones
-- **Halloween** — orange / green / purple
+- **Mech** - warm dark theme (gruvbox-inspired)
+- **Halo** - Halo / Xbox green
+- **K.I.T** - monochrome (from 43PR, see the JSON's `_source` note)
+- **Indy** - Indiana Jones
+- **Halloween** - orange / green / purple
 
 Switch from the AGS CORE page, the `SUPER+W` carousel, or the shell:
 
@@ -279,11 +279,11 @@ running apps (foot `SIGUSR1`, nvim `:ReloadSystemTheme` over its server socket,
 
 Local AI integration via Ollama with GPU acceleration:
 
-- **CodeCompanion** (Neovim) — `Space ac` chat, `Space ai` inline, `Space ax`
+- **CodeCompanion** (Neovim) - `Space ac` chat, `Space ai` inline, `Space ax`
   actions, `Space ae` explain, `Space ag` debug a GPU error, `Space am` pick the
   model; `/expert <engine|study|setup|code>` in the chat pulls from Monolith's indexes
-- **Minuet** (Neovim) — FIM ghost text; `Space aV` toggle, `Alt+a` accept
-- **Monolith** (CLI) — `monolith start`, `monolith status`, `monolith select`
+- **Minuet** (Neovim) - FIM ghost text; `Space aV` toggle, `Alt+a` accept
+- **Monolith** (CLI) - `monolith start`, `monolith status`, `monolith select`
 
 Full key tables in `.config/nvim/README.md`.
 
@@ -359,7 +359,7 @@ the terminal-side keys (foot, tmux, fish, Neovim) and `keys <word>` filters.
 | `Right Alt + F` | Firefox |
 | `Right Alt + B` | Zen on the browser overlay (`Super + B` just shows / hides it) |
 | `Right Alt + W`, then `W` / `P` / `D` | qutebrowser work / personal / dev profile (`Esc` cancels; qutebrowser is optional, not in the package lists) |
-| `Right Alt + E` | File manager (nemo — optional, not in the package lists) |
+| `Right Alt + E` | File manager (nemo - optional, not in the package lists) |
 | `Right Alt + N` | Blender (optional, not in the package lists) |
 | `Right Alt + A` | ArmorPaint |
 | `Right Alt + Y` | ttyper (optional, not in the package lists) |
@@ -375,7 +375,7 @@ the terminal-side keys (foot, tmux, fish, Neovim) and `keys <word>` filters.
 | Brightness keys | Panel backlight ±5 % (`brightnesscontrol.sh`; skips the phantom `nvidia_0` device) |
 | Volume keys | ±5 % / mute on the selected *hardware* sink via `ags request audio-up/down/mute` (not the EQ filter node); `wpctl` on the default sink when AGS is not running |
 | Calculator key | Cycle blur light / default / heavy ("transparency button") |
-| Power button | `systemctl suspend` — hypridle's `before_sleep_cmd` locks first; logind's own power-key action is inhibited (`lid-inhibit.sh`) |
+| Power button | `systemctl suspend` - hypridle's `before_sleep_cmd` locks first; logind's own power-key action is inhibited (`lid-inhibit.sh`) |
 | `Super + Shift + Assistant` / Copilot key | Rotate the external monitor |
 | Lid close / open | Lock + panel off, or docked mode with an external screen; never suspends (`lid-switch.sh`, `lid-inhibit.sh`; see `hypr/scripts/README.md`) |
 
@@ -403,11 +403,11 @@ sudo pacman -S --needed $(sed 's/#.*//' packages/arch/gpu-debug.txt | grep -vE '
 yay -S --needed hotspot async-profiler tracy      # AUR
 ```
 
-**System files** (root-owned, staged under `system/`, see `system/README.md`): `etc/modprobe.d/nvidia-profiling.conf` lets non-root use GPU counters (`NVreg_RestrictProfilingToAdminUsers=0`, needs `sudo mkinitcpio -P` + reboot); `etc/sysctl.d/99-perf.conf` lowers `kernel.perf_event_paranoid` to 1 (profile your own processes incl. kernel samples; `sudo sysctl --system`) — for system-wide sampling relax it for one session with `sudo sysctl kernel.perf_event_paranoid=-1 kernel.kptr_restrict=0`.
+**System files** (root-owned, staged under `system/`, see `system/README.md`): `etc/modprobe.d/nvidia-profiling.conf` lets non-root use GPU counters (`NVreg_RestrictProfilingToAdminUsers=0`, needs `sudo mkinitcpio -P` + reboot); `etc/sysctl.d/99-perf.conf` lowers `kernel.perf_event_paranoid` to 1 (profile your own processes incl. kernel samples; `sudo sysctl --system`) - for system-wide sampling relax it for one session with `sudo sysctl kernel.perf_event_paranoid=-1 kernel.kptr_restrict=0`.
 
 **Shell:** `JAVA_HOME` now follows `/usr/lib/jvm/default` (`archlinux-java`), not Android Studio's JBR. Android Studio keeps using its bundled JBR; Gradle honours `JAVA_HOME`.
 
-**Kondor (C++) presets** — `CMakePresets.json` in the repo, all building to `build/<preset>/` so nvim cmake-tools / nvim-dap find `build/Debug/Kondor`:
+**Kondor (C++) presets** - `CMakePresets.json` in the repo, all building to `build/<preset>/` so nvim cmake-tools / nvim-dap find `build/Debug/Kondor`:
 
 ```sh
 cmake --preset Debug && cmake --build --preset Debug      # clangd + dap target (compile_commands.json -> build/Debug/)

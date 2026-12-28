@@ -17,7 +17,7 @@ Firefox chrome, and `.current`. It then runs `apply-theme.sh <name>`, which
 handles what is left: dunst's look (`dunst-apply.py` writes the glass card colours,
 corner radius and icon set to `~/.config/dunst/dunstrc.d/90-theme.conf`), recolouring open foot terminals (OSC
 escapes), repainting TUIs and keyboard lighting. Run `apply-theme.sh` by hand
-only to re-trigger those hooks — it does not switch the theme.
+only to re-trigger those hooks - it does not switch the theme.
 
 Neovim watches `.current` and reloads its colorscheme live.
 
@@ -51,18 +51,18 @@ Each theme is defined in a JSON file with:
 
 ## Available Themes
 
-- **Mech** — warm dark theme (gruvbox-inspired); general use, coding
-- **Halo** — Halo / Xbox green; hand-made Neovim scheme; keyboard: translucent
+- **Mech** - warm dark theme (gruvbox-inspired); general use, coding
+- **Halo** - Halo / Xbox green; hand-made Neovim scheme; keyboard: translucent
   olive, visor lock animation
-- **K.I.T** — monochrome (from 43PR); keyboard: Dr Pepper red, Knight Rider
+- **K.I.T** - monochrome (from 43PR); keyboard: Dr Pepper red, Knight Rider
   scanner lock animation
-- **Indy** — Indiana Jones palette
-- **Halloween** — orange / slime green / purple; keyboard: bruise violet with
+- **Indy** - Indiana Jones palette
+- **Halloween** - orange / slime green / purple; keyboard: bruise violet with
   sickly green highlights, blood-on-black lock animation
 
 Keyboard keys live under `look`: keyboardStyle (theme|drpepper|translucent),
 keyboardColor, keyboardHighlight, keyboardBrightness, keyboardSleep,
-keyboardSleepHighlight, keyboardSleepAnimation (kitt|blood|visor) — see
+keyboardSleepHighlight, keyboardSleepAnimation (kitt|blood|visor) - see
 keyboard-lights.py and keyboard-kitt.py.
 
 ## Glass UI (AGS popups)

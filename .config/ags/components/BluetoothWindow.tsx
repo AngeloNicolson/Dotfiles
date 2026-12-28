@@ -77,7 +77,7 @@ export function BluetoothManager(active?: () => boolean) {
   const bluetooth = Bluetooth.get_default()
   // Not const: when bluetoothd restarts, Astal drops the adapter object and
   // makes a new one. Holding on to the old one left the switches showing stale
-  // state (POWER stayed ON after switching off) — see adoptAdapter() below.
+  // state (POWER stayed ON after switching off) - see adoptAdapter() below.
   let adapter = bluetooth?.adapter ?? null
 
   const adapterRow = switchRow()
@@ -186,7 +186,7 @@ export function BluetoothManager(active?: () => boolean) {
       return
     }
     if (!adapter.powered) {
-      listBox.add(<label name="btw-empty" label="BLUETOOTH IS OFF — TURN ON POWER ABOVE" /> as Gtk.Widget)
+      listBox.add(<label name="btw-empty" label="BLUETOOTH IS OFF - TURN ON POWER ABOVE" /> as Gtk.Widget)
       return
     }
     const devices = bluetooth.get_devices()
@@ -195,7 +195,7 @@ export function BluetoothManager(active?: () => boolean) {
         deviceSortKey(a) - deviceSortKey(b) ||
         (a.alias || a.address).localeCompare(b.alias || b.address))
     if (devices.length === 0) {
-      listBox.add(<label name="btw-empty" label="NO DEVICES — HIT SCAN AND PUT YOUR DEVICE IN PAIRING MODE" /> as Gtk.Widget)
+      listBox.add(<label name="btw-empty" label="NO DEVICES - HIT SCAN AND PUT YOUR DEVICE IN PAIRING MODE" /> as Gtk.Widget)
     }
 
     for (const dev of devices) {

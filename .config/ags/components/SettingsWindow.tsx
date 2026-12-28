@@ -1,4 +1,4 @@
-// Settings window — a framed sheet: page tabs down the left edge (flat arrows,
+// Settings window - a framed sheet: page tabs down the left edge (flat arrows,
 // the open one filled), a thin cut-cornered frame, flat panels inside. The
 // System page is laid out like a character sheet.
 //
@@ -13,7 +13,7 @@
 //
 // Open: SUPER+comma, `ags request toggle-settings`, or the ⚙ button on SET.
 //
-// Keyboard (nvim-style, arrows work too) — see "Keyboard navigation" in Settings():
+// Keyboard (nvim-style, arrows work too) - see "Keyboard navigation" in Settings():
 //   j/k      page list: previous/next page · inside a page: row up/down
 //   l/Enter  page list: step into the page · inside a page: next control in the row
 //   h        previous control in the row; from the first one, back to the page list
@@ -285,7 +285,7 @@ function readBattery(): BatteryReading | null {
 }
 
 const fmtHours = (h: number) => {
-  if (!Number.isFinite(h) || h <= 0) return "—"
+  if (!Number.isFinite(h) || h <= 0) return "-"
   const m = Math.round(h * 60)
   return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, "0")}m`
 }
@@ -365,7 +365,7 @@ export function PowerPage() {
   const pct = (<label name="st-power-pct" label="" />) as Gtk.Label
   const status = (<label name="st-power-state" label="" xalign={0} />) as Gtk.Label
 
-  const total = (<label name="st-power-total" label="—" xalign={0} />) as Gtk.Label
+  const total = (<label name="st-power-total" label="-" xalign={0} />) as Gtk.Label
   const split = (<label name="st-power-split" label="" xalign={0} />) as Gtk.Label
   const history: number[] = []
   const graph = PowerGraph(history)
@@ -382,10 +382,10 @@ export function PowerPage() {
   let gpuWatts = 0
   let gpuTempC = NaN, gpuClock = NaN, gpuUtil = NaN, gpuAwake = false
 
-  const cpuTemp = (<label name="st-power-split" label="—" xalign={1} />) as Gtk.Label
-  const gpuTemp = (<label name="st-power-split" label="—" xalign={1} />) as Gtk.Label
-  const fanLabel = (<label name="st-power-split" label="—" xalign={1} />) as Gtk.Label
-  const otherTemp = (<label name="st-power-split" label="—" xalign={1} />) as Gtk.Label
+  const cpuTemp = (<label name="st-power-split" label="-" xalign={1} />) as Gtk.Label
+  const gpuTemp = (<label name="st-power-split" label="-" xalign={1} />) as Gtk.Label
+  const fanLabel = (<label name="st-power-split" label="-" xalign={1} />) as Gtk.Label
+  const otherTemp = (<label name="st-power-split" label="-" xalign={1} />) as Gtk.Label
 
   const say = (l: Gtk.Label, text: string) => { l.label = text; l.set_visible(!!text) }
 
@@ -470,7 +470,7 @@ export function PowerPage() {
   // it is CPU + GPU + an allowance for the rest, so it is marked "~".
   function showPower() {
     const cpu = cpuWatts()
-    if (!Number.isFinite(cpu)) { total.label = "—"; split.label = ""; return }
+    if (!Number.isFinite(cpu)) { total.label = "-"; split.label = ""; return }
     const gpu = caps.nvidia ? gpuWatts : 0
     const draining = battery?.status === "Discharging" && battery.watts < 0
     const sum = draining ? -battery!.watts : cpu + gpu + REST_W
@@ -494,12 +494,12 @@ export function PowerPage() {
     const ghz = maxOf(CPU_FREQS.map(num)) / 1e6
     const avg = CPU_FREQS.map(num).filter(Number.isFinite)
     const avgGhz = avg.length ? avg.reduce((a, b) => a + b, 0) / avg.length / 1e6 : NaN
-    cpuTemp.label = [fmtC(pkg) || "—",
+    cpuTemp.label = [fmtC(pkg) || "-",
       Number.isFinite(core) ? `HOTTEST CORE ${Math.round(core)}°C` : "",
       Number.isFinite(avgGhz) ? `${avgGhz.toFixed(1)} GHz AVG · ${ghz.toFixed(1)} MAX` : ""]
       .filter(Boolean).join("  ·  ")
 
-    if (!caps.nvidia) gpuTemp.label = "—"
+    if (!caps.nvidia) gpuTemp.label = "-"
     else if (!gpuAwake) gpuTemp.label = "ASLEEP"
     else gpuTemp.label = [fmtC(gpuTempC) || "…",
       Number.isFinite(gpuClock) ? `${gpuClock} MHz` : "",
@@ -508,12 +508,12 @@ export function PowerPage() {
     const rpm = FAN_INPUTS.map(num)
     const names = HP_FANS ? ["CPU", "GPU"] : []
     fanLabel.label = rpm.length
-      ? rpm.map((r, i) => `${names[i] ?? `FAN ${i + 1}`} ${Number.isFinite(r) ? `${r} RPM` : "—"}`).join("  ·  ")
-      : "—"
+      ? rpm.map((r, i) => `${names[i] ?? `FAN ${i + 1}`} ${Number.isFinite(r) ? `${r} RPM` : "-"}`).join("  ·  ")
+      : "-"
 
     const nvme = maxOf(NVME_TEMP.map(degC)), ram = maxOf(RAM_TEMPS.map(degC))
     otherTemp.label = [Number.isFinite(nvme) ? `SSD ${Math.round(nvme)}°C` : "",
-      Number.isFinite(ram) ? `RAM ${Math.round(ram)}°C` : ""].filter(Boolean).join("  ·  ") || "—"
+      Number.isFinite(ram) ? `RAM ${Math.round(ram)}°C` : ""].filter(Boolean).join("  ·  ") || "-"
   }
 
   // ── Profile ──
@@ -648,7 +648,7 @@ export function PowerPage() {
 
 function SystemPage() {
   const cpuHist: number[] = [], gpuHist: number[] = [], ramHist: number[] = []
-  const gpuNameVal = (<label name="st-sys-val" label="—" xalign={1} />) as Gtk.Label
+  const gpuNameVal = (<label name="st-sys-val" label="-" xalign={1} />) as Gtk.Label
   const uptime = (<label name="st-sys-up" label="" xalign={1} valign={Gtk.Align.CENTER} />) as Gtk.Label
 
   const os = readText("/etc/os-release").match(/^PRETTY_NAME="?([^"\n]+)/m)?.[1] ?? "Linux"
@@ -830,7 +830,7 @@ function SystemPage() {
   const cpuVal = val(), gpuVal = val(), ramVal = val()
   const statusBig = (<label name="st-sys-status" label="GOOD" />) as Gtk.Label
   const statusWhy = (<label name="st-sys-why" label="" wrap justify={Gtk.Justification.CENTER} />) as Gtk.Label
-  const battVal = val("—"), powerVal = val("—"), volVal = val("—"), wifiVal = val("—"), btVal = val("—")
+  const battVal = val("-"), powerVal = val("-"), volVal = val("-"), wifiVal = val("-"), btVal = val("-")
   const disks = (<box vertical />) as Gtk.Box
   let diskFull: string[] = []
   const gothic = glassGothic() ? "gothic" : ""
@@ -853,7 +853,7 @@ function SystemPage() {
     battVal.set_label(b ? `${Math.round(b.level)}%${b.plugged ? "  charging" : ""}` : "none")
     if (caps.powerProfiles) execAsync(["powerprofilesctl", "get"]).then((o) => powerVal.set_label(o.trim().replace(/-/g, " ").replace(/^./, (c) => c.toUpperCase()))).catch(() => {})
     const spk = Wp.get_default()?.audio?.default_speaker
-    volVal.set_label(spk ? (spk.mute ? "muted" : `${Math.round(spk.volume * 100)}%`) : "—")
+    volVal.set_label(spk ? (spk.mute ? "muted" : `${Math.round(spk.volume * 100)}%`) : "-")
     const net = Network.get_default()
     wifiVal.set_label(net?.wifi?.ssid || (net?.wired?.internet === Network.Internet.CONNECTED ? "wired" : "off"))
     execAsync(["bluetoothctl", "devices", "Connected"]).then((o) => {
@@ -967,7 +967,7 @@ function AudioPage() {
   })
 
   const rebuildApps = rebuilder(apps, () => {
-    // Skip the EQ filter-chain's own internal streams — they aren't apps.
+    // Skip the EQ filter-chain's own internal streams - they aren't apps.
     const streams = ((audio.get_streams?.() ?? audio.streams ?? []) as any[])
       .filter((st) => !/^Equalizer (Sink|Source)$/.test(st.description || ""))
     if (streams.length === 0) apps.add(<label name="st-empty" label="NOTHING PLAYING" xalign={0} /> as Gtk.Widget)

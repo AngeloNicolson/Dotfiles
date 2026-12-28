@@ -1,6 +1,6 @@
 // Small synchronous file helpers shared by the shell: directory listings,
 // whole-file reads (sysfs/procfs included) and PATH lookups. All failures come
-// back empty rather than throwing — callers treat "missing" and "unreadable"
+// back empty rather than throwing - callers treat "missing" and "unreadable"
 // the same.
 
 import GLib from "gi://GLib"

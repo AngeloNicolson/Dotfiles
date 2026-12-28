@@ -1,4 +1,4 @@
-// Herald — the desktop's notifications, drawn by the shell (its centre, where
+// Herald - the desktop's notifications, drawn by the shell (its centre, where
 // closed ones are kept, is Clerestory: NotificationCenter.tsx). AGS is the notification
 // daemon (AstalNotifd owns org.freedesktop.Notifications) and every sender's
 // plain `notify-send` lands here. dunst stays installed as the fallback: it is

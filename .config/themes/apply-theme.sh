@@ -1,8 +1,8 @@
 #!/bin/bash
-# Theme companion script — the parts of a theme switch that live outside AGS.
+# Theme companion script - the parts of a theme switch that live outside AGS.
 # Usage: apply-theme.sh <theme-name>
 #
-# The AGS theme switcher (ags/theme.ts applyTheme — CORE page, SUPER+W carousel,
+# The AGS theme switcher (ags/theme.ts applyTheme - CORE page, SUPER+W carousel,
 # `ags request theme <name>`) writes the shell CSS, foot/colors.ini, GTK gsettings,
 # hypr/custom/theme.lua (+ live hyprctl eval), the Firefox chrome and
 # themes/.current itself, then runs this script (ThemeSelector.tsx) for what

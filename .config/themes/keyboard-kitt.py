@@ -17,19 +17,19 @@ effects), ~1% of a core.
 Colours come from the theme's lock look (keyboard-lights.sleep_look: the
 resting base is the same colour and level the layout rests on, so locking
 and the wake crossfade never change the board's hue; the head/highlight is
-the theme's keyboard highlight). blood uses its own reds on black — the
+the theme's keyboard highlight). blood uses its own reds on black - the
 halloween theme sets look.keyboardSleep to black so the wake crossfade and
 the entry mode start from the same black board.
 
-Password entry: Space (or any typed key — whatever makes hyprlock's field
+Password entry: Space (or any typed key - whatever makes hyprlock's field
 appear) stops the animation and lights the keypad digits in the head colour
 on the resting base. Escape, or ENTRY_IDLE_S without a key, resumes it.
 Entry mode is flagged in $XDG_RUNTIME_DIR/kitt.entry so hyprlock's "Press
 Space to start" label can hide itself. Hyprland's "locked" submap (entered by
 lock.sh) swallows Space so it never reaches hyprlock's password field; this
 script still sees the press over evdev. With --submap locked (lock.sh passes
-it) the script resets that submap when entry mode starts — so only the first
-Space is eaten and later ones type — and re-enters it when the animation
+it) the script resets that submap when entry mode starts - so only the first
+Space is eaten and later ones type - and re-enters it when the animation
 resumes.
 
 Ctrl-C / SIGTERM restores the static layout (keyboard-lights.py). Run it on
@@ -79,8 +79,8 @@ def set_entry_flag(on):
 
 # ---------------------------------------------------------------- geometry
 class Grid:
-    """Every LED with its (x, y) in 0..1 — x across the board, y from the top
-    row (0) to the bottom (1), from its key's rectangle centre — and the
+    """Every LED with its (x, y) in 0..1 - x across the board, y from the top
+    row (0) to the bottom (1), from its key's rectangle centre - and the
     per-LED density balance keyboard-lights applies to the static layout."""
     def __init__(self, lay):
         self.lay = lay
@@ -118,8 +118,8 @@ class Kitt:
 
 class Blood:
     """Blood running down a black board. A dark red band sits along the top
-    row; from it, runs start at random columns and creep down — a brighter
-    head moving unevenly, pausing, leaving the streak lit behind it — until
+    row; from it, runs start at random columns and creep down - a brighter
+    head moving unevenly, pausing, leaving the streak lit behind it - until
     each stops at its own length. A run stays a while, then dries out and a
     new one starts elsewhere. Runs take the nearest key in each row (the rows
     are staggered). Everything else is off."""
@@ -173,12 +173,12 @@ class Blood:
 
 class Visor:
     """Master Chief's visor: a gold trapezoid over the number and letter rows
-    of the main cluster — 1 to Backspace along the top, Q..}, S..quote, then
+    of the main cluster - 1 to Backspace along the top, Q..}, S..quote, then
     C .. period along the bottom with a three-key notch (B N M) cut out of the
-    bottom centre — brighter at the top, with a slow diagonal specular glint sweeping
+    bottom centre - brighter at the top, with a slow diagonal specular glint sweeping
     over it every few seconds. The rest rests on the base.
-    (A fuller helmet front — grey brow row, dark one-key rim, silver cheek
-    keys, dark space bar, centre-lit visor shading — was tried 2026-10-31 and
+    (A fuller helmet front - grey brow row, dark one-key rim, silver cheek
+    keys, dark space bar, centre-lit visor shading - was tried 2026-10-31 and
     looked terrible on the diodes; keep it to the visor.)"""
     SWEEP = 7.0
     # (Grid y of a row, half-width of the visor there): number row 1..Backspace

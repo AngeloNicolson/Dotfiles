@@ -1,5 +1,5 @@
 #!/bin/sh
-# Open Zen on Hyprland's special:browser overlay — the Zen twin of
+# Open Zen on Hyprland's special:browser overlay - the Zen twin of
 # qb-overlay (see there for the reasoning behind each step).
 #
 # rules.lua routes class "zen" to special:browser with "silent". Start

@@ -9,11 +9,11 @@
 #   update       = git pull, then re-run only the modules whose inputs changed
 # Modules: packages symlinks scripts templates dirs services ags theme nvim tmux
 #          shell wallpapers hostconfig firefox ollama printing update doctor lock
-#          fonts — download the theme fonts (Unifraktur, Anurati) when missing
-#          safesearch — asks "Are you Christian?"; on Y blocks porn sites and forces
+#          fonts - download the theme fonts (Unifraktur, Anurati) when missing
+#          safesearch - asks "Are you Christian?"; on Y blocks porn sites and forces
 #                       safe search (system/safe-search.sh, sudo)
-#          livewall — build and install the live wallpaper renderer (not in a full install)
-#          omen (alias: keyboard-rgb) — HP Omen Max 16 machine profile
+#          livewall - build and install the live wallpaper renderer (not in a full install)
+#          omen (alias: keyboard-rgb) - HP Omen Max 16 machine profile
 #          (The tablet component only installs packages; no module of its own.)
 
 set +e
@@ -24,7 +24,7 @@ ASSUME_YES="${ASSUME_YES:-0}"
 
 # Minimum versions the tracked config relies on (syntax/protocol features).
 #   hyprland  0.57  Lua-only config (hyprland.lua; hyprlang .conf and
-#                   `hyprctl keyword` are gone — scripts assume hyprctl eval)
+#                   `hyprctl keyword` are gone - scripts assume hyprctl eval)
 #   foot      1.27  built-in blur (ext-background-effect) + include support
 declare -A MIN_VERSIONS=( [hyprland]=0.57.0 [foot]=1.27.0 )
 
@@ -122,7 +122,7 @@ load_choices() {
 save_choices() {
     [[ "$DRY_RUN" == "1" ]] && return 0
     {
-        echo "# Component choices for this machine — written by ./install.sh, read by"
+        echo "# Component choices for this machine - written by ./install.sh, read by"
         echo "# every later run (packages, doctor, wallpapers...). Edit or delete to re-ask."
         echo "# machine profiles (hardware-specific, required when y):"
         local id; for id in $(machine_ids); do echo "$id=${CHOICE[$id]}"; done
@@ -206,7 +206,7 @@ lock_entries() {
         print nv[1], nv[2], sha }'
 }
 
-# install_locked_aur LOCKFILE PKG... — see the call site in pkg_install.
+# install_locked_aur LOCKFILE PKG... - see the call site in pkg_install.
 install_locked_aur() {
     local lockfile="$1"; shift
     local release_url="https://github.com/AngeloNicolson/Dotfiles/releases/download/pkg-v1"
@@ -227,15 +227,15 @@ install_locked_aur() {
             done
         done <<<"$asset_list"
         if [[ -z "$asset" ]]; then
-            warn "$name $version not in the release cache — building from the AUR"
+            warn "$name $version not in the release cache - building from the AUR"
             fallback="$fallback $name"; continue
         fi
         if ! curl -fsSL "${release_url}/${asset}" -o "$tmp/$asset"; then
-            warn "Download failed: $asset — building from the AUR"
+            warn "Download failed: $asset - building from the AUR"
             fallback="$fallback $name"; continue
         fi
         if [[ -n "$sha" ]] && [[ "$(sha256sum "$tmp/$asset" | cut -d' ' -f1)" != "$sha" ]]; then
-            error "sha256 mismatch for $asset (lock: $sha) — discarded, building from the AUR"
+            error "sha256 mismatch for $asset (lock: $sha) - discarded, building from the AUR"
             rm -f "$tmp/$asset"; fallback="$fallback $name"; continue
         fi
         files+=("$tmp/$asset")
@@ -245,7 +245,7 @@ install_locked_aur() {
         if sudo pacman -U --needed --noconfirm "${files[@]}"; then
             success "Cached AUR packages installed"
         else
-            warn "Cached packages failed to install — building them from the AUR"
+            warn "Cached packages failed to install - building them from the AUR"
             fallback="$fallback $*"
         fi
     fi
@@ -299,7 +299,7 @@ pkg_install() {
 
             # Install repo packages normally. No --overwrite: a file owned by
             # nothing (left by a manual install) makes pacman stop and name it,
-            # which is the point — the user decides, it is not clobbered blindly.
+            # which is the point - the user decides, it is not clobbered blindly.
             if [[ -n "$repo_pkgs" ]]; then
                 info "Installing repo packages..."
                 if command -v yay &>/dev/null && yay --version &>/dev/null; then
@@ -311,7 +311,7 @@ pkg_install() {
                 fi
 
                 if [[ "$failed" == "y" ]]; then
-                    error "Repo package install failed — checking what's missing..."
+                    error "Repo package install failed - checking what's missing..."
                     for pkg in $repo_pkgs; do
                         if ! pacman -Qq "$pkg" &>/dev/null; then
                             error "  MISSING: $pkg"
@@ -351,7 +351,7 @@ pkg_install() {
     esac
 
     if [[ "$failed" == "y" ]]; then
-        warn "Some packages failed to install — check output above"
+        warn "Some packages failed to install - check output above"
     fi
 }
 
@@ -369,7 +369,7 @@ ensure_symlink() {
 
     # Source doesn't exist in dotfiles
     if [[ ! -e "$target" ]]; then
-        warn "$(basename "$target") not found in dotfiles — skipping"
+        warn "$(basename "$target") not found in dotfiles - skipping"
         return 1
     fi
 
@@ -379,7 +379,7 @@ ensure_symlink() {
         return 0
     fi
 
-    # Anything else (wrong symlink, real file/dir) — back up and replace.
+    # Anything else (wrong symlink, real file/dir) - back up and replace.
     # Never onto an existing backup: `mv dir dir.old` with dir.old already a
     # directory would move it INSIDE the old backup instead.
     if [[ -L "$link" ]] || [[ -e "$link" ]]; then
@@ -405,7 +405,7 @@ template_drift() {
     conf_ts="$(stat -c %Y "$conf" 2>/dev/null)"
     [[ -n "$ex_ts" && -n "$conf_ts" ]] || return 0
     if (( ex_ts > conf_ts )); then
-        warn "$(basename "$example") changed after $(basename "$conf") was made from it (kept as is) — review: diff $conf $example"
+        warn "$(basename "$example") changed after $(basename "$conf") was made from it (kept as is) - review: diff $conf $example"
     fi
 }
 
@@ -419,7 +419,7 @@ template_drift() {
 #       plain -R would refuse because of those very dependents.
 #   other providers   an installed package whose name the wanted one provides:
 #       removed with plain -R, so pacman refuses (and says why) if something
-#       still depends on it — nothing is force-removed on a guess.
+#       still depends on it - nothing is force-removed on a guess.
 resolve_conflicts() {
     local pkgs="$1" installed wanted
     installed="$(pacman -Qq 2>/dev/null)"
@@ -443,7 +443,7 @@ resolve_conflicts() {
     # Provides of every missing package in ONE query (repo + AUR). Needs the
     # network, so it is skipped under --dry-run.
     if [[ "$DRY_RUN" == "1" ]]; then
-        echo -e "  ${DIM}(dry-run) skipping the provides lookup (yay -Si) — only name variants checked${NC}"
+        echo -e "  ${DIM}(dry-run) skipping the provides lookup (yay -Si) - only name variants checked${NC}"
     elif command -v yay &>/dev/null; then
         local prov_pairs name prov
         prov_pairs="$(yay -Si "${missing[@]}" 2>/dev/null | awk '
@@ -475,11 +475,11 @@ resolve_conflicts() {
         answer="$(ask_yn "Remove them?" n)"
     fi
     if [[ "$answer" != "y" ]]; then
-        warn "Kept — pacman will report the conflict when it reaches those packages"
+        warn "Kept - pacman will report the conflict when it reaches those packages"
         return 0
     fi
     [[ -n "$pairs" ]]  && { run sudo pacman -Rdd --noconfirm $pairs || warn "Could not remove: $pairs"; }
-    [[ -n "$others" ]] && { run sudo pacman -R --noconfirm $others  || warn "pacman refused to remove: $others (something depends on it — see above)"; }
+    [[ -n "$others" ]] && { run sudo pacman -R --noconfirm $others  || warn "pacman refused to remove: $others (something depends on it - see above)"; }
     return 0
 }
 
@@ -490,7 +490,7 @@ mod_packages() {
 
     if [[ ! -d "$PKG_DIR" ]]; then
         warn "No package lists for '$DISTRO' (packages/$DISTRO/ not found)"
-        info "Skipping package install — create package lists to enable"
+        info "Skipping package install - create package lists to enable"
         info "See packages/arch/ for reference"
         return 0
     fi
@@ -515,7 +515,7 @@ mod_packages() {
     pkgs="$(echo "$pkgs" | tr ' ' '\n' | sort -u | tr '\n' ' ')"
 
     if [[ "$DISTRO" == "arch" ]]; then
-        # Keyring first, then a full upgrade — the sequence the Arch wiki gives
+        # Keyring first, then a full upgrade - the sequence the Arch wiki gives
         # for an outdated keyring. `-Sy pkg` on its own is a partial upgrade
         # (new libs against old dependents); following it straight away with
         # -Su brings the whole system to the same sync snapshot before anything
@@ -528,7 +528,7 @@ mod_packages() {
             && run sudo pacman -Su "${noconfirm[@]}"; then
             success "Keyring and system up to date"
         else
-            warn "Keyring refresh / system upgrade failed — package installs may hit signature errors"
+            warn "Keyring refresh / system upgrade failed - package installs may hit signature errors"
         fi
 
         resolve_conflicts "$pkgs"
@@ -544,7 +544,7 @@ mod_packages() {
     fi
     pkg_install "$pkgs"
 
-    # Final check — report any packages that are still missing
+    # Final check - report any packages that are still missing
     local missing=""
     for pkg in $pkgs; do
         if ! pacman -Qq "$pkg" &>/dev/null; then
@@ -586,7 +586,7 @@ mod_symlinks() {
     mkdir -p "$HOME/.config"
     for dir in "${config_dirs[@]}"; do
         if [[ ! -d "$DOTFILES_DIR/.config/$dir" ]]; then
-            warn "$dir not found in dotfiles — skipping"
+            warn "$dir not found in dotfiles - skipping"
             continue
         fi
         ensure_symlink "$DOTFILES_DIR/.config/$dir" "$HOME/.config/$dir"
@@ -642,12 +642,12 @@ mod_templates() {
     header "Templates"
 
     # Hyprland reads hyprland.lua; per-machine files are custom/*.lua. A
-    # hyprland.conf next to it is a leftover from a pre-Lua install — 0.57
+    # hyprland.conf next to it is a leftover from a pre-Lua install - 0.57
     # ignores it, but it is not ours: move it aside so nothing looks for it.
     local hypr_dir="$DOTFILES_DIR/.config/hypr"
     if [[ -f "$hypr_dir/hyprland.lua" && -f "$hypr_dir/hyprland.conf" ]]; then
         run mv "$hypr_dir/hyprland.conf" "$hypr_dir/hyprland.conf.old"
-        warn "Stale hyprland.conf found beside hyprland.lua — moved to hyprland.conf.old (the Lua config is the only one read from Hyprland 0.57)"
+        warn "Stale hyprland.conf found beside hyprland.lua - moved to hyprland.conf.old (the Lua config is the only one read from Hyprland 0.57)"
     fi
     local custom_dir="$DOTFILES_DIR/.config/hypr/custom"
     for example in "$custom_dir"/*.lua.example; do
@@ -696,7 +696,7 @@ mod_dirs() {
     run mkdir -p "$HOME/.config/hypr/shaders"
     success "Hyprland shaders"
 
-    # XDG state dir used by AGS (ui-state.json, display-eq.json) — machine-local
+    # XDG state dir used by AGS (ui-state.json, display-eq.json) - machine-local
     run mkdir -p "${XDG_STATE_HOME:-$HOME/.local/state}/ags"
     success "AGS state dir"
 }
@@ -705,17 +705,17 @@ mod_services() {
     header "Services"
 
     if ! systemctl --user show-environment &>/dev/null; then
-        warn "No user systemd session (container/TTY?) — skipping"
+        warn "No user systemd session (container/TTY?) - skipping"
         return 0
     fi
 
-    # Explicit list — NOT every unit in .config/systemd/user. A unit that is
+    # Explicit list - NOT every unit in .config/systemd/user. A unit that is
     # shipped but left out here stays opt-in (enable it by hand).
     #   bluetooth-autoconnect.service  reconnect trusted BT devices at login
     #   lore-reindex.timer             nightly rebuild of Lore's shelves (needs lore)
     #   docs-refresh.timer             monthly check of the docs behind nvim <leader>lh (cppman, Vulkan)
     #   companion-remind.path/.service re-plan Companion reminders when practice or the day's
-    #                                  plan changes (+ once at login) — only where the
+    #                                  plan changes (+ once at login) - only where the
     #                                  `companion` tool is installed (built from its own repo)
     #   keyboard-reactive.service      Omen Max 16 only (machine profile)
     #   syscheck.timer                 once per login: reclaimable-space report for
@@ -733,7 +733,7 @@ mod_services() {
     local svc
     for svc in "${units[@]}"; do
         if [[ ! -f "$DOTFILES_DIR/.config/systemd/user/$svc" ]]; then
-            warn "$svc not in repo — skipping"
+            warn "$svc not in repo - skipping"
             continue
         fi
         if systemctl --user is-enabled "$svc" &>/dev/null; then
@@ -749,7 +749,7 @@ mod_ags() {
 
     if [[ -f "$DOTFILES_DIR/.config/ags/package.json" ]]; then
         if ! command -v npm &>/dev/null; then
-            warn "npm not found — install nodejs/npm, then re-run: ./install.sh ags"
+            warn "npm not found - install nodejs/npm, then re-run: ./install.sh ags"
             return 0
         fi
         if [[ "$DRY_RUN" == "1" ]]; then
@@ -764,7 +764,7 @@ mod_ags() {
         gjs_ver="$(gjs --version 2>/dev/null | grep -oP '[\d.]+')"
         local patch_file="$DOTFILES_DIR/.config/ags/gnim-dbus-fix.patch"
         if [[ -f "$patch_file" ]] && [[ "$(printf '%s\n' "1.88" "$gjs_ver" | sort -V | head -1)" == "1.88" ]]; then
-            info "gjs $gjs_ver detected — applying dbus compatibility patch..."
+            info "gjs $gjs_ver detected - applying dbus compatibility patch..."
             (cd "$DOTFILES_DIR/.config/ags" && patch -Np1 --forward -i "$patch_file" 2>/dev/null) && success "gnim patch applied" || skip "gnim patch already applied"
         fi
     fi
@@ -790,7 +790,7 @@ mod_fonts() {
 
     local dir="$HOME/.local/share/fonts" entry family file url from tmp got=0
     if ! command -v curl &>/dev/null || ! command -v fc-scan &>/dev/null; then
-        warn "curl or fontconfig not found — install them, then re-run: ./install.sh fonts"
+        warn "curl or fontconfig not found - install them, then re-run: ./install.sh fonts"
         return 0
     fi
     for entry in "${FONTS[@]}"; do
@@ -843,7 +843,7 @@ mod_safesearch() {
         return 1
     fi
     if ! command -v curl &>/dev/null; then
-        warn "curl not found — install it, then re-run: ./install.sh safesearch"
+        warn "curl not found - install it, then re-run: ./install.sh safesearch"
         return 1
     fi
     # Asked every time; nothing is changed without a Y. Non-interactive runs
@@ -861,7 +861,7 @@ mod_safesearch() {
         mkdir -p "$state" && { [[ "$answer" == [Yy] ]] && echo y || echo n; } > "$state/christian"
     fi
     if [[ "$answer" != [Yy] ]]; then
-        info "Skipped — nothing changed. To apply later: ./install.sh safesearch"
+        info "Skipped - nothing changed. To apply later: ./install.sh safesearch"
         return 0
     fi
 
@@ -871,13 +871,13 @@ mod_safesearch() {
     if [[ "${count:-0}" -gt 0 ]]; then
         line=$(grep -vE '^#|^$' "$verses" | sed -n "$(( 10#$(date +%j) % count + 1 ))p")
         echo -e "    ${BOLD}${line#*|}${NC}" | fold -s -w 96 | sed '2,$s/^/    /'
-        echo -e "    ${DIM}— ${line%%|*}${NC}"
+        echo -e "    ${DIM}- ${line%%|*}${NC}"
     fi
     info "Applying (sudo)..."
     if run sudo "$script" apply; then
         [[ "$DRY_RUN" == "1" ]] || success "Done (restart browsers)"
     else
-        error "could not apply — run: sudo $script apply"
+        error "could not apply - run: sudo $script apply"
         return 1
     fi
 }
@@ -896,7 +896,7 @@ mod_livewall() {
     local tool
     for tool in cmake pkg-config wayland-scanner; do
         if ! command -v "$tool" &>/dev/null; then
-            warn "$tool not found — install it (cmake, pkgconf, wayland, wayland-protocols, libpng, mesa), then re-run: ./install.sh livewall"
+            warn "$tool not found - install it (cmake, pkgconf, wayland, wayland-protocols, libpng, mesa), then re-run: ./install.sh livewall"
             return 0
         fi
     done
@@ -909,7 +909,7 @@ mod_livewall() {
         && cmake --install "$build" >/dev/null; then
         success "livewall built and installed to ~/.local/bin (a running one keeps the old build until restarted)"
     else
-        error "livewall did not build — run: cmake -S $src -B $build && cmake --build $build"
+        error "livewall did not build - run: cmake -S $src -B $build && cmake --build $build"
     fi
 }
 
@@ -921,7 +921,7 @@ mod_theme() {
     if [[ -n "${WAYLAND_DISPLAY:-}" ]] && command -v ags &>/dev/null && ags request help &>/dev/null; then
         run ags request theme mech && success "Applied via AGS: mech"
     else
-        info "AGS not running — theme is applied on its first start (themes/.current)"
+        info "AGS not running - theme is applied on its first start (themes/.current)"
     fi
     local theme_script="$DOTFILES_DIR/.config/themes/apply-theme.sh"
     if [[ -x "$theme_script" ]]; then
@@ -958,7 +958,7 @@ mod_ollama() {
     header "Ollama"
 
     if ! command -v ollama &>/dev/null; then
-        warn "Ollama not installed — run packages module first"
+        warn "Ollama not installed - run packages module first"
         return 0
     fi
 
@@ -976,7 +976,7 @@ mod_printing() {
     header "Printing"
 
     if ! command -v lpadmin &>/dev/null || ! command -v ipp-usb &>/dev/null; then
-        warn "cups / ipp-usb not installed — run the packages module first"
+        warn "cups / ipp-usb not installed - run the packages module first"
         return 0
     fi
 
@@ -1010,7 +1010,7 @@ mod_omen() {
     # REQUIRED on this laptop. Without it the keyboard is dark after every boot
     # and lid-open, drops keys after long sessions, and has no RGB control.
     if ! command -v uv &>/dev/null; then
-        error "uv not installed — run the packages module first, then: ./install.sh omen"
+        error "uv not installed - run the packages module first, then: ./install.sh omen"
         return 1
     fi
 
@@ -1079,12 +1079,12 @@ mod_omen() {
     elif [[ -e /proc/acpi/call ]] || sudo modprobe acpi_call 2>/dev/null; then
         run sudo systemctl start omen-kbd-backlight.service \
             && success "EC backlight switch: on now, at boot and after resume" \
-            || error "omen-kbd-backlight.service failed — see: systemctl status omen-kbd-backlight.service"
+            || error "omen-kbd-backlight.service failed - see: systemctl status omen-kbd-backlight.service"
         run sudo systemctl start omen-lightbar.service \
             && success "Front light bar: $(/usr/local/bin/omen-lightbar status) now, at boot and after resume (Settings → Power)" \
-            || error "omen-lightbar.service failed — see: systemctl status omen-lightbar.service"
+            || error "omen-lightbar.service failed - see: systemctl status omen-lightbar.service"
     else
-        warn "acpi_call cannot load into the running kernel (kernel upgraded, reboot pending) — the backlight switch works from the next boot"
+        warn "acpi_call cannot load into the running kernel (kernel upgraded, reboot pending) - the backlight switch works from the next boot"
     fi
     # keyboard-reactive.service is enabled by the services module (gated on this
     # machine); the theme module's first apply paints the layout.
@@ -1094,16 +1094,16 @@ mod_nvim() {
     header "Neovim plugins"
 
     if ! command -v nvim &>/dev/null; then
-        warn "nvim not installed — run packages module first"
+        warn "nvim not installed - run packages module first"
         return 0
     fi
     # Markdown formatter with the plugins that keep Obsidian notes intact (the bare
-    # one mangles wikilinks, math, frontmatter and tables) — see .config/nvim/README.md.
+    # one mangles wikilinks, math, frontmatter and tables) - see .config/nvim/README.md.
     if command -v uv &>/dev/null; then
         run uv tool install --quiet mdformat --with mdformat-gfm --with mdformat-wikilink --with mdformat-myst \
-            && success "mdformat (+gfm, wikilink, myst)" || warn "mdformat install failed — markdown formatting unavailable in nvim"
+            && success "mdformat (+gfm, wikilink, myst)" || warn "mdformat install failed - markdown formatting unavailable in nvim"
     else
-        warn "uv not installed — skipping mdformat (markdown formatting in nvim)"
+        warn "uv not installed - skipping mdformat (markdown formatting in nvim)"
     fi
     # `Lazy! restore` installs exactly the versions in lazy-lock.json (tracked),
     # so a new machine gets the same plugin set as the last working one.
@@ -1115,7 +1115,7 @@ mod_nvim() {
     if nvim --headless "+Lazy! restore" +qa 2>/dev/null; then
         success "Plugins restored"
     else
-        warn "Lazy restore reported errors — open nvim and run :Lazy to inspect"
+        warn "Lazy restore reported errors - open nvim and run :Lazy to inspect"
     fi
 }
 
@@ -1139,7 +1139,7 @@ mod_shell() {
     local fish_bin
     fish_bin="$(command -v fish 2>/dev/null)"
     if [[ -z "$fish_bin" ]]; then
-        warn "fish not installed — run packages module first"
+        warn "fish not installed - run packages module first"
         return 0
     fi
     local current
@@ -1153,13 +1153,13 @@ mod_shell() {
         return 0
     fi
     if [[ ! -t 0 ]]; then
-        warn "No TTY — run manually: chsh -s $fish_bin"
+        warn "No TTY - run manually: chsh -s $fish_bin"
         return 0
     fi
     if chsh -s "$fish_bin"; then
         success "Login shell set to fish (takes effect on next login)"
     else
-        warn "chsh failed — run manually: chsh -s $fish_bin"
+        warn "chsh failed - run manually: chsh -s $fish_bin"
     fi
 }
 
@@ -1174,7 +1174,7 @@ mod_wallpapers() {
     run mkdir -p "$HOME/.config/awww" "$walls"
     success "awww state dir"
 
-    # Wallpapers are not in git (2 GB) — fetch them from the wallpapers-v1
+    # Wallpapers are not in git (2 GB) - fetch them from the wallpapers-v1
     # release of this repo, skipping anything already present. Only when the
     # component was chosen, or this module was asked for by name.
     if ! chosen wallpapers && [[ " ${EXPLICIT_MODULES[*]:-} " != *" wallpapers "* ]]; then
@@ -1210,7 +1210,7 @@ mod_wallpapers() {
             run ffmpeg -loglevel error -y -f lavfi -i "gradients=s=2560x1600:c0=0x1a120b:c1=0x3a2a1a:nb_colors=2:x0=0:y0=0:x1=2560:y1=1600" -frames:v 1 "$walls/default.png" \
                 && success "Generated default wallpaper (dir was empty)"
         else
-            warn "No wallpapers and no ffmpeg to generate one — add images to $walls"
+            warn "No wallpapers and no ffmpeg to generate one - add images to $walls"
         fi
     else
         skip "wallpapers present"
@@ -1222,7 +1222,7 @@ mod_hostconfig() {
 
     local gen="$DOTFILES_DIR/.config/hypr/scripts/gen-host-config.sh"
     if [[ -z "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]] || ! command -v hyprctl &>/dev/null; then
-        info "Not inside a Hyprland session — monitors.lua stays at the template"
+        info "Not inside a Hyprland session - monitors.lua stays at the template"
         info "After first login run: ~/.config/hypr/scripts/gen-host-config.sh && hyprctl reload"
         return 0
     fi
@@ -1252,7 +1252,7 @@ default_branch_lag() {
 # (hypr/custom/*.lua, foot/host.ini + colors.ini, fish/system-local.fish,
 # swappy/config, install.conf, systemd *.wants/ links) is gitignored, so `git pull` IS the file update: it can only
 # touch tracked files and can never overwrite a per-machine one. What a pull
-# does not do is the follow-up — new npm deps, new .example templates, new
+# does not do is the follow-up - new npm deps, new .example templates, new
 # units, system/ files, the stale AGS bundle, the running shell. That is this
 # module: pull, then re-run only the modules whose inputs changed, then reload
 # the live session.
@@ -1261,16 +1261,16 @@ mod_update() {
     header "Update"
 
     if ! command -v git &>/dev/null || [[ ! -d "$DOTFILES_DIR/.git" ]]; then
-        error "$DOTFILES_DIR is not a git clone — nothing to pull (clone the repo, then ./install.sh)"
+        error "$DOTFILES_DIR is not a git clone - nothing to pull (clone the repo, then ./install.sh)"
         return 1
     fi
     local -a g=(git -C "$DOTFILES_DIR")
 
-    # Local edits to tracked files would be clobbered or conflict — refuse.
+    # Local edits to tracked files would be clobbered or conflict - refuse.
     local dirty
     dirty="$("${g[@]}" status --porcelain --untracked-files=no 2>/dev/null)"
     if [[ -n "$dirty" ]]; then
-        error "Tracked files edited on this machine — not pulling over them:"
+        error "Tracked files edited on this machine - not pulling over them:"
         sed 's/^/       /' <<<"$dirty"
         info "Commit and push them (so other machines get them), or drop them: git -C $DOTFILES_DIR stash"
         return 1
@@ -1279,24 +1279,24 @@ mod_update() {
     local upstream before after ahead behind
     upstream="$("${g[@]}" rev-parse --abbrev-ref '@{u}' 2>/dev/null)"
     if [[ -z "$upstream" ]]; then
-        error "No upstream branch (detached HEAD?) — run: git -C $DOTFILES_DIR checkout main"
+        error "No upstream branch (detached HEAD?) - run: git -C $DOTFILES_DIR checkout main"
         return 1
     fi
     before="$("${g[@]}" rev-parse HEAD)"
     info "Fetching $upstream..."
     if ! "${g[@]}" fetch -q; then
-        error "fetch failed (offline? ssh key?) — nothing changed"
+        error "fetch failed (offline? ssh key?) - nothing changed"
         return 1
     fi
     ahead="$("${g[@]}" rev-list --count "$upstream..HEAD")"
     behind="$("${g[@]}" rev-list --count "HEAD..$upstream")"
     if (( ahead > 0 )); then
-        warn "$ahead local commit(s) not on $upstream — a machine cloning the repo gets the old config until: git -C $DOTFILES_DIR push"
+        warn "$ahead local commit(s) not on $upstream - a machine cloning the repo gets the old config until: git -C $DOTFILES_DIR push"
     fi
     local def lag
     read -r def lag < <(default_branch_lag)
     if [[ -n "$def" ]] && (( lag > 0 )); then
-        warn "$def (what a fresh clone checks out) is $lag commit(s) behind this branch — new machines get the old config until: git -C $DOTFILES_DIR push origin HEAD:${def#origin/}"
+        warn "$def (what a fresh clone checks out) is $lag commit(s) behind this branch - new machines get the old config until: git -C $DOTFILES_DIR push origin HEAD:${def#origin/}"
     fi
     if (( behind == 0 )); then
         skip "up to date with $upstream ($("${g[@]}" log -1 --format='%h %s'))"
@@ -1313,16 +1313,16 @@ mod_update() {
         return 0
     fi
     if ! "${g[@]}" pull -q --ff-only; then
-        error "pull --ff-only failed — local and remote history diverged; sort it out by hand: git -C $DOTFILES_DIR status"
+        error "pull --ff-only failed - local and remote history diverged; sort it out by hand: git -C $DOTFILES_DIR status"
         return 1
     fi
     after="$("${g[@]}" rev-parse HEAD)"
     success "Updated ${before:0:7} → ${after:0:7}"
 
-    # The pull may have replaced this very script — hand over to the new one
+    # The pull may have replaced this very script - hand over to the new one
     # for the follow-ups rather than finishing on stale code.
     if "${g[@]}" diff --name-only "$before" "$after" | grep -qx 'install.sh'; then
-        info "install.sh itself changed — continuing with the new version"
+        info "install.sh itself changed - continuing with the new version"
         exec bash "$DOTFILES_DIR/install.sh" ${ASSUME_YES:+--yes} "--followups=$before..$after"
     fi
     update_followups "$before" "$after"
@@ -1370,7 +1370,7 @@ update_followups() {
                 && success "AGS restarted on the new bundle"
         fi
     elif touched '^\.config/(hypr|ags)/'; then
-        info "Not inside a Hyprland session — the new config applies at the next login"
+        info "Not inside a Hyprland session - the new config applies at the next login"
     fi
     return 0
 }
@@ -1394,7 +1394,7 @@ mod_doctor() {
     on=""; off=""
     for id in $(comp_ids); do chosen "$id" && on="$on $id" || off="$off $id"; done
     info "Components on:${on:- (none)}"
-    echo -e "     ${DIM}off:${off:- (none)}  — change with ./install.sh (setup screen) or edit install.conf${NC}"
+    echo -e "     ${DIM}off:${off:- (none)}  - change with ./install.sh (setup screen) or edit install.conf${NC}"
 
     info "Binaries"
     local bin
@@ -1402,19 +1402,19 @@ mod_doctor() {
         if command -v "$bin" &>/dev/null; then d_ok "$bin"; else d_bad "$bin missing"; fi
     done
     if is_omen; then
-        info "HP Omen Max 16 (machine profile — all required)"
-        command -v omen-rgb &>/dev/null && d_ok "omen-rgb" || d_bad "omen-rgb missing — run: ./install.sh omen"
-        grep -qs 'SUBSYSTEM=="input"' /etc/udev/rules.d/70-omen-rgb.rules && d_ok "udev rule 70-omen-rgb (usb+hidraw+input)" || d_bad "udev rule missing or old: /etc/udev/rules.d/70-omen-rgb.rules — run: ./install.sh omen"
-        cmp -s "$DOTFILES_DIR/system/etc/udev/rules.d/50-hp-keyboard-nosuspend.rules" /etc/udev/rules.d/50-hp-keyboard-nosuspend.rules && d_ok "udev rule 50-hp-keyboard-nosuspend" || d_bad "keyboard autosuspend rule missing or outdated (key drops) — run: ./install.sh omen"
-        cmp -s "$DOTFILES_DIR/system/etc/udev/rules.d/50-bt-webcam-nosuspend.rules" /etc/udev/rules.d/50-bt-webcam-nosuspend.rules && d_ok "udev rule 50-bt-webcam-nosuspend" || d_bad "BT/webcam autosuspend rule missing or outdated (headset + camera drop out) — run: ./install.sh omen"
-        [[ -x /usr/local/bin/omen-kbd-backlight && -x /etc/systemd/system-sleep/omen-kbd-backlight ]] && d_ok "EC backlight switch script + resume hook" || d_bad "EC backlight switch not installed (keyboard dark after boot/suspend) — run: ./install.sh omen"
-        [[ "$(systemctl is-enabled omen-kbd-backlight.service 2>/dev/null)" == enabled ]] && d_ok "omen-kbd-backlight.service enabled" || d_bad "omen-kbd-backlight.service not enabled — run: ./install.sh omen"
-        [[ -e /etc/polkit-1/rules.d/50-omen-kbd-backlight.rules ]] && d_ok "polkit rule 50-omen-kbd-backlight (backlight on lid open)" || d_bad "polkit rule 50-omen-kbd-backlight missing (keyboard dark when the lid opens after a lid-shut boot) — run: ./install.sh omen"
-        [[ "$(cat /sys/bus/pci/devices/*/class 2>/dev/null | grep -c '^0x028000')" == 0 || "$(for d in /sys/bus/pci/devices/*; do [[ "$(cat "$d/class")" == 0x028000 ]] && cat "$d/d3cold_allowed"; done | sort -u)" == 0 ]] && d_ok "Wi-Fi card kept out of D3cold (survives suspend)" || d_bad "Wi-Fi card may be powered off in suspend (dead until reboot) — run: ./install.sh omen"
-        [[ -x /usr/local/bin/wifi-resume-fix && "$(systemctl is-enabled wifi-resume-fix.service 2>/dev/null)" == enabled ]] && d_ok "wifi-resume-fix (Wi-Fi recovery after wake)" || d_bad "wifi-resume-fix not installed/enabled (Wi-Fi can stay dead after suspend) — run: ./install.sh omen"
-        [[ -x /usr/local/bin/omen-lightbar && "$(systemctl is-enabled omen-lightbar.service 2>/dev/null)" == enabled ]] && d_ok "omen-lightbar (front light bar: $(/usr/local/bin/omen-lightbar status))" || d_bad "omen-lightbar not installed/enabled (front light bar stays lit) — run: ./install.sh omen"
+        info "HP Omen Max 16 (machine profile - all required)"
+        command -v omen-rgb &>/dev/null && d_ok "omen-rgb" || d_bad "omen-rgb missing - run: ./install.sh omen"
+        grep -qs 'SUBSYSTEM=="input"' /etc/udev/rules.d/70-omen-rgb.rules && d_ok "udev rule 70-omen-rgb (usb+hidraw+input)" || d_bad "udev rule missing or old: /etc/udev/rules.d/70-omen-rgb.rules - run: ./install.sh omen"
+        cmp -s "$DOTFILES_DIR/system/etc/udev/rules.d/50-hp-keyboard-nosuspend.rules" /etc/udev/rules.d/50-hp-keyboard-nosuspend.rules && d_ok "udev rule 50-hp-keyboard-nosuspend" || d_bad "keyboard autosuspend rule missing or outdated (key drops) - run: ./install.sh omen"
+        cmp -s "$DOTFILES_DIR/system/etc/udev/rules.d/50-bt-webcam-nosuspend.rules" /etc/udev/rules.d/50-bt-webcam-nosuspend.rules && d_ok "udev rule 50-bt-webcam-nosuspend" || d_bad "BT/webcam autosuspend rule missing or outdated (headset + camera drop out) - run: ./install.sh omen"
+        [[ -x /usr/local/bin/omen-kbd-backlight && -x /etc/systemd/system-sleep/omen-kbd-backlight ]] && d_ok "EC backlight switch script + resume hook" || d_bad "EC backlight switch not installed (keyboard dark after boot/suspend) - run: ./install.sh omen"
+        [[ "$(systemctl is-enabled omen-kbd-backlight.service 2>/dev/null)" == enabled ]] && d_ok "omen-kbd-backlight.service enabled" || d_bad "omen-kbd-backlight.service not enabled - run: ./install.sh omen"
+        [[ -e /etc/polkit-1/rules.d/50-omen-kbd-backlight.rules ]] && d_ok "polkit rule 50-omen-kbd-backlight (backlight on lid open)" || d_bad "polkit rule 50-omen-kbd-backlight missing (keyboard dark when the lid opens after a lid-shut boot) - run: ./install.sh omen"
+        [[ "$(cat /sys/bus/pci/devices/*/class 2>/dev/null | grep -c '^0x028000')" == 0 || "$(for d in /sys/bus/pci/devices/*; do [[ "$(cat "$d/class")" == 0x028000 ]] && cat "$d/d3cold_allowed"; done | sort -u)" == 0 ]] && d_ok "Wi-Fi card kept out of D3cold (survives suspend)" || d_bad "Wi-Fi card may be powered off in suspend (dead until reboot) - run: ./install.sh omen"
+        [[ -x /usr/local/bin/wifi-resume-fix && "$(systemctl is-enabled wifi-resume-fix.service 2>/dev/null)" == enabled ]] && d_ok "wifi-resume-fix (Wi-Fi recovery after wake)" || d_bad "wifi-resume-fix not installed/enabled (Wi-Fi can stay dead after suspend) - run: ./install.sh omen"
+        [[ -x /usr/local/bin/omen-lightbar && "$(systemctl is-enabled omen-lightbar.service 2>/dev/null)" == enabled ]] && d_ok "omen-lightbar (front light bar: $(/usr/local/bin/omen-lightbar status))" || d_bad "omen-lightbar not installed/enabled (front light bar stays lit) - run: ./install.sh omen"
         [[ -e /proc/acpi/call ]] && d_ok "acpi_call loaded" || d_bad "acpi_call not loaded (package missing, or reboot pending after a kernel upgrade)"
-        [[ "$(systemctl --user is-enabled keyboard-reactive.service 2>/dev/null)" == enabled ]] && d_ok "keyboard-reactive.service enabled" || d_bad "keyboard-reactive.service not enabled — run: ./install.sh services"
+        [[ "$(systemctl --user is-enabled keyboard-reactive.service 2>/dev/null)" == enabled ]] && d_ok "keyboard-reactive.service enabled" || d_bad "keyboard-reactive.service not enabled - run: ./install.sh services"
         [[ "$(systemctl --user is-active keyboard-reactive.service 2>/dev/null)" == active ]] && d_ok "keyboard-reactive.service active" || d_warn "keyboard-reactive.service not active (starts with the graphical session)"
     fi
     for bin in npm git; do
@@ -1425,9 +1425,9 @@ mod_doctor() {
     for cid in lockscreen:hyprlock idle:hypridle neovim:nvim tmux:tmux zathura:zathura printing:lp maintenance:syscheck media:mpv display:hyprshade; do
         cbin="${cid#*:}"; cid="${cid%%:*}"
         if chosen "$cid"; then
-            command -v "$cbin" &>/dev/null && d_ok "$cbin ($cid)" || d_bad "$cbin missing but component '$cid' is on — run: ./install.sh packages"
+            command -v "$cbin" &>/dev/null && d_ok "$cbin ($cid)" || d_bad "$cbin missing but component '$cid' is on - run: ./install.sh packages"
         else
-            command -v "$cbin" &>/dev/null && d_ok "$cbin (present; component '$cid' off)" || skip "$cbin — component '$cid' off"
+            command -v "$cbin" &>/dev/null && d_ok "$cbin (present; component '$cid' off)" || skip "$cbin - component '$cid' off"
         fi
     done
 
@@ -1437,13 +1437,13 @@ mod_doctor() {
         have="$(Hyprland --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+(\.[0-9]+)?' | head -n1)"
         if [[ -n "$have" ]] && version_ge "$have" "${MIN_VERSIONS[hyprland]}"; then
             d_ok "hyprland $have (>= ${MIN_VERSIONS[hyprland]})"
-        else d_bad "hyprland ${have:-?} < ${MIN_VERSIONS[hyprland]} (Lua-only config, hyprctl eval in scripts) — update Hyprland"; fi
+        else d_bad "hyprland ${have:-?} < ${MIN_VERSIONS[hyprland]} (Lua-only config, hyprctl eval in scripts) - update Hyprland"; fi
     fi
     if command -v foot &>/dev/null; then
         have="$(foot --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+(\.[0-9]+)?' | head -n1)"
         if [[ -n "$have" ]] && version_ge "$have" "${MIN_VERSIONS[foot]}"; then d_ok "foot $have (>= ${MIN_VERSIONS[foot]})"
         else d_bad "foot ${have:-?} < ${MIN_VERSIONS[foot]} (blur + include)"; fi
-        foot --version 2>/dev/null | grep -q '+blur' && d_ok "foot built with +blur" || d_warn "foot built without blur — terminal blur won't render"
+        foot --version 2>/dev/null | grep -q '+blur' && d_ok "foot built with +blur" || d_warn "foot built without blur - terminal blur won't render"
     fi
 
     info "Fonts (fc-list)"
@@ -1463,35 +1463,35 @@ mod_doctor() {
         if [[ $found -eq 1 ]]; then d_ok "${d#*:}"; else d_bad "${d#*:} not installed"; fi
     done
     else
-        skip "themes component off — GTK falls back to Adwaita/default cursor"
+        skip "themes component off - GTK falls back to Adwaita/default cursor"
     fi
 
     info "Machine-specific files"
     local f
     for f in "$DOTFILES_DIR"/.config/hypr/custom/*.lua.example; do
-        [[ -f "${f%.example}" ]] && d_ok "$(basename "${f%.example}")" || d_bad "$(basename "${f%.example}") missing — run: ./install.sh templates"
+        [[ -f "${f%.example}" ]] && d_ok "$(basename "${f%.example}")" || d_bad "$(basename "${f%.example}") missing - run: ./install.sh templates"
     done
-    [[ -f "$DOTFILES_DIR/.config/foot/host.ini" ]] && d_ok "foot host.ini" || d_bad "foot/host.ini missing (foot will not start) — run: ./install.sh templates"
+    [[ -f "$DOTFILES_DIR/.config/foot/host.ini" ]] && d_ok "foot host.ini" || d_bad "foot/host.ini missing (foot will not start) - run: ./install.sh templates"
     if [[ -f "$DOTFILES_DIR/.config/foot/colors.ini.example" ]]; then
-        [[ -f "$DOTFILES_DIR/.config/foot/colors.ini" ]] && d_ok "foot colors.ini" || d_bad "foot/colors.ini missing (foot will not start) — run: ./install.sh templates"
+        [[ -f "$DOTFILES_DIR/.config/foot/colors.ini" ]] && d_ok "foot colors.ini" || d_bad "foot/colors.ini missing (foot will not start) - run: ./install.sh templates"
     fi
-    [[ -f "$DOTFILES_DIR/.config/fish/system-local.fish" ]] && d_ok "fish system-local.fish" || d_warn "fish/system-local.fish missing — run: ./install.sh templates"
-    [[ -f "$DOTFILES_DIR/.config/swappy/config" ]] && d_ok "swappy config" || d_warn "swappy/config missing — run: ./install.sh templates"
+    [[ -f "$DOTFILES_DIR/.config/fish/system-local.fish" ]] && d_ok "fish system-local.fish" || d_warn "fish/system-local.fish missing - run: ./install.sh templates"
+    [[ -f "$DOTFILES_DIR/.config/swappy/config" ]] && d_ok "swappy config" || d_warn "swappy/config missing - run: ./install.sh templates"
     if grep -qE '^[[:space:]]*hl\.monitor\(' "$DOTFILES_DIR/.config/hypr/custom/monitors.lua" "$DOTFILES_DIR/.config/hypr/custom/general.lua" 2>/dev/null; then
         d_ok "monitor layout defined (custom/monitors.lua or general.lua)"
     else
-        d_warn "no monitor lines yet — universal fallback in use; run gen-host-config.sh inside Hyprland"
+        d_warn "no monitor lines yet - universal fallback in use; run gen-host-config.sh inside Hyprland"
     fi
 
     info "Config parses"
-    [[ -f "$DOTFILES_DIR/.config/hypr/hyprland.lua" ]] && d_ok "hyprland.lua present (Lua config, the only format Hyprland 0.57 reads)" || d_bad "hyprland.lua missing — Hyprland has no config to read (broken clone?)"
+    [[ -f "$DOTFILES_DIR/.config/hypr/hyprland.lua" ]] && d_ok "hyprland.lua present (Lua config, the only format Hyprland 0.57 reads)" || d_bad "hyprland.lua missing - Hyprland has no config to read (broken clone?)"
     if [[ -f "$DOTFILES_DIR/.config/hypr/hyprland.conf" ]]; then
-        d_bad "stale hyprland.conf beside hyprland.lua (not part of these dotfiles; ignored by Hyprland 0.57) — run: ./install.sh templates"
+        d_bad "stale hyprland.conf beside hyprland.lua (not part of these dotfiles; ignored by Hyprland 0.57) - run: ./install.sh templates"
     else
         d_ok "no stray hyprland.conf"
     fi
     if command -v Hyprland &>/dev/null; then
-        # Hyprland aborts before parsing without XDG_RUNTIME_DIR (TTY/CI) — give it one.
+        # Hyprland aborts before parsing without XDG_RUNTIME_DIR (TTY/CI) - give it one.
         local xdg="${XDG_RUNTIME_DIR:-}"
         if [[ -z "$xdg" || ! -d "$xdg" ]]; then xdg="$(mktemp -d)"; fi
         if XDG_RUNTIME_DIR="$xdg" Hyprland --verify-config 2>&1 | grep -q 'config ok'; then d_ok "Hyprland --verify-config"; else d_bad "Hyprland --verify-config reports errors (run it to see them)"; fi
@@ -1511,33 +1511,33 @@ mod_doctor() {
         if [[ -n "$up" ]]; then
             ahead="$(git -C "$DOTFILES_DIR" rev-list --count "$up..HEAD" 2>/dev/null || echo 0)"
             behind="$(git -C "$DOTFILES_DIR" rev-list --count "HEAD..$up" 2>/dev/null || echo 0)"
-            (( ahead == 0 )) && d_ok "nothing unpushed" || d_warn "$ahead commit(s) not pushed to $up — a new machine cloning the repo gets the old config: git -C $DOTFILES_DIR push"
+            (( ahead == 0 )) && d_ok "nothing unpushed" || d_warn "$ahead commit(s) not pushed to $up - a new machine cloning the repo gets the old config: git -C $DOTFILES_DIR push"
             local def lag
             read -r def lag < <(default_branch_lag)
             if [[ -n "$def" ]]; then
                 (( lag == 0 )) && d_ok "$def (what a fresh clone checks out) has everything on this branch" \
-                    || d_warn "$def (what a fresh clone checks out) is $lag commit(s) behind this branch ($up) — new machines get the old config: git -C $DOTFILES_DIR push origin HEAD:${def#origin/}"
+                    || d_warn "$def (what a fresh clone checks out) is $lag commit(s) behind this branch ($up) - new machines get the old config: git -C $DOTFILES_DIR push origin HEAD:${def#origin/}"
             fi
-            (( behind == 0 )) && d_ok "up to date with $up (as of the last fetch)" || d_warn "$behind commit(s) behind $up — run: ./install.sh update"
+            (( behind == 0 )) && d_ok "up to date with $up (as of the last fetch)" || d_warn "$behind commit(s) behind $up - run: ./install.sh update"
             dirty="$(git -C "$DOTFILES_DIR" status --porcelain --untracked-files=no 2>/dev/null | wc -l)"
-            (( dirty == 0 )) && d_ok "no uncommitted edits to tracked files" || d_warn "$dirty tracked file(s) edited but not committed — this machine only; blocks ./install.sh update"
+            (( dirty == 0 )) && d_ok "no uncommitted edits to tracked files" || d_warn "$dirty tracked file(s) edited but not committed - this machine only; blocks ./install.sh update"
         else
-            d_warn "no upstream branch — ./install.sh update cannot pull"
+            d_warn "no upstream branch - ./install.sh update cannot pull"
         fi
     else
-        d_warn "not a git clone — no update path (git clone the repo instead of copying it)"
+        d_warn "not a git clone - no update path (git clone the repo instead of copying it)"
     fi
 
     info "Symlinks"
     for d in hypr ags foot fish nvim themes; do
-        if [[ -L "$HOME/.config/$d" && "$(readlink "$HOME/.config/$d")" == "$DOTFILES_DIR/.config/$d" ]]; then d_ok "~/.config/$d"; else d_bad "~/.config/$d not linked — run: ./install.sh symlinks"; fi
+        if [[ -L "$HOME/.config/$d" && "$(readlink "$HOME/.config/$d")" == "$DOTFILES_DIR/.config/$d" ]]; then d_ok "~/.config/$d"; else d_bad "~/.config/$d not linked - run: ./install.sh symlinks"; fi
     done
 
     info "AGS"
-    [[ -d "$DOTFILES_DIR/.config/ags/node_modules" ]] && d_ok "node_modules present" || d_bad "ags/node_modules missing — run: ./install.sh ags"
+    [[ -d "$DOTFILES_DIR/.config/ags/node_modules" ]] && d_ok "node_modules present" || d_bad "ags/node_modules missing - run: ./install.sh ags"
     [[ -f "$DOTFILES_DIR/.config/nvim/lazy-lock.json" ]] && d_ok "nvim lazy-lock.json tracked" || d_warn "nvim lazy-lock.json missing"
     find -L "$DOTFILES_DIR/.config/ags/wallpapers" -maxdepth 1 -type f \( -iname '*.jpg' -o -iname '*.png' -o -iname '*.jpeg' -o -iname '*.webp' \) 2>/dev/null | grep -q . \
-        && d_ok "wallpapers present" || d_warn "no wallpapers — run: ./install.sh wallpapers"
+        && d_ok "wallpapers present" || d_warn "no wallpapers - run: ./install.sh wallpapers"
 
     echo ""
     if [[ $DOCTOR_FAILS -eq 0 ]]; then
@@ -1571,7 +1571,7 @@ mod_lock() {
     fi
 
     {
-        echo "# Locked AUR package versions — generated from working system"
+        echo "# Locked AUR package versions - generated from working system"
         echo "# Format: package=version [sha256=<hex of the .pkg.tar.zst in the pkg-v1 release>]"
         echo "#   install.sh downloads ONLY <package>-<version>-<arch>.pkg.tar.zst from the"
         echo "#   release; with sha256= it also refuses a file whose hash differs. To add one:"
@@ -1702,7 +1702,7 @@ print_summary() {
     echo -e "  ${DIM}4.${NC} Check everything: ${CYAN}./install.sh doctor${NC}"
     chosen firefox && echo -e "  ${DIM}5.${NC} Restart Firefox to apply custom CSS"
     if is_omen && [[ ! -e /proc/acpi/call ]]; then
-        echo -e "  ${YELLOW}!${NC} Omen Max 16: reboot once so acpi_call loads — until then the keyboard backlight needs Fn+F4 after boot/lid-open"
+        echo -e "  ${YELLOW}!${NC} Omen Max 16: reboot once so acpi_call loads - until then the keyboard backlight needs Fn+F4 after boot/lid-open"
     fi
     echo ""
 }
@@ -1721,7 +1721,7 @@ for arg in "$@"; do
     esac
 done
 set -- "${ARGS[@]}"
-[[ "$DRY_RUN" == "1" ]] && echo -e "  ${YELLOW}${BOLD}DRY RUN${NC} — nothing will be changed"
+[[ "$DRY_RUN" == "1" ]] && echo -e "  ${YELLOW}${BOLD}DRY RUN${NC} - nothing will be changed"
 
 detect_distro
 load_choices

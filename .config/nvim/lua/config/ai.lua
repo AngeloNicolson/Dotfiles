@@ -172,7 +172,7 @@ function M.explain(opts)
 		node = node:parent()
 	end
 	if not node then
-		vim.notify("AI explain: not inside a function — select the code and try again", vim.log.levels.WARN)
+		vim.notify("AI explain: not inside a function - select the code and try again", vim.log.levels.WARN)
 		return
 	end
 	local sr, sc, er, ec = node:range()

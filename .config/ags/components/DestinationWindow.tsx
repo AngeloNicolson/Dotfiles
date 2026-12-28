@@ -27,7 +27,7 @@ export default function DestinationWindow(gdkMonitor: number | any) {
       application={app}
       layer={Astal.Layer.OVERLAY}
       // Arrows/Tab move, Enter selects, Escape/Backspace go one step back
-      // (Escape on the main page closes) — see DestinationMenu.onKey.
+      // (Escape on the main page closes) - see DestinationMenu.onKey.
       onKeyPressEvent={(_, event) => menu.onKey(event.get_keyval()[1])}
       onKeyReleaseEvent={(_, event) => menu.onKeyRelease(event.get_keyval()[1])}
     >

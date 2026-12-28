@@ -1,4 +1,4 @@
-// Command bar — a Neovim-style `:` command line over the desktop.
+// Command bar - a Neovim-style `:` command line over the desktop.
 // Open: SUPER+: (SUPER+SHIFT+semicolon) or `ags request cmdline`.
 //
 //   :settings [page]   :wall   :theme <name>   :bar <style>   … every `ags request` command
@@ -7,14 +7,14 @@
 //   :print [file]      print a PDF/JPEG (print-file); Tab lists ~/Downloads PDFs, newest first
 //   :q                 close
 //
-// Keys — INSERT (default): Enter run · Tab/S-Tab complete · ↑↓ / C-p C-n history ·
+// Keys - INSERT (default): Enter run · Tab/S-Tab complete · ↑↓ / C-p C-n history ·
 //   C-w delete word · C-u clear · Esc → NORMAL (or close when empty).
 // NORMAL: h l 0 ^ $ w b e · x D C · dd cc · i a I A · j k history · Enter run · Esc/q close.
 //
 // Security: `:!` never goes through a shell. The line is split with
 // g_shell_parse_argv and spawned directly, so there are no pipes, globs,
 // redirects or $() for anything to inject through. Root tools (sudo, doas, su,
-// pkexec, run0) are refused outright — a failed sudo trips faillock. Destructive
+// pkexec, run0) are refused outright - a failed sudo trips faillock. Destructive
 // programs need a y/N confirmation. Runs time out after 30 s. `:!` is reachable
 // from the keyboard only; there is no IPC command that executes shell input.
 
@@ -134,7 +134,7 @@ function pathCompletions(partial: string): string[] {
   } catch { return [] }
 }
 
-// Quick picks for :print — PDFs in ~/Downloads, newest first, as ~/Downloads/<name>.
+// Quick picks for :print - PDFs in ~/Downloads, newest first, as ~/Downloads/<name>.
 function downloadPdfs(): string[] {
   try {
     const dir = Gio.File.new_for_path(GLib.get_home_dir() + "/Downloads")
@@ -149,7 +149,7 @@ function downloadPdfs(): string[] {
   } catch { return [] }
 }
 
-// :ink — drawings live in the study vault (see ~/projects/personal/ink).
+// :ink - drawings live in the study vault (see ~/projects/personal/ink).
 const DRAWINGS = GLib.get_home_dir() + "/study/knowledge_vault/Study-Vault/assets/drawings"
 
 // Drawing names (without .ink.svg) in DRAWINGS, newest first.

@@ -39,7 +39,7 @@ load_selected_model() {
 
 model_details() {
     case "$1" in
-        qwen3:8b*)          echo "small and fast — quick answers, with retrieval" ;;
+        qwen3:8b*)          echo "small and fast - quick answers, with retrieval" ;;
         qwen3.8:27b*)       echo "best quality, coding included; /think for hard problems" ;;
         qwen3-coder*)       echo "coding specialist (MoE, fast)" ;;
         nomic-embed-text*)  echo "embedding model for search (not for chat)" ;;

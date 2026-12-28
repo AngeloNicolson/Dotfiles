@@ -22,7 +22,7 @@ local lib = require("lib")
 -- Universal fallback: any monitor on any machine lights up at its preferred
 -- mode, auto-positioned, scale 1. Machine-specific monitor declarations (exact
 -- names, resolutions, scales, positions, workspace bindings) live in the
--- gitignored custom/general.lua and custom/rules.lua — required below, so they
+-- gitignored custom/general.lua and custom/rules.lua - required below, so they
 -- override this fallback. See custom/general.lua.example to set up a new machine.
 hl.monitor({ output = "", mode = "preferred", position = "auto", scale = 1 })
 
@@ -62,7 +62,7 @@ hl.on("hyprland.start", function()
   -- handle-lid-switch inhibitor for the life of this session
   hl.exec_cmd("~/.config/hypr/scripts/lid-inhibit.sh")
 
-  -- Idle daemon: lock + dim at 7 min, panel off at 77 min (OLED care) — see hypridle.conf
+  -- Idle daemon: lock + dim at 7 min, panel off at 77 min (OLED care) - see hypridle.conf
   hl.exec_cmd("command -v hypridle >/dev/null && hypridle") -- optional component; no-op if not installed
 end)
 
@@ -82,7 +82,7 @@ hl.env("HYPRLAND_NO_SD_NOTIFY", "0")
 hl.env("GI_TYPELIB_PATH", "/usr/local/lib/girepository-1.0:/usr/lib/girepository-1.0")
 
 -- GPU-specific env (NVIDIA backend, hardware cursors, AQ_DRM_DEVICES, etc.) is
--- machine-specific and lives in the gitignored custom/env.lua — required below.
+-- machine-specific and lives in the gitignored custom/env.lua - required below.
 -- See custom/env.lua.example for NVIDIA / Intel / AMD templates.
 
 -- ╻┏┓╻┏━┓╻ ╻╺┳╸
@@ -172,7 +172,7 @@ lib.optional_require("custom/displays")
 -- Volume keys: via AGS so they act on the selected hardware sink, not on
 -- @DEFAULT_AUDIO_SINK@ (the EQ filter node while the EQ is on). wpctl fallback
 -- for when AGS isn't running. locked = work on the lock screen; up/down repeat
--- while held (mute does not — holding it would flap).
+-- while held (mute does not - holding it would flap).
 hl.bind("XF86AudioMute",        hl.dsp.exec_cmd("ags request audio-mute || wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"), { locked = true })
 hl.bind("XF86AudioLowerVolume", hl.dsp.exec_cmd("ags request audio-down || wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-"), { repeating = true, locked = true })
 hl.bind("XF86AudioRaiseVolume", hl.dsp.exec_cmd("ags request audio-up || wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%+"), { repeating = true, locked = true })

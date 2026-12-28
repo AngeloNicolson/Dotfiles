@@ -67,8 +67,8 @@ ollama pull qwen2.5-coder:1.5b-base   # Minuet FIM ghost text
 | `<leader>ai` | n | Inline prompt |
 | `<leader>ai` | v | Inline prompt on the selection |
 | `<leader>ag` | n, v | "Debug GPU error" prompt: selection + current diagnostics, engine expert |
-| `<leader>am` | n | `:AIModels` — pick the CodeCompanion model (via `monolith select`) |
-| `<leader>ao` | n | `:OG` — OG mode: nothing appears unless asked for (see below) |
+| `<leader>am` | n | `:AIModels` - pick the CodeCompanion model (via `monolith select`) |
+| `<leader>ao` | n | `:OG` - OG mode: nothing appears unless asked for (see below) |
 | `<leader>aV` | n | Toggle Minuet ghost text |
 | `<leader>aC` | n | Toggle Minuet as a cmp source |
 | `<A-a>` / `<A-l>` / `<A-z>` | i | Accept ghost text: all / one line / n lines |

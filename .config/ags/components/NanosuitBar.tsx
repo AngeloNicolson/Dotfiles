@@ -1,4 +1,4 @@
-// NANOSUIT bar style — a suit-HUD strip across the top (an original take on
+// NANOSUIT bar style - a suit-HUD strip across the top (an original take on
 // the 2007-era nanosuit HUD look). One reserved 64px band, nothing overlaps
 // windows:
 //

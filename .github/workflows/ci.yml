@@ -45,7 +45,7 @@ jobs:
 
       - name: Hyprland --verify-config (as tester)
         # Hyprland aborts before parsing unless XDG_RUNTIME_DIR exists.
-        # Must pick the Lua config (hyprland.lua) — hyprlang is dropped in 0.57.
+        # Must pick the Lua config (hyprland.lua) - hyprlang is dropped in 0.57.
         run: |
           sudo -u tester -H bash -c '
             set -o pipefail
@@ -71,6 +71,6 @@ jobs:
             if ~/.config/hypr/scripts/gen-host-config.sh --dry-run; then exit 1; fi
           '
 
-      - name: Doctor (informational — fonts/themes are not installed in CI)
+      - name: Doctor (informational - fonts/themes are not installed in CI)
         run: |
           sudo -u tester -H bash -c 'cd ~/dotfiles && ./install.sh doctor' || true

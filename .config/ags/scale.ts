@@ -103,7 +103,7 @@ function scalePxBy(css: string, u: number): string {
 
 // Copy of the px-bearing rules scaled by u and scoped to its window class.
 // The stylesheet is flat `selectors { decls }` rules (no nesting/@-blocks), so a
-// regex walk is enough. Colour-only rules are identical at any size — skipped.
+// regex walk is enough. Colour-only rules are identical at any size - skipped.
 export function scopedCss(css: string, u: number): string {
   const cls = scaleClass(u)
   const out: string[] = []

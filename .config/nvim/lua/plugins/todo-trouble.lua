@@ -7,7 +7,7 @@ return {
 		init = function()
 			if vim.fn.executable("rg") == 0 then
 				vim.notify(
-					"todo-comments: `ripgrep` not found — :TodoTrouble/:TodoTelescope will return no results. Install with `pacman -S ripgrep`.",
+					"todo-comments: `ripgrep` not found - :TodoTrouble/:TodoTelescope will return no results. Install with `pacman -S ripgrep`.",
 					vim.log.levels.WARN
 				)
 			end

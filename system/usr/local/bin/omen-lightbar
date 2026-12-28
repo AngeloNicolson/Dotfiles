@@ -51,7 +51,7 @@ send() {
     return 1
 }
 
-show() {   # show on|off  — the EC can lag a moment after resume, so retry
+show() {   # show on|off  - the EC can lag a moment after resume, so retry
     local i
     for i in 1 2 3 4 5 6; do
         if [ "$1" = on ]; then send 100 "$(saved_color)" && return 0

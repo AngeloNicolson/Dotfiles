@@ -1,4 +1,4 @@
-# Required — always installed. Everything the tracked config cannot run without.
+# Required - always installed. Everything the tracked config cannot run without.
 # Optional components live in their own lists (lockscreen.txt, idle.txt, ...)
 # and are chosen on the ./install.sh setup screen.
 

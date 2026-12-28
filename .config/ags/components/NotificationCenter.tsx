@@ -1,7 +1,7 @@
 // Every notification stays here until it is cleared (d forgets one, c all);
 // the list is saved, so it survives a restart.
 //
-// Clerestory — the notification centre, named for the row of high stained-glass
+// Clerestory - the notification centre, named for the row of high stained-glass
 // windows along a church nave (Herald, Notifications.tsx, is the system that
 // announces; this is where its windows are kept). The wallpaper carousel's shape for closed
 // notifications: a row of cards, the chosen one biggest in the middle and the

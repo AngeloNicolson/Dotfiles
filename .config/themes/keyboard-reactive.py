@@ -2,7 +2,7 @@
 """Reactive keyboard lighting for the Omen Max 16, on top of the theme layout.
 
   * a pressed key flashes to full intensity of its own hue and fades back over ~0.6 s
-    (the theme's highlight keys — f/j/caps/enter/super on Halo — stay solid)
+    (the theme's highlight keys - f/j/caps/enter/super on Halo - stay solid)
   * holding Super (or AltGr) shows only the keys with a Hyprland binding for
     the modifiers currently held, in the theme's highlight colour; the rest dim
   * state on the keys: the active Hyprland workspace's number key lights in the
@@ -12,7 +12,7 @@
     while the K.I.T.T. scanner runs (kitt pidfile), and restores the layout on exit
   * after a wake the layout crossfades in over WAKE_FADE_S from the theme's lock
     look (keyboard-lights.sleep_look: the scanner's resting base) instead of
-    snapping on — the highlight keys rise out of the base. Triggered when the
+    snapping on - the highlight keys rise out of the base. Triggered when the
     scanner releases the keyboard at unlock, when a USB handle is lost across
     suspend, and by SIGUSR2 (hypridle's after_sleep_cmd)
 

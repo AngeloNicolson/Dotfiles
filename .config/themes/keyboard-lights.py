@@ -87,7 +87,7 @@ def mix(a, b, t):
 
 # The lock / sleep look (the K.I.T.T. scanner while locked): a dim base the
 # whole board rests on, and the scanner head colour. Follows the theme's
-# keyboard style so the board never changes hue between locked and unlocked —
+# keyboard style so the board never changes hue between locked and unlocked:
 # Dr Pepper themes rest on the same candy red as their layout, translucent ones
 # on the board colour, palette ones on a dim accent. A theme may override with
 # look.keyboardSleep (base) / look.keyboardSleepHighlight (head).
@@ -145,7 +145,7 @@ def led_balance(layout):
 class Painter:
     """Sets colours per LED with the balance applied. Use instead of set_all/set_key_color.
     `blend` = (from_rgb, t) mixes every colour painted after it is set from `from_rgb`
-    (t=0) towards the colour asked for (t=1) — the reactive daemon's wake crossfade."""
+    (t=0) towards the colour asked for (t=1) - the reactive daemon's wake crossfade."""
     def __init__(self, kb):
         self.kb = kb
         self.bal = led_balance(kb.layout)

@@ -1,4 +1,4 @@
-// Wallpaper library — one recursive scan of ~/.config/ags/wallpapers, split
+// Wallpaper library - one recursive scan of ~/.config/ags/wallpapers, split
 // into categories for the carousel's filter chips, plus starred favourites.
 //
 // Layout on disk:
@@ -273,7 +273,7 @@ export async function applyLiveWallpaper(path: string) {
   await execAsync(["pkill", "-9", "-f", "mpv.*no-audio.*loop.*panscan"]).catch(() => {})
   await new Promise(resolve => setTimeout(resolve, 100))
 
-  // Get the target monitor name — prefer the focused one, else the first.
+  // Get the target monitor name - prefer the focused one, else the first.
   let monitor = ""
   try {
     const monitors = await hyprJson("monitors")
@@ -281,7 +281,7 @@ export async function applyLiveWallpaper(path: string) {
       monitor = (monitors.find((m: any) => m.focused) || monitors[0]).name
     }
   } catch {
-    // No monitor info — leave empty and let the caller fall back.
+    // No monitor info - leave empty and let the caller fall back.
   }
 
   // Check if awww is running

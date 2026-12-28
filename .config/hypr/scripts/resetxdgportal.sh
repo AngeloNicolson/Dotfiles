@@ -6,7 +6,7 @@
 #
 # Run from hyprland.lua right AFTER `dbus-update-activation-environment
 # --systemd --all` (chained with &&, so the new env is in place). try-restart
-# leaves portals that are not running alone — they start on first use with the
+# leaves portals that are not running alone - they start on first use with the
 # right env anyway. Backend portals first, then the frontend that talks to them.
 for unit in xdg-desktop-portal-hyprland xdg-desktop-portal-gtk xdg-desktop-portal; do
     systemctl --user try-restart "$unit.service" 2>/dev/null

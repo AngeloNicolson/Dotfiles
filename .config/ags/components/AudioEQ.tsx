@@ -88,7 +88,7 @@ ${selectedSinkNodeName ? `                target.object = "${selectedSinkNodeNam
 // write naming effect_input.eq6 was lost whenever a rescan landed after it
 // (EQ silently bypassed). Clearing the key was worse: WirePlumber doesn't
 // refill it until the next rescan, and meanwhile streams drift to the
-// highest-priority sink — hence "audio only switches device after I hit
+// highest-priority sink - hence "audio only switches device after I hit
 // mute" (mute = Route change = rescan).
 function findEqSinkId(): Promise<string> {
   return execAsync(["bash", "-c", "wpctl status | grep -oP '\\d+(?=\\. effect_input\\.eq6)' | head -1"])
@@ -106,7 +106,7 @@ function setEqAsDefault() {
       print("EQ: set as configured default sink")
       // The EQ sink must be transparent: 100% and unmuted. WirePlumber's
       // restore-stream persists this node's volume/mute by media.name
-      // ("Equalizer Sink") and re-applies it to every freshly started chain —
+      // ("Equalizer Sink") and re-applies it to every freshly started chain:
       // one stray mute of the default sink and every later restart came back
       // silent. Level control belongs to the hardware sink (setHwVolume).
       execAsync(["wpctl", "set-volume", id, "1.0"]).catch(() => {})
@@ -116,7 +116,7 @@ function setEqAsDefault() {
 }
 
 // Hand the configured default back to the selected hardware sink, so while
-// the chain is down WirePlumber routes streams there — not to whichever sink
+// the chain is down WirePlumber routes streams there - not to whichever sink
 // has the highest priority.
 function clearEqDefault() {
   if (!selectedSinkId) return
@@ -137,7 +137,7 @@ function startFilterChain(g: number[]) {
   clearEqDefault()
   execAsync(["pkill", "-f", "pipewire -c filter-chain.conf"]).catch(() => {})
   // Coalesce overlapping starts (e.g. a sink-change and a gain reload landing
-  // together on a Bluetooth reconnect) — otherwise each spawns its own chain
+  // together on a Bluetooth reconnect) - otherwise each spawns its own chain
   // and two effect_input.eq6 sinks fight over the default.
   if (startTimer) GLib.source_remove(startTimer)
   startTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 500, () => {
@@ -164,7 +164,7 @@ const [localMuted, setLocalMuted] = createState(false)
 // Track selected hw sink by ID and node.name (not the EQ sink)
 let selectedSinkId = 0
 let selectedSinkNodeName = ""
-// Known sink IDs — used to detect newly plugged devices
+// Known sink IDs - used to detect newly plugged devices
 let knownSinkIds = new Set<number>()
 let initialSyncDone = false
 
@@ -172,8 +172,8 @@ function isEqSink(s: any): boolean {
   return s.description === "Equalizer Sink" || s.name === "effect_input.eq6" || s.name === "effect_output.eq6"
 }
 
-// The hardware output actually playing: the default sink, or — while the EQ
-// filter is the default — the device the EQ feeds.
+// The hardware output actually playing: the default sink, or - while the EQ
+// filter is the default - the device the EQ feeds.
 export function getActiveSinkId(): number {
   const def = wpAudio.get_default_speaker()
   return def && def.id && !isEqSink(def) ? def.id : selectedSinkId
@@ -185,7 +185,7 @@ export function getHwSpeakers(): any[] {
 
 export function sinkDesc(s: any): string {
   const raw = s.description || s.name || `Sink ${s.id}`
-  // Strip common device prefix — e.g. "800 Series ACE (Audio Context Engine) Headphones" → "Headphones"
+  // Strip common device prefix - e.g. "800 Series ACE (Audio Context Engine) Headphones" → "Headphones"
   return raw.replace(/^.+\)\s*/, "") || raw
 }
 
@@ -229,7 +229,7 @@ export function selectSink(sinkId: number) {
     })
 }
 
-// Initial sync — delayed to let WirePlumber finish enumerating
+// Initial sync - delayed to let WirePlumber finish enumerating
 GLib.timeout_add(GLib.PRIORITY_DEFAULT, 1500, () => {
   const speakers = getHwSpeakers()
   knownSinkIds = new Set(speakers.map((s: any) => s.id))

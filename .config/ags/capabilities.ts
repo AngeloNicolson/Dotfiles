@@ -1,4 +1,4 @@
-// Host capability probing — one sync sweep at startup so every widget can ask
+// Host capability probing - one sync sweep at startup so every widget can ask
 // "does this machine have X?" instead of assuming this laptop's hardware/stack.
 // Everything here is cheap (PATH lookups + sysfs stats); nothing shells out.
 
@@ -40,7 +40,7 @@ function findUsbcSources(): string[] {
 }
 
 // Intel RAPL CPU package energy counter. Present on Intel machines but often
-// root-only (post-Platypus lockdown) — callers must tolerate unreadable. A
+// root-only (post-Platypus lockdown) - callers must tolerate unreadable. A
 // tmpfiles.d rule (`z /sys/class/powercap/intel-rapl:0/energy_uj 0444 - - -`)
 // makes it readable persistently.
 const RAPL_PKG = "/sys/class/powercap/intel-rapl:0"

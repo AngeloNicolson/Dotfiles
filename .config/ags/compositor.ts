@@ -1,4 +1,4 @@
-// Compositor seam — the single place that talks to the window manager.
+// Compositor seam - the single place that talks to the window manager.
 // Everything else asks this module for monitors/focus and subscribes to events,
 // so supporting another compositor later means swapping only this file's
 // backend. When Hyprland isn't running we fall back to GDK: monitor list and
@@ -43,7 +43,7 @@ function fromHypr(mon: AstalHyprland.Monitor): MonitorInfo {
   }
 }
 
-// GDK geometry is already logical px, so report scale 1 against logical dims —
+// GDK geometry is already logical px, so report scale 1 against logical dims:
 // consumers computing width/scale get the right logical size either way.
 function fromGdk(i: number): MonitorInfo | null {
   const gm = display()?.get_monitor(i)
@@ -81,7 +81,7 @@ export function getFocusedMonitor(): MonitorInfo | null {
 }
 
 // Map a compositor monitor to its GDK monitor index by matching the logical
-// origin (x,y). Robust across machines — GDK index order is not guaranteed to
+// origin (x,y). Robust across machines - GDK index order is not guaranteed to
 // match the compositor's.
 export function gdkIndexFor(mon: MonitorInfo): number {
   const d = display()
@@ -105,7 +105,7 @@ export function onMonitorsChanged(cb: () => void): void {
   d?.connect("monitor-removed", () => cb())
 }
 
-// Fires when the focused workspace changes — and so focus may have moved to
+// Fires when the focused workspace changes - and so focus may have moved to
 // another monitor. No-op on the GDK fallback (no focus concept without
 // compositor IPC).
 export function onFocusChanged(cb: () => void): void {
@@ -122,7 +122,7 @@ export function onCompositorEvent(cb: (event: string, args: string) => void): vo
 // ── Runtime config / dispatch ────────────────────────────────────────────────
 // Hyprland reads a Lua config (hyprland.lua): `hyprctl eval` runs Lua, and
 // `hyprctl dispatch` takes Lua (hl.dsp.*) dispatcher expressions. Everything is
-// argv — no shell. On the GDK fallback the setters are no-ops and the queries
+// argv - no shell. On the GDK fallback the setters are no-ops and the queries
 // reject.
 
 export function luaStr(s: string): string {
@@ -153,7 +153,7 @@ export async function hyprJson(...args: string[]): Promise<any> {
   return JSON.parse(await execAsync(["hyprctl", ...args, "-j"]))
 }
 
-// hyprSetOption("general:col.active_border", "rgb(ff0000)") — keyword-style key,
+// hyprSetOption("general:col.active_border", "rgb(ff0000)") - keyword-style key,
 // ':' and '.' both nest (→ hl.config({ general = { col = { active_border = … } } })).
 export async function hyprSetOption(key: string, value: string | number | boolean): Promise<void> {
   if (!hypr) return
@@ -166,7 +166,7 @@ export async function hyprSetOption(key: string, value: string | number | boolea
 // Hardware or software mouse pointer (state.ts POINTER_OPTION has the values).
 export const hyprSetPointer = (noHardware: number) => hyprSetOption("cursor:no_hardware_cursors", noHardware)
 
-// hyprDispatch("hl.dsp.exit()") — a Lua dispatcher expression.
+// hyprDispatch("hl.dsp.exit()") - a Lua dispatcher expression.
 export async function hyprDispatch(lua: string): Promise<void> {
   if (!hypr) return
   await execAsync(["hyprctl", "dispatch", lua])

@@ -3,7 +3,7 @@ local M = {}
 
 -- require() a module that may not exist (machine-local custom/*.lua).
 -- Returns true if it loaded. Hyprland isolates errors *inside* a found module,
--- so only "module not found" reaches us here — anything else is surfaced by
+-- so only "module not found" reaches us here - anything else is surfaced by
 -- Hyprland's own error popup.
 function M.optional_require(name)
   local ok, err = pcall(require, name)

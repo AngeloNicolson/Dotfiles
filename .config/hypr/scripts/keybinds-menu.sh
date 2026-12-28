@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# SUPER + / — searchable list of desktop keybinds (read live from keybindings.lua).
+# SUPER + / - searchable list of desktop keybinds (read live from keybindings.lua).
 # Type to filter; Enter runs the selected bind's action (rows marked "key only"
-# — workspace loops, mouse drags, Lua functions — just close the menu).
+# - workspace loops, mouse drags, Lua functions - just close the menu).
 DIR="$(dirname "$(readlink -f "$0")")"
 # Toggle off only if *this* menu is open; another rofi menu (SUPER+Space
 # launcher) is closed and replaced so the chord switches menus.

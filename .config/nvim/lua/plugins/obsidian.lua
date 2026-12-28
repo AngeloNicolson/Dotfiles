@@ -36,7 +36,7 @@ return {
 		},
 
 		-- New notes (<leader>nn) are created in the folder you are in, named by
-		-- their title (no timestamp ids), and linked as plain [[Title]] — the
+		-- their title (no timestamp ids), and linked as plain [[Title]] - the
 		-- vault's rules (Study-Vault/Notes Rules.md) rely on unique note titles.
 		-- (link.style/format replace the old wiki_link_func = "use_alias_only".)
 		new_notes_location = "current_dir",

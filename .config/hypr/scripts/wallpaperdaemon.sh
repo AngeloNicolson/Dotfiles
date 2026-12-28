@@ -2,7 +2,7 @@
 # Start the awww wallpaper daemon and restore the last wallpaper.
 #
 # On a fresh machine nothing is cached yet, so `awww restore` leaves the desktop
-# black — fall back to the first image in the repo's wallpaper dir instead.
+# black - fall back to the first image in the repo's wallpaper dir instead.
 WALLS="${XDG_CONFIG_HOME:-$HOME/.config}/ags/wallpapers"
 
 if ! awww query &>/dev/null; then

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Omen Max 16 (HP Gaming Keyboard II): the keyboard backlight's power switch lives
-# in the embedded controller (EC) — it is what Fn+F4 toggles. It comes up OFF after
+# in the embedded controller (EC) - it is what Fn+F4 toggles. It comes up OFF after
 # a cold boot and after s2idle suspend, and nothing on the USB RGB interface can
 # flip it (the per-key controller keeps reporting "lit" and acks every command
 # while the board stays dark). Omen Gaming Hub turns it on through HP's WMI BIOS
