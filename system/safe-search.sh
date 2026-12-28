@@ -83,14 +83,14 @@ apply() {
 
     install -d "$(dirname "$CHROMIUM_POLICY")"
     echo '{ "ForceGoogleSafeSearch": true }' > "$CHROMIUM_POLICY"
-    echo "$(wc -l <<< "$sites") porn sites blocked, safe search forced; restart your browsers"
+    echo "applied; restart your browsers"
 }
 
 remove() {
     need_root
     strip
     rm -f "$CHROMIUM_POLICY"
-    echo "porn sites unblocked, safe search no longer forced; restart your browsers"
+    echo "removed; restart your browsers"
 }
 
 status() {
@@ -106,5 +106,5 @@ case "${1:-}" in
     apply)  apply "${2:-}" ;;
     remove) remove ;;
     status) status ;;
-    *) sed -n '2,18p' "$0" | sed 's/^# \?//'; exit 1 ;;
+    *) sed -n '13,17p' "$0" | sed 's/^# \?//'; exit 1 ;;
 esac

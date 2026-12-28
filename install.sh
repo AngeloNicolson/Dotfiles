@@ -835,7 +835,7 @@ open(sys.argv[3], "wb").write(z.read(name))' "$tmp/got" "$file" "$tmp/font" 2>/d
 # safe to run again: each run fetches the current site list.
 # Undo: sudo system/safe-search.sh remove
 mod_safesearch() {
-    header "Porn block + safe search"
+    header "Safe search"
 
     local script="$DOTFILES_DIR/system/safe-search.sh"
     if [[ ! -x "$script" ]]; then
@@ -854,14 +854,28 @@ mod_safesearch() {
     else
         answer=$(ask_yn "Are you Christian?" n)
     fi
+    # The answer also decides whether SUPER+V opens the verse of the day screen
+    # (read by ags/components/VerseScreen.ts).
+    local state="${XDG_STATE_HOME:-$HOME/.local/state}/ags"
+    if [[ "$DRY_RUN" != "1" ]]; then
+        mkdir -p "$state" && { [[ "$answer" == [Yy] ]] && echo y || echo n; } > "$state/christian"
+    fi
     if [[ "$answer" != [Yy] ]]; then
         info "Skipped — nothing changed. To apply later: ./install.sh safesearch"
         return 0
     fi
 
-    info "Writing the block list to /etc/hosts (sudo)..."
+    # Verse of the day: the day of the year picks a line of system/verses.txt.
+    local verses="$DOTFILES_DIR/.config/ags/verses.txt" line count
+    count=$(grep -cvE '^#|^$' "$verses" 2>/dev/null)
+    if [[ "${count:-0}" -gt 0 ]]; then
+        line=$(grep -vE '^#|^$' "$verses" | sed -n "$(( 10#$(date +%j) % count + 1 ))p")
+        echo -e "    ${BOLD}${line#*|}${NC}" | fold -s -w 96 | sed '2,$s/^/    /'
+        echo -e "    ${DIM}— ${line%%|*}${NC}"
+    fi
+    info "Applying (sudo)..."
     if run sudo "$script" apply; then
-        [[ "$DRY_RUN" == "1" ]] || success "Porn sites blocked and safe search forced (restart browsers)"
+        [[ "$DRY_RUN" == "1" ]] || success "Done (restart browsers)"
     else
         error "could not apply — run: sudo $script apply"
         return 1
