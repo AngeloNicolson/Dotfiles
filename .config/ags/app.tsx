@@ -42,6 +42,7 @@ import SettingsWindow, { openStorageDrive } from "./components/SettingsWindow"
 import CommandBarWindow, { toggleCmdline, connectRegistry } from "./components/CommandBar"
 import { toggleHwMute, stepHwVolume } from "./components/AudioEQ"
 import { switchTheme } from "./components/ThemeSelector"
+import { toggleVerse } from "./components/VerseScreen"
 
 // `ags request <cmd> [args...]` handlers. Adding a command = adding an entry;
 // `ags request help` lists them all.
@@ -134,6 +135,7 @@ const commands: Record<string, (args: string[]) => string> = {
     if (arg) setNotifyPaused(arg === "toggle" ? !notifyPaused.get() : arg === "on")
     return `notifications ${notifyPaused.get() ? "paused" : "showing"}`
   },
+  "verse": () => toggleVerse(),   // verse of the day screen (SUPER+V); only if the installer was answered Y
   "notify-entrance": ([name]) => notifyEntrance(name),   // force how stained cards arrive, to try one (not kept over a restart)
   "notify-close": () => (closeNewest() ? "closed" : "nothing to close"),
   "notify-close-all": () => `closed ${closeAll()}`,

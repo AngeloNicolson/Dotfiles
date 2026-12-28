@@ -40,6 +40,7 @@ bind(mainMod, "M", dsp.workspace.toggle_special("media"))
 bind(mainMod, "C", dsp.exec_cmd("~/.config/hypr/scripts/open_special_term.sh candor Candor candor"))
 bind(mainMod, "N", dsp.exec_cmd("~/.config/hypr/scripts/open_special_term.sh notes Notes ~/.config/hypr/scripts/notes.sh"))
 bind(mainMod, "S", dsp.workspace.toggle_special())
+bind(mainMod, "V", dsp.exec_cmd("ags request verse"))  -- verse of the day screen (only if the installer was answered Y)
 
 -- ── Move & Send (SUPER + SHIFT + HJKL / 1-7) ───────────────────────────────
 
