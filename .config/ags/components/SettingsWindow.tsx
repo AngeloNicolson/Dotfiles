@@ -792,7 +792,7 @@ function SystemPage() {
   function start() {
     shown = true
     const still = glassGothic()
-    disc.set_size_request(px(still ? 176 : 170), px(still ? 230 : 170))
+    disc.set_size_request(px(still ? 150 : 146), px(still ? 196 : 146))
     loadDisc()
     sampleGpu()
     render()
@@ -1826,7 +1826,7 @@ function Settings() {
         <label label={p.label.toUpperCase()} xalign={1} hexpand />
       </button>
     ) as Gtk.Button
-    b.set_size_request(px(on ? 250 : 210), px(46))
+    b.set_size_request(px(on ? 204 : 172), px(38))
     b.connect("draw", (_w: any, cr: any) => {
       const W = b.get_allocated_width(), H = b.get_allocated_height(), tip = px(16)
       const shape = (i: number) => {

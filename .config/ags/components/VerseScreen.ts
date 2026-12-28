@@ -32,15 +32,19 @@ export function verseOfTheDay(): { ref: string; text: string } | null {
 
 let closeOpen: (() => void) | null = null
 
+// Size of the card against the first design (1.0 = 73% of the screen wide).
+const CARD_SCALE = 0.72
+
 function draw(da: Gtk.DrawingArea, cr: any, verse: { ref: string; text: string }) {
   const W = da.get_allocated_width(), H = da.get_allocated_height()
   cr.setSourceRGB(0, 0, 0); cr.paint()
+  const k = (n: number) => px(n) * CARD_SCALE
 
   const [rr, rg, rb] = rgbOf(da, "red", [0.78, 0.09, 0.11])
   const [fr, fgn, fb] = rgbOf(da, "fg_bright", [0.93, 0.93, 0.93])
   const red = { red: rr, green: rg, blue: rb }, fg = { red: fr, green: fgn, blue: fb }
-  const pw = Math.min(W * 0.73, px(1400)), ph = Math.min(H * 0.67, px(720))
-  const x = (W - pw) / 2, y = (H - ph) / 2, cut = px(44)
+  const pw = Math.min(W * 0.73 * CARD_SCALE, k(1400)), ph = Math.min(H * 0.67 * CARD_SCALE, k(720))
+  const x = (W - pw) / 2, y = (H - ph) / 2, cut = k(44)
   const frame = (m: number) => {
     cr.newPath()
     cr.moveTo(x + cut + m, y + m); cr.lineTo(x + pw - cut - m, y + m); cr.lineTo(x + pw - m, y + cut + m)
@@ -48,12 +52,12 @@ function draw(da: Gtk.DrawingArea, cr: any, verse: { ref: string; text: string }
     cr.lineTo(x + m, y + ph - cut - m); cr.lineTo(x + m, y + cut + m); cr.closePath()
   }
   frame(0); cr.setSourceRGB(0.075, 0.075, 0.08); cr.fillPreserve()
-  cr.setSourceRGB(0.02, 0.02, 0.02); cr.setLineWidth(px(10)); cr.stroke()
-  frame(px(6)); cr.setSourceRGBA(fg.red, fg.green, fg.blue, 0.9); cr.setLineWidth(px(2)); cr.stroke()
-  frame(px(14)); cr.setSourceRGBA(fg.red, fg.green, fg.blue, 0.3); cr.setLineWidth(1); cr.stroke()
+  cr.setSourceRGB(0.02, 0.02, 0.02); cr.setLineWidth(k(10)); cr.stroke()
+  frame(k(6)); cr.setSourceRGBA(fg.red, fg.green, fg.blue, 0.9); cr.setLineWidth(k(2)); cr.stroke()
+  frame(k(14)); cr.setSourceRGBA(fg.red, fg.green, fg.blue, 0.3); cr.setLineWidth(1); cr.stroke()
 
   cr.setSourceRGB(red.red, red.green, red.blue)
-  const d = px(7), in_ = px(30)
+  const d = k(7), in_ = k(30)
   for (const [cx, cy] of [[x + in_, y + in_], [x + pw - in_, y + in_], [x + in_, y + ph - in_], [x + pw - in_, y + ph - in_]]) {
     cr.moveTo(cx, cy - d); cr.lineTo(cx + d, cy); cr.lineTo(cx, cy + d); cr.lineTo(cx - d, cy); cr.closePath(); cr.fill()
   }
@@ -65,33 +69,33 @@ function draw(da: Gtk.DrawingArea, cr: any, verse: { ref: string; text: string }
   }
 
   // wrap the verse first, so the whole block can be centred in the card
-  const size = px(36), lead = px(56)
+  const size = k(36), lead = k(56)
   cr.selectFontFace("Adwaita Sans", 0, 0); cr.setFontSize(size)
   const lines: string[] = []
   let cur = ""
   for (const w of verse.text.split(/\s+/)) {
     const next = cur ? cur + " " + w : w
-    if (cur && cr.textExtents(next).xAdvance > pw - px(260)) { lines.push(cur); cur = w } else cur = next
+    if (cur && cr.textExtents(next).xAdvance > pw - k(260)) { lines.push(cur); cur = w } else cur = next
   }
   if (cur) lines.push(cur)
 
-  const head = px(345), block = head + px(85) + (lines.length - 1) * lead
-  const top = y + Math.max(px(40), (ph - px(60) - block) / 2)
+  const head = k(345), block = head + k(85) + (lines.length - 1) * lead
+  const top = y + Math.max(k(40), (ph - k(60) - block) / 2)
 
   // cross pattée
-  const cx = W / 2, cy = top + px(60)
+  const cx = W / 2, cy = top + k(60)
   cr.setSourceRGB(red.red, red.green, red.blue)
   for (let a = 0; a < 4; a++) {
     cr.save(); cr.translate(cx, cy); cr.rotate(a * Math.PI / 2)
-    cr.moveTo(0, 0); cr.lineTo(-px(20), -px(48)); cr.lineTo(px(20), -px(48)); cr.closePath(); cr.fill()
+    cr.moveTo(0, 0); cr.lineTo(-k(20), -k(48)); cr.lineTo(k(20), -k(48)); cr.closePath(); cr.fill()
     cr.restore()
   }
-  centre("VERSE OF THE DAY".split("").join("\u2009\u2009"), top + px(155), "Adwaita Sans", px(17), red.red, red.green, red.blue)
-  centre(verse.ref, top + px(250), "UnifrakturMaguntia", px(84), fg.red, fg.green, fg.blue)
+  centre("VERSE OF THE DAY".split("").join("\u2009\u2009"), top + k(155), "Adwaita Sans", k(17), red.red, red.green, red.blue)
+  centre(verse.ref, top + k(250), "UnifrakturMaguntia", k(84), fg.red, fg.green, fg.blue)
   cr.setSourceRGBA(fg.red, fg.green, fg.blue, 0.3); cr.setLineWidth(1)
-  cr.moveTo(W / 2 - px(260), top + px(285)); cr.lineTo(W / 2 + px(260), top + px(285)); cr.stroke()
-  lines.forEach((l, i) => centre(l, top + px(370) + i * lead, "Adwaita Sans", size, fg.red * 0.93, fg.green * 0.93, fg.blue * 0.93))
-  centre("King James Version", y + ph - px(50), "Adwaita Sans", px(15), 0.5, 0.5, 0.5)
+  cr.moveTo(W / 2 - k(260), top + k(285)); cr.lineTo(W / 2 + k(260), top + k(285)); cr.stroke()
+  lines.forEach((l, i) => centre(l, top + k(370) + i * lead, "Adwaita Sans", size, fg.red * 0.93, fg.green * 0.93, fg.blue * 0.93))
+  centre("King James Version", y + ph - k(50), "Adwaita Sans", k(15), 0.5, 0.5, 0.5)
 }
 
 /** Open the verse screen, or close it if it is open. Returns a line for the IPC caller. */

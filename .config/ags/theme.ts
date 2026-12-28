@@ -1778,11 +1778,11 @@ const STATIC_CSS = `
     #st-tab label { font-family: "Adwaita Sans", sans-serif; font-size: 14px; letter-spacing: 3px; color: @fg_dim; }
     #st-tab:hover label { color: @fg_bright; }
     #st-tab.active label { color: @st_accent_fg; font-weight: 700; }
-    #st-frame { background: none; border: none; border-radius: 0; padding: 58px 60px 56px 60px; min-height: 800px; }
+    #st-frame { background: none; border: none; border-radius: 0; padding: 44px 46px 42px 46px; min-width: 1180px; min-height: 742px; }
     #st-frame * { font-family: "Adwaita Sans", "JetBrainsMono Nerd Font", sans-serif; border-radius: 0; -gtk-outline-radius: 0; }
     #st-frame #st-header { margin: 0 2px 18px 2px; }
     #st-frame #st-page-title { font-size: 15px; font-weight: 700; letter-spacing: 6px; color: @st_accent; }
-    #st-frame #st-page-title.gothic { font-family: "UnifrakturMaguntia"; font-size: 40px; font-weight: 400; letter-spacing: 0; color: @fg_bright; }
+    #st-frame #st-page-title.gothic { font-family: "UnifrakturMaguntia"; font-size: 34px; font-weight: 400; letter-spacing: 0; color: @fg_bright; }
     #st-frame #st-title { min-width: 0; font-size: 12px; letter-spacing: 4px; color: @fg_dim; margin: 0 18px 6px 0; }
     #st-frame #st-clock { font-size: 12px; letter-spacing: 3px; color: @fg_dim; margin-bottom: 6px; }
     #st-frame #st-card { background: @st_panel; border: 1px solid alpha(@fg_bright, 0.22); }
@@ -1797,20 +1797,20 @@ const STATIC_CSS = `
     #st-frame #sw.on { background: @st_accent; border-color: @st_accent; }
     #st-frame #sw.on #sw-knob { background: @st_accent_fg; }
     /* System sheet */
-    .st-sheet > * { margin-right: 22px; }
+    .st-sheet > * { margin-right: 16px; }
     .st-sheet > *:last-child { margin-right: 0; }
-    #st-sys-col.left { min-width: 240px; }
-    #st-sys-col.right { min-width: 360px; }
+    #st-sys-col.left { min-width: 200px; }
+    #st-sys-col.right { min-width: 300px; }
     #st-sys-col > #st-card:last-child { margin-bottom: 0; }
     #st-sys-name { font-size: 22px; color: @fg_bright; margin-top: 14px; }
-    #st-sys-name.gothic, #st-sys-host.gothic { font-family: "UnifrakturMaguntia"; font-size: 38px; }
+    #st-sys-name.gothic, #st-sys-host.gothic { font-family: "UnifrakturMaguntia"; font-size: 32px; }
     #st-sys-host { font-size: 26px; color: @fg_bright; margin-bottom: 8px; }
     #st-sys-up { font-size: 12px; letter-spacing: 3px; color: @fg_dim; }
-    #st-sys-row { min-height: 34px; margin-top: 4px; }
-    #st-sys-key { font-size: 13px; letter-spacing: 3px; color: @fg_dim; }
-    #st-sys-val { font-size: 17px; color: @fg_bright; }
-    #st-sys-sub { font-size: 12px; font-weight: 700; letter-spacing: 4px; color: @st_accent; margin: 16px 0 2px 0; }
-    #st-sys-status { font-size: 44px; font-weight: 800; color: @fg_bright; }
+    #st-sys-row { min-height: 28px; margin-top: 3px; }
+    #st-sys-key { font-size: 12px; letter-spacing: 3px; color: @fg_dim; }
+    #st-sys-val { font-size: 15px; color: @fg_bright; }
+    #st-sys-sub { font-size: 12px; font-weight: 700; letter-spacing: 4px; color: @st_accent; margin: 12px 0 2px 0; }
+    #st-sys-status { font-size: 38px; font-weight: 800; color: @fg_bright; }
     #st-sys-rule { min-width: 100px; min-height: 3px; background: @st_accent; margin: 10px 0 16px 0; }
     #st-sys-why { font-size: 14px; color: @fg_dim; }
     #st-tag { font-size: 12px; font-weight: 700; letter-spacing: 2px; color: @fg_bright; background: alpha(@st_accent, 0.3); border: 1px solid @st_accent; padding: 5px 14px; min-width: 64px; }
