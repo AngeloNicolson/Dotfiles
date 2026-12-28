@@ -1769,6 +1769,51 @@ const STATIC_CSS = `
       font-size: 9px;
       letter-spacing: 1px;
     }
+    /* ============ SETTINGS, framed sheet (overrides the glass look above) ============ */
+    /* above the layer rule's ignore_alpha (0.2), so the compositor blurs the
+       whole screen behind Settings, not only behind the frame */
+    #st-overlay { background: alpha(@bg_dark, 0.32); }
+    #st-tabs { margin-right: 26px; }
+    #st-tab { background: none; background-image: none; border: none; box-shadow: none; outline: none; padding: 0 36px 0 16px; margin: 5px 0; }
+    #st-tab label { font-family: "Adwaita Sans", sans-serif; font-size: 14px; letter-spacing: 3px; color: @fg_dim; }
+    #st-tab:hover label { color: @fg_bright; }
+    #st-tab.active label { color: @st_accent_fg; font-weight: 700; }
+    #st-frame { background: none; border: none; border-radius: 0; padding: 58px 60px 56px 60px; min-height: 800px; }
+    #st-frame * { font-family: "Adwaita Sans", "JetBrainsMono Nerd Font", sans-serif; border-radius: 0; -gtk-outline-radius: 0; }
+    #st-frame #st-header { margin: 0 2px 18px 2px; }
+    #st-frame #st-page-title { font-size: 15px; font-weight: 700; letter-spacing: 6px; color: @st_accent; }
+    #st-frame #st-page-title.gothic { font-family: "UnifrakturMaguntia"; font-size: 40px; font-weight: 400; letter-spacing: 0; color: @fg_bright; }
+    #st-frame #st-title { min-width: 0; font-size: 12px; letter-spacing: 4px; color: @fg_dim; margin: 0 18px 6px 0; }
+    #st-frame #st-clock { font-size: 12px; letter-spacing: 3px; color: @fg_dim; margin-bottom: 6px; }
+    #st-frame #st-card { background: @st_panel; border: 1px solid alpha(@fg_bright, 0.22); }
+    #st-frame #st-card.focused { border-color: @glass_focus; }
+    #st-frame #st-card-title { font-size: 12px; font-weight: 700; letter-spacing: 4px; color: @st_accent; padding-bottom: 10px; margin-bottom: 8px; border-bottom: 1px solid alpha(@fg_bright, 0.2); }
+    #st-frame #st-pill { border-color: alpha(@fg_bright, 0.42); }
+    #st-frame #st-pill.active { background: @fg_bright; border-color: @fg_bright; }
+    #st-frame #st-pill.active label { color: @bg_dark; font-weight: 700; }
+    #st-frame #st-card #st-row-btn.active, #st-frame #st-card #st-net-row.active { background: @st_accent; }
+    #st-frame #st-card #st-row-btn.active label, #st-frame #st-card #st-net-row.active label { color: @st_accent_fg; }
+    #st-frame #st-theme-tile { background: @st_panel; }
+    #st-frame #sw.on { background: @st_accent; border-color: @st_accent; }
+    #st-frame #sw.on #sw-knob { background: @st_accent_fg; }
+    /* System sheet */
+    .st-sheet > * { margin-right: 22px; }
+    .st-sheet > *:last-child { margin-right: 0; }
+    #st-sys-col.left { min-width: 240px; }
+    #st-sys-col.right { min-width: 360px; }
+    #st-sys-col > #st-card:last-child { margin-bottom: 0; }
+    #st-sys-name { font-size: 22px; color: @fg_bright; margin-top: 14px; }
+    #st-sys-name.gothic, #st-sys-host.gothic { font-family: "UnifrakturMaguntia"; font-size: 38px; }
+    #st-sys-host { font-size: 26px; color: @fg_bright; margin-bottom: 8px; }
+    #st-sys-up { font-size: 12px; letter-spacing: 3px; color: @fg_dim; }
+    #st-sys-row { min-height: 34px; margin-top: 4px; }
+    #st-sys-key { font-size: 13px; letter-spacing: 3px; color: @fg_dim; }
+    #st-sys-val { font-size: 17px; color: @fg_bright; }
+    #st-sys-sub { font-size: 12px; font-weight: 700; letter-spacing: 4px; color: @st_accent; margin: 16px 0 2px 0; }
+    #st-sys-status { font-size: 44px; font-weight: 800; color: @fg_bright; }
+    #st-sys-rule { min-width: 100px; min-height: 3px; background: @st_accent; margin: 10px 0 16px 0; }
+    #st-sys-why { font-size: 14px; color: @fg_dim; }
+    #st-tag { font-size: 12px; font-weight: 700; letter-spacing: 2px; color: @fg_bright; background: alpha(@st_accent, 0.3); border: 1px solid @st_accent; padding: 5px 14px; min-width: 64px; }
   `
 
 function defineColors(c: ThemeColors): string {
@@ -1811,6 +1856,10 @@ function glassColors(c: ThemeColors, look?: ThemeLook): string {
   return [
     `@define-color highlight ${colorRef(c, look?.highlight ?? "accent")};`,
     `@define-color highlight_fg ${colorRef(c, look?.highlightFg ?? "bg_dark")};`,
+    `@define-color st_accent ${look?.stain === "grey" ? "@red" : "@highlight"};`,
+    `@define-color st_accent_fg ${look?.stain === "grey" ? "@fg_bright" : "@highlight_fg"};`,
+    `@define-color st_frame mix(@bg_dark, @fg_bright, 0.04);`,
+    `@define-color st_panel mix(@bg_dark, @fg_bright, 0.075);`,
     `@define-color glass_panel alpha(mix(@bg_dark, ${tint}, ${g.frost}), ${g.alpha});`,
     `@define-color glass_card alpha(mix(@bg_dark, ${tint}, ${g.frost}), ${g.card});`,
     `@define-color glass_border alpha(@fg_bright, ${g.border});`,

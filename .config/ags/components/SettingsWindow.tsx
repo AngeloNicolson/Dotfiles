@@ -1,7 +1,8 @@
-// Settings window — the 43PR-style control centre: bracketed frame, left nav,
-// big letter-spaced header with a live clock, one page per area.
+// Settings window — a framed sheet: page tabs down the left edge (flat arrows,
+// the open one filled), a thin cut-cornered frame, flat panels inside. The
+// System page is laid out like a character sheet.
 //
-//   System     spinning wallpaper disc, OS/WM/kernel/uptime, live CPU/GPU/RAM graphs
+//   System     wallpaper disc + status, the machine and its load, vitals/links/disks
 //   Audio      output devices, master volume, per-app volume, microphones
 //   Bar Studio bar style (frame / shield / nanosuit) and its options
 //   Display    the display arranger (DisplayLayout, embedded), tiling layout, colour controls
@@ -38,6 +39,7 @@ import { settingsVisible, setSettingsVisible, settingsPage, setSettingsPage, not
 import { notifyPaused, setNotifyPaused, setCenterVisible, chantChoices, levelSound, playSound, cardScale, themeLook } from "./Notifications"
 import { lookFor, CARD_WIDTH, CARD_HEIGHT } from "../notifyArt"
 import { px } from "../scale"
+import { glassGothic, glassGrey } from "../glassTone"
 import { switchCard, trackFocusCards, markFocusCard, switchRow } from "./glass"
 import { spatialNav, isTyping, ARROWS } from "./vimNav"
 import caps, { powerSource } from "../capabilities"
@@ -646,11 +648,8 @@ export function PowerPage() {
 
 function SystemPage() {
   const cpuHist: number[] = [], gpuHist: number[] = [], ramHist: number[] = []
-  const cpuGraph = Sparkline(cpuHist), gpuGraph = Sparkline(gpuHist), ramGraph = Sparkline(ramHist)
-  const cpuStat = (<label name="st-stat" label="" xalign={0} />) as Gtk.Label
-  const gpuStat = (<label name="st-stat" label="" xalign={0} />) as Gtk.Label
-  const ramStat = (<label name="st-stat" label="" xalign={0} />) as Gtk.Label
-  const uptime = (<label name="st-info-value" label="" xalign={0} />) as Gtk.Label
+  const gpuNameVal = (<label name="st-sys-val" label="—" xalign={1} />) as Gtk.Label
+  const uptime = (<label name="st-sys-up" label="" xalign={1} valign={Gtk.Align.CENTER} />) as Gtk.Label
 
   const os = readText("/etc/os-release").match(/^PRETTY_NAME="?([^"\n]+)/m)?.[1] ?? "Linux"
   const kernel = readText("/proc/sys/kernel/osrelease").trim()
@@ -658,7 +657,7 @@ function SystemPage() {
   const cpuModel = (readText("/proc/cpuinfo").match(/model name\s*:\s*(.+)/)?.[1] ?? "CPU").replace(/\s+/g, " ")
   let wm = "Hyprland"
   hyprJson("version").then((v) => { wm = `Hyprland ${v.version}`; wmLabel.set_label(wm) }).catch(() => {})
-  const wmLabel = (<label name="st-info-value" label={wm} xalign={0} />) as Gtk.Label
+  const wmLabel = (<label name="st-sys-val" label={wm} xalign={1} />) as Gtk.Label
 
   // coretemp (Intel) / k10temp (AMD) package temperature
   const tempPath = CORETEMP ? `${CORETEMP}/temp1_input` : ""
@@ -674,11 +673,10 @@ function SystemPage() {
 
   let gpuName = "GPU"
   function sampleGpu() {
-    if (!caps.nvidia) { gpuStat.set_label("no NVIDIA GPU / nvidia-smi"); return }
+    if (!caps.nvidia) { gpuVal.set_label("none"); return }
     if (!dgpuAwake()) {
       gpuHist.push(0); if (gpuHist.length > 120) gpuHist.shift()
-      gpuStat.set_label("GPU asleep")
-      gpuGraph.queue_draw()
+      gpuVal.set_label("asleep"); setMeter(gpuBar, 0)
       return
     }
     execAsync(["nvidia-smi", "--query-gpu=name,utilization.gpu,temperature.gpu", "--format=csv,noheader,nounits"])
@@ -686,10 +684,10 @@ function SystemPage() {
         const [name, util, temp] = o.trim().split("\n")[0].split(",").map((x) => x.trim())
         gpuName = name
         gpuHist.push(Number(util) || 0); if (gpuHist.length > 120) gpuHist.shift()
-        gpuStat.set_label(`${gpuName}   ${util}%   ${temp}°C`)
-        gpuGraph.queue_draw()
+        gpuNameVal.set_label(gpuName)
+        gpuVal.set_label(`${util}%   ${Math.round(Number(temp))}°`); setMeter(gpuBar, Number(util) || 0)
       })
-      .catch(() => gpuStat.set_label("nvidia-smi unavailable"))
+      .catch(() => gpuVal.set_label("unavailable"))
   }
 
   // Sampled always (history); labels/graphs only touched while showing.
@@ -706,13 +704,12 @@ function SystemPage() {
   }
   function render() {
     const t = tempPath ? Math.round(Number(readText(tempPath)) / 1000) : null
-    cpuStat.set_label(`${cpuModel}   ${Math.round(cpuNow)}%${t ? `   ${t}°C` : ""}`)
+    cpuVal.set_label(`${Math.round(cpuNow)}%${t ? `   ${t}°` : ""}`); setMeter(cpuBar, cpuNow)
     const pct = memTotal ? memUsed / memTotal * 100 : 0
-    ramStat.set_label(`${(memUsed / 1048576).toFixed(1)} GiB / ${(memTotal / 1048576).toFixed(1)} GiB   ${Math.round(pct)}%`)
+    ramVal.set_label(`${(memUsed / 1048576).toFixed(1)} / ${(memTotal / 1048576).toFixed(1)} G`); setMeter(ramBar, pct)
     const up = Number(readText("/proc/uptime").split(" ")[0])
     const h = Math.floor(up / 3600), m = Math.floor((up % 3600) / 60)
-    uptime.set_label(`up ${h ? `${h} h ` : ""}${m} min`)
-    cpuGraph.queue_draw(); ramGraph.queue_draw()
+    uptime.set_label(`UP ${h ? `${h} H ` : ""}${m} MIN`)
   }
 
   // The spinning disc: current wallpaper, circle-cropped, slowly rotating.
@@ -724,9 +721,36 @@ function SystemPage() {
     try {
       const wall = GLib.file_read_link(`${HOME}/.config/awww/current.set`)
       discPb = GdkPixbuf.Pixbuf.new_from_file_at_scale(wall, px(400), px(400), true)
+      // a grey-glass theme shows the picture without colour, like its glass
+      if (glassGrey()) discPb.saturate_and_pixelate(discPb, 0, false)
     } catch { discPb = null }
   }
+  // The picture follows the theme: a Gothic theme shows the wallpaper through
+  // a pointed window, still; the others keep the turning disc.
+  function lancetPortrait(cr: any) {
+    const W = disc.get_allocated_width(), H = disc.get_allocated_height()
+    const arch = (i: number) => {
+      const x0 = i, x1 = W - i, top = i, rise = (W - 2 * i) * 0.62, c = W / 2, w = x1 - x0
+      cr.moveTo(x0, H - i); cr.lineTo(x0, top + rise)
+      cr.curveTo(x0, top + rise * 0.45, c - w * 0.22, top + rise * 0.13, c, top)
+      cr.curveTo(c + w * 0.22, top + rise * 0.13, x1, top + rise * 0.45, x1, top + rise)
+      cr.lineTo(x1, H - i); cr.closePath()
+    }
+    cr.save()
+    arch(px(4)); cr.clip()
+    if (discPb) {
+      const sc = Math.max(W / discPb.get_width(), H / discPb.get_height())
+      cr.scale(sc, sc)
+      Gdk.cairo_set_source_pixbuf(cr, discPb, (W / sc - discPb.get_width()) / 2, (H / sc - discPb.get_height()) / 2)
+      cr.paint()
+    } else { cr.setSourceRGBA(...rgbaOf(disc, "bg_light", 1, LIGHT_FALLBACK)); cr.paint() }
+    cr.restore()
+    arch(px(4)); cr.setSourceRGBA(...rgbaOf(disc, "bg_dark", 1)); cr.setLineWidth(px(7)); cr.stroke()
+    arch(px(4)); cr.setSourceRGBA(...rgbaOf(disc, "fg_bright", 0.5, LIGHT_FALLBACK)); cr.setLineWidth(1.5); cr.stroke()
+    arch(px(11)); cr.setSourceRGBA(...rgbaOf(disc, "bg_dark", 0.85)); cr.setLineWidth(px(2)); cr.stroke()
+  }
   disc.connect("draw", (_w: any, cr: any) => {
+    if (glassGothic()) { lancetPortrait(cr); return false }
     const S = Math.min(disc.get_allocated_width(), disc.get_allocated_height())
     const r = S / 2 - 4
     cr.translate(S / 2, S / 2)
@@ -758,16 +782,6 @@ function SystemPage() {
     return false
   })
 
-  const info = (icon: string, key: string, value: Gtk.Widget) => {
-    ;(value as Gtk.Label).set_xalign?.(1)
-    return (
-      <box name="st-kv">
-        <label name="st-kv-key" label={`${icon}   ${key}`} xalign={0} hexpand />
-        {value}
-      </box>
-    ) as Gtk.Widget
-  }
-
   // CPU/RAM history is kept all the time (two tiny /proc reads a second) so
   // the graphs are already full when the page opens. GPU is polled only while
   // showing, and only while the dGPU is awake: nvidia-smi wakes it.
@@ -777,11 +791,15 @@ function SystemPage() {
   let timer = 0, spin = 0
   function start() {
     shown = true
+    const still = glassGothic()
+    disc.set_size_request(px(still ? 176 : 170), px(still ? 230 : 170))
     loadDisc()
     sampleGpu()
     render()
-    if (!timer) timer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 1000, () => { sampleGpu(); return GLib.SOURCE_CONTINUE })
-    if (!spin) spin = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 33, () => { angle += 0.004; disc.queue_draw(); return GLib.SOURCE_CONTINUE })
+    vitals()
+    let n = 0
+    if (!timer) timer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 1000, () => { sampleGpu(); if (++n % 5 === 0) vitals(); return GLib.SOURCE_CONTINUE })
+    if (!spin && !still) spin = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 33, () => { angle += 0.004; disc.queue_draw(); return GLib.SOURCE_CONTINUE })
   }
   function stop() {
     shown = false
@@ -789,26 +807,96 @@ function SystemPage() {
     if (spin) { GLib.source_remove(spin); spin = 0 }
   }
 
+  // ── the sheet: who / status · the machine and its load · vitals, links, disks
+  const val = (t = "") => (<label name="st-sys-val" label={t} xalign={1} />) as Gtk.Label
+  const row = (key: string, value: Gtk.Widget) =>
+    (<box name="st-sys-row"><label name="st-sys-key" label={key.toUpperCase()} xalign={0} hexpand />{value}</box>) as Gtk.Widget
+  const meter = () => {
+    const b = new Gtk.LevelBar({ min_value: 0, max_value: 100, hexpand: true })
+    b.set_name("st-sys-bar"); mono(b)
+    return b
+  }
+  const setMeter = (b: Gtk.LevelBar, pct: number) => {
+    b.set_value(Math.max(0, Math.min(100, pct)))
+    const c = b.get_style_context()
+    if (pct >= 90) c.add_class("nearfull"); else c.remove_class("nearfull")
+  }
+  const tagRow = (tag: string, value: Gtk.Widget) =>
+    (<box name="st-sys-row"><label name="st-tag" label={tag.toUpperCase()} /><box hexpand />{value}</box>) as Gtk.Widget
+  const grow = (w: Gtk.Widget) => { w.set_vexpand(true); return w }
+  const sub = (t: string) => (<label name="st-sys-sub" label={t} xalign={0} />) as Gtk.Widget
+
+  const cpuBar = meter(), gpuBar = meter(), ramBar = meter()
+  const cpuVal = val(), gpuVal = val(), ramVal = val()
+  const statusBig = (<label name="st-sys-status" label="GOOD" />) as Gtk.Label
+  const statusWhy = (<label name="st-sys-why" label="" wrap justify={Gtk.Justification.CENTER} />) as Gtk.Label
+  const battVal = val("—"), powerVal = val("—"), volVal = val("—"), wifiVal = val("—"), btVal = val("—")
+  const disks = (<box vertical />) as Gtk.Box
+  let diskFull: string[] = []
+  const gothic = glassGothic() ? "gothic" : ""
+  // "OMEN MAX Gaming Laptop 16-ah0xxx" → "Omen Max 16": short enough for a title
+  const shortHost = host.replace(/\b(Gaming|Laptop|Notebook|Desktop|PC)\b/gi, "").replace(/-\S*/g, "").replace(/\s+/g, " ").trim()
+    .replace(/\b[A-Z]{2,}\b/g, (w) => w[0] + w.slice(1).toLowerCase()) || host
+  const who = GLib.get_user_name().replace(/^./, (c) => c.toUpperCase())
+
+  const buildDisks = rebuilder(disks, () => {
+    for (const [mount, pct] of diskRows) {
+      const b = meter(); setMeter(b, pct)
+      const name = mount === "/" ? "/" : mount.split("/").pop() ?? mount
+      disks.add(tagRow(name.slice(0, 10), val(`${pct}%`)))
+      disks.add(b)
+    }
+  })
+  let diskRows: [string, number][] = []
+  function vitals() {
+    const b = readBattery()
+    battVal.set_label(b ? `${Math.round(b.level)}%${b.plugged ? "  charging" : ""}` : "none")
+    if (caps.powerProfiles) execAsync(["powerprofilesctl", "get"]).then((o) => powerVal.set_label(o.trim().replace(/-/g, " ").replace(/^./, (c) => c.toUpperCase()))).catch(() => {})
+    const spk = Wp.get_default()?.audio?.default_speaker
+    volVal.set_label(spk ? (spk.mute ? "muted" : `${Math.round(spk.volume * 100)}%`) : "—")
+    const net = Network.get_default()
+    wifiVal.set_label(net?.wifi?.ssid || (net?.wired?.internet === Network.Internet.CONNECTED ? "wired" : "off"))
+    execAsync(["bluetoothctl", "devices", "Connected"]).then((o) => {
+      const n = o.trim() ? o.trim().split("\n").length : 0
+      btVal.set_label(n ? `${n} device${n > 1 ? "s" : ""}` : "none")
+    }).catch(() => btVal.set_label("off"))
+    execAsync(["df", "--output=target,pcent", "-x", "tmpfs", "-x", "devtmpfs", "-x", "efivarfs", "-x", "overlay", "-x", "squashfs"])
+      .then((o) => {
+        diskRows = o.trim().split("\n").slice(1).map((l) => l.trim().split(/\s+/)).filter((r) => r.length >= 2)
+          .map((r) => [r[0], parseInt(r[1]) || 0] as [string, number]).slice(0, 5)
+        diskFull = diskRows.filter(([, p]) => p >= 90).map(([m]) => `${m} is ${diskRows.find((d) => d[0] === m)![1]}% full`)
+        buildDisks()
+      }).catch(() => {})
+    const why = [...diskFull]
+    const t = tempPath ? Math.round(Number(readText(tempPath)) / 1000) : 0
+    if (t >= HOT_C) why.push(`CPU at ${t}°`)
+    if (memTotal && memUsed / memTotal >= 0.9) why.push("memory nearly full")
+    if (b && !b.plugged && b.level <= 20) why.push("battery low")
+    statusBig.set_label(why.length ? "WARN" : "GOOD")
+    statusWhy.set_label(why.length ? why.join("\n") : "no warnings")
+  }
+
   const widget = (
-    <box vertical name="st-page">
-      {glassCard("MACHINE",
-        <box name="st-hero">
-          {disc}
-          <box vertical name="st-hero-info" valign={Gtk.Align.CENTER} hexpand>
-            {info("\u{f08c7}", "OS", <label name="st-info-value" label={os} xalign={0} /> as Gtk.Widget)}
-            {info("\u{f05b5}", "WM", wmLabel)}
-            {info("\u{f033e}", "HOST", <label name="st-info-value" label={host} xalign={0} /> as Gtk.Widget)}
-            {info("\u{f0ee0}", "KERNEL", <label name="st-info-value" label={kernel} xalign={0} /> as Gtk.Widget)}
-            {info("\u{f051f}", "UPTIME", uptime)}
-          </box>
-        </box> as Gtk.Widget)}
-      {glassCard("LIVE",
-        <box name="st-stat-row"><label name="st-stat-key" label="CPU" />{cpuStat}</box> as Gtk.Widget,
-        cpuGraph,
-        <box name="st-stat-row"><label name="st-stat-key" label="GPU" />{gpuStat}</box> as Gtk.Widget,
-        gpuGraph,
-        <box name="st-stat-row"><label name="st-stat-key" label="RAM" />{ramStat}</box> as Gtk.Widget,
-        ramGraph)}
+    <box name="st-page" class="st-sheet">
+      <box vertical name="st-sys-col" class="left">
+        {glassCard("",
+          <box halign={Gtk.Align.CENTER}>{disc}</box> as Gtk.Widget,
+          <label name="st-sys-name" class={gothic} label={who} /> as Gtk.Widget)}
+        {grow(glassCard("STATUS", <box vexpand /> as Gtk.Widget, statusBig, <box name="st-sys-rule" halign={Gtk.Align.CENTER} /> as Gtk.Widget, statusWhy, <box vexpand /> as Gtk.Widget))}
+      </box>
+      <box vertical name="st-sys-col" hexpand>
+        {glassCard("",
+          <box><label name="st-sys-host" class={gothic} label={shortHost} xalign={0} hexpand />{uptime}</box> as Gtk.Widget,
+          row("CPU", cpuVal), cpuBar, row("GPU", gpuVal), gpuBar, row("RAM", ramVal), ramBar)}
+        {grow(glassCard("MACHINE",
+          row("Host", val(host)), row("OS", val(os)), row("WM", wmLabel), row("Kernel", val(kernel)), row("CPU", val(cpuModel)), row("Graphics", gpuNameVal)))}
+      </box>
+      <box vertical name="st-sys-col" class="right">
+        {grow(glassCard("VITALS",
+          row("Battery", battVal), row("Power", powerVal), row("Volume", volVal),
+          sub("LINKS"), tagRow("Wi-Fi", wifiVal), tagRow("BT", btVal),
+          sub("DISKS"), disks))}
+      </box>
     </box>
   ) as Gtk.Widget
   return { widget, start, stop }
@@ -1727,20 +1815,39 @@ function Settings() {
   stack.show_all()
 
   const pageTitle = (<label name="st-page-title" label="" xalign={0} hexpand />) as Gtk.Label
-  const clock = (<label name="st-clock" label="" />) as Gtk.Label
-  const nav = (<box name="st-nav" vertical />) as Gtk.Box
+  const clock = (<label name="st-clock" label="" valign={Gtk.Align.END} />) as Gtk.Label
+  const nav = (<box name="st-tabs" vertical valign={Gtk.Align.CENTER} />) as Gtk.Box
+
+  // A page tab: a flat arrow pointing at the frame; the open page's is longer
+  // and filled with the accent.
+  function tab(p: typeof PAGES[number], on: boolean): Gtk.Widget {
+    const b = (
+      <button name="st-tab" class={on ? "active" : ""} halign={Gtk.Align.START} onClicked={() => setSettingsPage(p.id)}>
+        <label label={p.label.toUpperCase()} xalign={1} hexpand />
+      </button>
+    ) as Gtk.Button
+    b.set_size_request(px(on ? 250 : 210), px(46))
+    b.connect("draw", (_w: any, cr: any) => {
+      const W = b.get_allocated_width(), H = b.get_allocated_height(), tip = px(16)
+      const shape = (i: number) => {
+        cr.moveTo(i, i); cr.lineTo(W - tip - i * 0.4, i); cr.lineTo(W - i * 1.4, H / 2); cr.lineTo(W - tip - i * 0.4, H - i); cr.lineTo(i, H - i); cr.closePath()
+      }
+      shape(1)
+      cr.setSourceRGBA(...(on ? rgbaOf(b, "st_accent", 1) : rgbaOf(b, "st_panel", 1)))
+      cr.fillPreserve()
+      const focus = b.has_visible_focus()
+      cr.setSourceRGBA(...rgbaOf(b, "fg_bright", on || focus ? 0.9 : 0.24, LIGHT_FALLBACK))
+      cr.setLineWidth(focus ? 3 : 2)
+      cr.stroke()
+      if (!on) { cr.rectangle(1, 1, px(4), H - 2); cr.setSourceRGBA(...rgbaOf(b, "st_accent", 0.55)); cr.fill() }
+      return false
+    })
+    return b
+  }
 
   const buildNav = rebuilder(nav, () => {
     const cur = settingsPage.get()
-    for (const p of PAGES) {
-      nav.add(
-        <button name="st-nav-btn" class={p.id === cur ? "active" : ""} onClicked={() => setSettingsPage(p.id)}>
-          <box>
-            <label name="st-nav-icon" label={p.icon} />
-            <label name="st-nav-label" label={p.label} xalign={0} />
-          </box>
-        </button> as Gtk.Widget)
-    }
+    for (const p of PAGES) nav.add(tab(p, p.id === cur))
   })
 
   let current = ""
@@ -1750,7 +1857,11 @@ function Settings() {
     if (current !== id) pane = "nav"
     current = id
     stack.set_visible_child_name(id)
-    pageTitle.set_label(PAGES.find((p) => p.id === id)!.label.toUpperCase())
+    const gothic = glassGothic()
+    const name = PAGES.find((p) => p.id === id)!.label
+    pageTitle.set_label(gothic ? name : name.toUpperCase())
+    const tc = pageTitle.get_style_context()
+    if (gothic) tc.add_class("gothic"); else tc.remove_class("gothic")
     buildNav()
     if (pane === "nav") focusNav()
     pages[id].start()
@@ -1838,28 +1949,50 @@ function Settings() {
   })
   settingsPage.subscribe(() => { if (settingsVisible.get()) show() })
 
-  // Corner brackets (top-left, bottom-right) over the frame
+  // The frame: thin lines, cut corners, a diamond in each corner and a small
+  // pointed crest top and bottom. Drawn, because CSS cannot cut a corner.
   const overlay = new Gtk.Overlay()
-  const body = (
+  const frame = (
     <box name="st-frame" vertical>
       <box name="st-header">
-        <label name="st-title" label="SETTINGS" />
         {pageTitle}
+        <label name="st-title" label="SETTINGS" valign={Gtk.Align.END} />
         {clock}
       </box>
-      <box vexpand>
-        {nav}
-        <box name="st-content" hexpand vexpand>{stack}</box>
-      </box>
+      <box name="st-content" hexpand vexpand>{stack}</box>
     </box>
-  ) as Gtk.Widget
-  overlay.add(body)
-  const tl = (<box name="st-corner-tl" halign={Gtk.Align.START} valign={Gtk.Align.START} />) as Gtk.Widget
-  const br = (<box name="st-corner-br" halign={Gtk.Align.END} valign={Gtk.Align.END} />) as Gtk.Widget
-  overlay.add_overlay(tl)
-  overlay.add_overlay(br)
-  overlay.set_overlay_pass_through(tl, true)
-  overlay.set_overlay_pass_through(br, true)
+  ) as Gtk.Box
+  frame.connect("draw", (_w: any, cr: any) => {
+    const W = frame.get_allocated_width(), H = frame.get_allocated_height()
+    const cut = px(28), m = px(18)
+    const path = (i: number, c: number) => {
+      cr.moveTo(i + c, i); cr.lineTo(W - i - c, i); cr.lineTo(W - i, i + c); cr.lineTo(W - i, H - i - c)
+      cr.lineTo(W - i - c, H - i); cr.lineTo(i + c, H - i); cr.lineTo(i, H - i - c); cr.lineTo(i, i + c); cr.closePath()
+    }
+    path(m, cut)
+    cr.setSourceRGBA(...rgbaOf(frame, "st_frame", 1)); cr.fillPreserve()
+    cr.setSourceRGBA(...rgbaOf(frame, "bg_dark", 1)); cr.setLineWidth(px(10)); cr.strokePreserve()
+    cr.setSourceRGBA(...rgbaOf(frame, "fg_bright", 0.46, LIGHT_FALLBACK)); cr.setLineWidth(2); cr.stroke()
+    path(m + px(8), cut - px(4))
+    cr.setSourceRGBA(...rgbaOf(frame, "fg_bright", 0.2, LIGHT_FALLBACK)); cr.setLineWidth(1); cr.stroke()
+    const accent = rgbaOf(frame, "st_accent", 1)
+    const d = px(7), o = m + cut / 2
+    for (const [x, y] of [[o, o], [W - o, o], [o, H - o], [W - o, H - o]]) {
+      cr.moveTo(x, y - d); cr.lineTo(x + d, y); cr.lineTo(x, y + d); cr.lineTo(x - d, y); cr.closePath()
+      cr.setSourceRGBA(...accent); cr.fill()
+    }
+    for (const [y, s] of [[m, 1], [H - m, -1]]) {
+      const x = W / 2
+      cr.moveTo(x - px(70), y); cr.lineTo(x - px(14), y); cr.lineTo(x, y - px(16) * s); cr.lineTo(x + px(14), y); cr.lineTo(x + px(70), y)
+      cr.lineTo(x + px(50), y + px(10) * s); cr.lineTo(x - px(50), y + px(10) * s); cr.closePath()
+      cr.setSourceRGBA(...rgbaOf(frame, "st_frame", 1)); cr.fillPreserve()
+      cr.setSourceRGBA(...rgbaOf(frame, "fg_bright", 0.46, LIGHT_FALLBACK)); cr.setLineWidth(2); cr.stroke()
+      cr.moveTo(x, y - px(6) * s); cr.lineTo(x + px(6), y + px(1) * s); cr.lineTo(x, y + px(8) * s); cr.lineTo(x - px(6), y + px(1) * s); cr.closePath()
+      cr.setSourceRGBA(...accent); cr.fill()
+    }
+    return false
+  })
+  overlay.add((<box>{nav}{frame}</box>) as Gtk.Widget)
   overlay.set_halign(Gtk.Align.CENTER)
   overlay.set_valign(Gtk.Align.CENTER)
   overlay.set_hexpand(true)
