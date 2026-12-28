@@ -724,6 +724,27 @@ const STATIC_CSS = `
       letter-spacing: 0;
       color: @fg_dim;
     }
+    /* STILL / LIVE: two halves of one pill, set apart from the category chips */
+    #wc-mode {
+      margin-right: 18px;
+    }
+    #wc-mode #wc-chip {
+      margin: 0;
+      border-radius: 0;
+    }
+    #wc-mode #wc-chip:first-child {
+      border-radius: 9999px 0 0 9999px;
+      border-right-width: 0;
+    }
+    #wc-mode #wc-chip:last-child {
+      border-radius: 0 9999px 9999px 0;
+    }
+    #wc-mode #wc-chip.active {
+      background: @fg_bright;
+    }
+    #wc-mode #wc-chip.active label {
+      color: @bg;
+    }
     #wc-subfilters {
       margin-top: 8px;
     }
@@ -1774,7 +1795,7 @@ const STATIC_CSS = `
        whole screen behind Settings, not only behind the frame */
     #st-overlay { background: alpha(@bg_dark, 0.32); }
     #st-tabs { margin-right: 26px; }
-    #st-tab { background: none; background-image: none; border: none; box-shadow: none; outline: none; padding: 0 36px 0 16px; margin: 5px 0; }
+    #st-tab { background: none; background-image: none; border: none; box-shadow: none; outline: none; padding: 0 34px 0 14px; margin: 5px 0; }
     #st-tab label { font-family: "Adwaita Sans", sans-serif; font-size: 14px; letter-spacing: 3px; color: @fg_dim; }
     #st-tab:hover label { color: @fg_bright; }
     #st-tab.active label { color: @st_accent_fg; font-weight: 700; }

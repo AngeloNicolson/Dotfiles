@@ -2,10 +2,11 @@
 // biggest in the middle and shrinking toward the edges, sliding smoothly as
 // you scroll. Filter chips underneath pick what's shown: starred favourites,
 // everything, or one category (sets with sub-folders get a second chip row).
+// The STILL / LIVE switch in front of them picks pictures or live wallpapers.
 // Themes live in Settings → Theme.
 //
 // Open: SUPER+W, `ags request toggle-wallpapers`, or 󰁌 on the CORE page.
-// Keys: ←/→ or h/l move · Enter apply · f star · Tab/S-Tab category ·
+// Keys: ←/→ or h/l move · Enter apply · f star · v still/live · Tab/S-Tab category ·
 // ↑/↓ sub-category · Esc close. Mouse: scroll moves, click a strip to apply
 // it, click empty space to close.
 //
@@ -332,18 +333,27 @@ function WallpaperCarousel() {
   }
 
   const groupOf = (f: string) => f.split("/")[0]
+  // Stills or live wallpapers: everything below (chips, counts, the strip row) is one or the other.
+  let live = false
+  const shown = () => library.filter((w) => isLive(w.path) === live)
+  const favs = () => favouritePaths().filter((p) => isLive(p) === live)
+  function setLive(on: boolean, keep?: string) {
+    live = on
+    const valid = filter === "fav" ? favs().length > 0 : filter === "all" || filtered(filter).length > 0
+    setFilter(valid ? filter : filtered(groupOf(filter)).length ? groupOf(filter) : "all", keep)
+  }
   // Chip order for Tab cycling: fav, all, then each group (sub filters fold
   // into their group).
   function filterCycle(): string[] {
-    return ["fav", "all", ...groupsOf(library).map((g) => g.id)]
+    return ["fav", "all", ...groupsOf(shown()).map((g) => g.id)]
   }
 
   function filtered(f: string): string[] {
-    if (f === "fav") return favouritePaths()
-    if (f === "all") return library.map((w) => w.path)
+    if (f === "fav") return favs()
+    if (f === "all") return shown().map((w) => w.path)
     const [g, ...rest] = f.split("/")
     const sub = rest.join("/")
-    return library.filter((w) => w.group === g && (!sub || w.sub === sub)).map((w) => w.path)
+    return shown().filter((w) => w.group === g && (!sub || w.sub === sub)).map((w) => w.path)
   }
 
   let chipDispose: (() => void) | null = null
@@ -355,12 +365,18 @@ function WallpaperCarousel() {
     let subs: Category[] = []
     createRoot((dispose) => {
       chipDispose = dispose
-      groupRow.add(chip(`${STAR} FAVOURITES`, favouritePaths().length, filter === "fav", () => setFilter("fav")))
-      groupRow.add(chip("ALL", library.length, filter === "all", () => setFilter("all")))
-      for (const c of groupsOf(library)) groupRow.add(chip(c.label, c.count, g === c.id, () => setFilter(c.id)))
-      subs = filter === "fav" || filter === "all" ? [] : subsOf(library, g)
+      const view = shown()
+      groupRow.add(
+        <box name="wc-mode">
+          <button name="wc-chip" class={live ? "" : "active"} onClicked={() => setLive(false)}><label label="STILL" /></button>
+          <button name="wc-chip" class={live ? "active" : ""} onClicked={() => setLive(true)}><label label="LIVE" /></button>
+        </box> as Gtk.Widget)
+      groupRow.add(chip(`${STAR} FAVOURITES`, favs().length, filter === "fav", () => setFilter("fav")))
+      groupRow.add(chip("ALL", view.length, filter === "all", () => setFilter("all")))
+      for (const c of groupsOf(view)) groupRow.add(chip(c.label, c.count, g === c.id, () => setFilter(c.id)))
+      subs = filter === "fav" || filter === "all" ? [] : subsOf(view, g)
       if (subs.length) {
-        const total = library.filter((w) => w.group === g).length
+        const total = view.filter((w) => w.group === g).length
         subRow.add(chip("ALL", total, filter === g, () => setFilter(g)))
         for (const c of subs) subRow.add(chip(c.label, c.count, filter === c.id, () => setFilter(c.id)))
       }
@@ -389,7 +405,7 @@ function WallpaperCarousel() {
   function cycleSub(step: number) {
     if (filter === "fav" || filter === "all") return
     const g = groupOf(filter)
-    const ids = [g, ...subsOf(library, g).map((c) => c.id)]
+    const ids = [g, ...subsOf(shown(), g).map((c) => c.id)]
     if (ids.length < 2) return
     const i = Math.max(0, ids.indexOf(filter))
     setFilter(ids[(i + step + ids.length) % ids.length])
@@ -413,8 +429,10 @@ function WallpaperCarousel() {
     if (!current) try { current = GLib.file_read_link(CURRENT_LINK) } catch {}
     // First open: favourites if there are any. Keep the last filter after that,
     // unless its category has since disappeared.
-    const valid = filter === "fav" || filter === "all" || filtered(filter).length > 0
-    if (!filter || !valid) filter = favouritePaths().length ? "fav" : "all"
+    // Opens on the kind that is showing now.
+    if (current) live = isLive(current)
+    const valid = filter === "fav" ? favs().length > 0 : filter === "all" || filtered(filter).length > 0
+    if (!filter || !valid) filter = favs().length ? "fav" : "all"
     setFilter(filter, current)
   }
 
@@ -429,6 +447,7 @@ function WallpaperCarousel() {
       case Gdk.KEY_End: setSel(walls.length - 1); return true
       case Gdk.KEY_Return: case Gdk.KEY_KP_Enter: case Gdk.KEY_space: apply(sel); return true
       case Gdk.KEY_f: case Gdk.KEY_s: star(); return true
+      case Gdk.KEY_v: setLive(!live, walls[sel]); return true
       case Gdk.KEY_Tab: cycleGroup(1); return true
       case Gdk.KEY_ISO_Left_Tab: cycleGroup(-1); return true
       case Gdk.KEY_Down: case Gdk.KEY_j: cycleSub(1); return true
@@ -446,7 +465,7 @@ function WallpaperCarousel() {
         {title}
         {groupRow}
         {subRow}
-        <label name="wc-hint" label="← → scroll · click to centre, click again or ⏎ to apply · f star · tab category · ↑↓ sub-category · esc" />
+        <label name="wc-hint" label="← → scroll · click to centre, click again or ⏎ to apply · f star · v still / live · tab category · ↑↓ sub-category · esc" />
       </box>
     </box>
   ) as Gtk.Widget

@@ -5,10 +5,13 @@
 //   wallpapers/43pr-*.jpg              loose files, grouped by name prefix
 //   wallpapers/destiny/01-earth/*.jpg  a set with sub-categories (NN- sorts them)
 //   wallpapers/<set>-originals/        untouched sources, never listed
-//   wallpapers/*.mp4                   live wallpapers (mpvpaper), group "live"
+//   wallpapers/destiny/*.mp4           a live wallpaper (mpvpaper) in that set
+//   wallpapers/*.mp4                   loose videos: the set their name starts with, else "misc"
 //
 // Scenes drawn by livewall (~/.local/share/livewall/NAME, made by
-// livewall-import) are in "live" too. A scene is listed by its preview.jpg.
+// livewall-import) are live too. A scene is listed by its preview.jpg and sits
+// in the set named in its one-line `group` file ("misc" without one).
+// The carousel shows stills or live wallpapers, never both (its STILL / LIVE switch).
 //
 // Loose files whose prefix is shared by fewer than PREFIX_MIN files land in
 // "misc" so one-off names don't each get their own chip.
@@ -62,7 +65,7 @@ function walk(dir: string, into: string[]) {
     const full = `${dir}/${name}`
     if (GLib.file_test(full, GLib.FileTest.IS_DIR)) {
       if (!name.endsWith("-originals")) walk(full, into)
-    } else if (isImage(name)) into.push(full)
+    } else if (isImage(name) || isVideo(name)) into.push(full)
   }
 }
 
@@ -74,24 +77,34 @@ export function scanWallpapers(): Wallpaper[] {
   const prefixCount = new Map<string, number>()
   const rel = files.map((f) => f.slice(WALLPAPER_DIR.length + 1).split("/"))
   for (const parts of rel) {
-    if (parts.length !== 1) continue
+    if (parts.length !== 1 || isVideo(parts[0])) continue
     const p = prefixOf(parts[0])
     prefixCount.set(p, (prefixCount.get(p) ?? 0) + 1)
   }
 
-  const images = files.map((path, i) => {
+  const sets = new Set(rel.filter((parts) => parts.length > 1).map((parts) => parts[0]))
+  const filed = files.map((path, i) => {
     const parts = rel[i]
     if (parts.length > 1) return { path, group: parts[0], sub: parts.slice(1, -1).join("/") }
+    if (isVideo(parts[0])) {
+      const name = parts[0].toLowerCase()
+      return { path, group: [...sets].find((g) => name.startsWith(g.toLowerCase())) ?? "misc", sub: "" }
+    }
     const p = prefixOf(parts[0])
     return { path, group: p && (prefixCount.get(p) ?? 0) >= PREFIX_MIN ? p : "misc", sub: "" }
   })
-  const videos = listVisible(WALLPAPER_DIR).filter(isVideo)
-    .map((name) => ({ path: `${WALLPAPER_DIR}/${name}`, group: "live", sub: "" }))
   const scenes = listVisible(SCENE_DIR)
-    .map((name) => `${SCENE_DIR}/${name}/${SCENE_PREVIEW}`)
-    .filter((path) => GLib.file_test(path, GLib.FileTest.EXISTS))
-    .map((path) => ({ path, group: "live", sub: "" }))
-  return [...images, ...scenes, ...videos]
+    .map((name) => ({ name, path: `${SCENE_DIR}/${name}/${SCENE_PREVIEW}` }))
+    .filter(({ path }) => GLib.file_test(path, GLib.FileTest.EXISTS))
+    .map(({ name, path }) => ({ path, group: sceneGroup(name), sub: "" }))
+  return [...filed, ...scenes]
+}
+
+function sceneGroup(name: string): string {
+  try {
+    const [, bytes] = GLib.file_get_contents(`${SCENE_DIR}/${name}/group`)
+    return new TextDecoder().decode(bytes).trim().toLowerCase() || "misc"
+  } catch { return "misc" }
 }
 
 // "01-earth" → "EARTH", "jovian-moons" → "JOVIAN MOONS"

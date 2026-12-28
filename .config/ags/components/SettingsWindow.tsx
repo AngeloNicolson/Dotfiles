@@ -1122,7 +1122,84 @@ function TilingTab() {
   return { widget, load }
 }
 
+// ── Rain on the glass (live wallpaper) ───────────────────────────────────────
+// livewall reads ~/.local/state/livewall/settings again whenever it changes, so
+// every control here acts on the running wallpaper at once. Machine-local.
+
+const RAIN_FILE = (GLib.getenv("XDG_STATE_HOME") || HOME + "/.local/state") + "/livewall/settings"
+const RAIN_KNOBS = [
+  { key: "rain-speed", label: "Rainfall", hint: "How fast drops gather and run", min: 0.05, max: 1, def: 0.35 },
+  { key: "drop-size", label: "Drop size", hint: "", min: 0.2, max: 1.5, def: 0.6 },
+  { key: "soften", label: "Glass blur", hint: "How far out of focus the wet glass is", min: 0, max: 8, def: 2 },
+  { key: "dim", label: "Glass brightness", hint: "", min: 0.3, max: 1, def: 0.85 },
+  { key: "shade", label: "Drop shading", hint: "Light and shadow on each drop", min: 0, max: 2, def: 0.6 },
+]
+
+function RainTab() {
+  const host = (<box vertical />) as Gtk.Box
+  let on = true
+  const val: Record<string, number> = {}
+  let saving = 0
+
+  function read() {
+    on = true
+    for (const k of RAIN_KNOBS) val[k.key] = k.def
+    for (const line of readText(RAIN_FILE).split("\n")) {
+      const [k, v] = line.trim().split(/\s+/)
+      const n = Number(v)
+      if (!k || !Number.isFinite(n)) continue
+      if (k === "rain") on = n !== 0
+      else if (k in val) val[k] = n
+    }
+  }
+  function save() {
+    if (saving) GLib.source_remove(saving)
+    saving = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 60, () => {
+      saving = 0
+      GLib.mkdir_with_parents(GLib.path_get_dirname(RAIN_FILE), 0o755)
+      writeFile(RAIN_FILE, `rain ${on ? 1 : 0}\n` + RAIN_KNOBS.map((k) => `${k.key} ${val[k.key].toFixed(3)}\n`).join(""))
+      return GLib.SOURCE_REMOVE
+    })
+  }
+  const build = rebuilder(host, () => {
+    const rows: Gtk.Widget[] = [
+      kvRow("Rain behind terminals", (
+        <box name="st-pills">
+          {pill("On", on, () => { on = true; save(); build() })}
+          {pill("Off", !on, () => { on = false; save(); build() })}
+        </box>) as Gtk.Widget),
+    ]
+    for (const k of RAIN_KNOBS) {
+      const shown = (<label name="st-info-value" label={val[k.key].toFixed(2)} xalign={1} />) as Gtk.Label
+      shown.set_size_request(px(64), -1)
+      const sc = slider(val[k.key] - k.min, k.max - k.min, (v) => {
+        val[k.key] = Math.round((k.min + v) * 100) / 100
+        shown.set_label(val[k.key].toFixed(2))
+        save()
+      })
+      sc.set_hexpand(false)
+      sc.set_size_request(px(380), -1)
+      sc.set_sensitive(on)
+      const ctl = (<box valign={Gtk.Align.CENTER} />) as Gtk.Box
+      ctl.add(sc); ctl.add(shown)
+      rows.push(k.hint
+        ? kvRow(k.label, ctl, <label name="st-layout-hint" xalign={0} label={k.hint} /> as Gtk.Widget)
+        : kvRow(k.label, ctl))
+    }
+    rows.push(kvRow("", pill("Reset", false, () => { on = true; for (const k of RAIN_KNOBS) val[k.key] = k.def; save(); build() })))
+    host.add(glassCard("RAIN ON GLASS", ...rows,
+      <label name="st-layout-hint" xalign={0} wrap
+        label="Applies to the live wallpaper at once. Only live scenes have rain; a still wallpaper is not affected." /> as Gtk.Widget))
+  })
+  const widget = (<box vertical name="st-tiling">{host}</box>) as Gtk.Widget
+  return { widget, load: () => { read(); build() } }
+}
+
 // ── Display ──────────────────────────────────────────────────────────────────
+
+// `ags request toggle-settings display rain` opens the page on that tab.
+let displayTab: ((id: string) => void) | null = null
+export function openDisplayTab(id: string) { displayTab?.(id) }
 
 function DisplayPage() {
   const arranger = DisplayLayout(true)
@@ -1131,10 +1208,12 @@ function DisplayPage() {
   // then click workspaces below to pin/unpin them to it.
   const screens = (<box vertical name="st-screens">{layout}{workspaces}</box>) as Gtk.Widget
   const tiling = TilingTab()
+  const rain = RainTab()
   const tabs = [
     { id: "layout", label: "SCREENS", widget: screens },
     { id: "tiling", label: "TILING", widget: tiling.widget },
     { id: "colour", label: "COLOUR", widget: ColourSettings() },
+    { id: "rain", label: "RAIN", widget: rain.widget },
   ]
   const stack = new Gtk.Stack({ transition_type: Gtk.StackTransitionType.CROSSFADE, transition_duration: 120, vexpand: false })
   stack.set_homogeneous(false)
@@ -1156,6 +1235,7 @@ function DisplayPage() {
     }
   })
   function select(id: string) {
+    if (!tabs.some((t) => t.id === id)) return
     cur = id
     stack.set_visible_child_name(id)
     actionsHost.set_visible(id === "layout")
@@ -1163,6 +1243,7 @@ function DisplayPage() {
     buildBar()
   }
   select("layout")
+  displayTab = select
 
   const widget = (
     <box vertical name="st-page" class="st-display">
@@ -1172,7 +1253,7 @@ function DisplayPage() {
     </box>
   ) as Gtk.Widget
   // Mid keep/revert countdown, Escape reverts the layout instead of closing.
-  return { widget, start: () => { arranger.reload(); tiling.load() }, stop: () => {}, escape: (k: number) => !arranger.idle() && arranger.escape(k) }
+  return { widget, start: () => { arranger.reload(); tiling.load(); rain.load() }, stop: () => {}, escape: (k: number) => !arranger.idle() && arranger.escape(k) }
 }
 
 // ── Network ──────────────────────────────────────────────────────────────────
@@ -1818,15 +1899,22 @@ function Settings() {
   const clock = (<label name="st-clock" label="" valign={Gtk.Align.END} />) as Gtk.Label
   const nav = (<box name="st-tabs" vertical valign={Gtk.Align.CENTER} />) as Gtk.Box
 
+  // Tab lengths. The shut length fits the longest label (PERFORMANCE) and the
+  // column is held at the open length, so no tab sticks out past the others
+  // and the column never changes width (which would shift the whole window,
+  // since tabs and frame are centred together).
+  const TAB_SHUT = 204, TAB_OPEN = 232
+  nav.set_size_request(px(TAB_OPEN), -1)
+
   // A page tab: a flat arrow pointing at the frame; the open page's is longer
   // and filled with the accent.
   function tab(p: typeof PAGES[number], on: boolean): Gtk.Widget {
     const b = (
       <button name="st-tab" class={on ? "active" : ""} halign={Gtk.Align.START} onClicked={() => setSettingsPage(p.id)}>
-        <label label={p.label.toUpperCase()} xalign={1} hexpand />
+        <label label={nb(p.label.toUpperCase())} xalign={1} hexpand />  {/* nb: a plain space made the tab taller until hovered */}
       </button>
     ) as Gtk.Button
-    b.set_size_request(px(on ? 204 : 172), px(38))
+    b.set_size_request(px(on ? TAB_OPEN : TAB_SHUT), px(38))
     b.connect("draw", (_w: any, cr: any) => {
       const W = b.get_allocated_width(), H = b.get_allocated_height(), tip = px(16)
       const shape = (i: number) => {
