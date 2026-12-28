@@ -119,6 +119,7 @@ hl.config({
     -- special_scale_factor = 0.9,
   },
   master = {
+    mfact      = 0.5,        -- two windows share the screen evenly
     new_status = "master",
   },
 })

@@ -4,7 +4,7 @@ import { createRoot } from "gnim"
 import {
   toggleBar,
   toggleDestination, toggleGalaxy, togglePeriodicTable, toggleDisplays, toggleBluetoothWindow, toggleWallpapers, toggleSettings,
-  barStyle, setBarStyle, BAR_STYLES, frameConfig, type BarStyle,
+  barStyle, setBarStyle, BAR_STYLES, frameConfig, setFrameConfig, BAR_LOOKS, type BarStyle, deskClock, setDeskClock,
   shieldPanel, setShieldPanel, togglePlanner, galaxyVisible,
   notifyConfig, setNotifyConfig, NOTIFY_LOOKS,
   CHANT_LEVELS, NOTIFY_SIZES,
@@ -14,7 +14,10 @@ import { initTheme, reapplyCss } from "./theme"
 import GLib from "gi://GLib"
 import { recomputeScale, uFor, withU, trackWindowScale, refreshWindowScales } from "./scale"
 import * as compositor from "./compositor"
-import FrameBar from "./components/FrameBar"
+import FrameBar, { railLook } from "./components/FrameBar"
+import { startDeskClock } from "./deskClock"
+import { currentTheme } from "./components/ThemeSelector"
+import { glassGrey, glassGothic } from "./glassTone"
 import ShieldBar from "./components/ShieldBar"
 import NanosuitBar from "./components/NanosuitBar"
 import PlannerWindow from "./components/PlannerWindow"
@@ -27,7 +30,7 @@ import { watchLiveWallpaperPower } from "./components/WallpaperLibrary"
 import PeriodicTableWindow from "./components/PeriodicTableWindow"
 import BreakPopupWindow from "./components/BreakPopupWindow"
 import NotificationsWindow, {
-  startNotifications, notifyPaused, setNotifyPaused, closeNewest, closeAll, historyText, historyPop, toggleCenter,
+  startNotifications, notifyPaused, setNotifyPaused, closeNewest, closeAll, notifyEntrance, historyText, historyPop, toggleCenter,
   listJson, invokeAction, forgetMatching, followNewest, chantChoices,
 } from "./components/Notifications"
 import NotificationCenterWindow from "./components/NotificationCenter"
@@ -82,6 +85,16 @@ const commands: Record<string, (args: string[]) => string> = {
     setBarStyle(style as BarStyle)
     return `bar style set to ${style}`
   },
+  "bar-look": ([look]) => {
+    if (look && !BAR_LOOKS.includes(look as any)) return `usage: bar-look [${BAR_LOOKS.join("|")}]`
+    if (look) setFrameConfig({ look: look as any })
+    return `bar look: ${frameConfig.get().look}${frameConfig.get().look === "theme" ? ` (${railLook()})` : ""}`
+  },
+  "desk-clock": ([arg]) => {
+    if (arg && !["on", "off"].includes(arg)) return "usage: desk-clock [on|off]"
+    if (arg) setDeskClock(arg === "on")
+    return `desk clock: ${deskClock.get() ? "on" : "off"}`
+  },
   "shield-panel": ([panel]) => {
     const panels = ["media", "calendar", "controls"]
     if (panel && !panels.includes(panel)) return `usage: shield-panel [${panels.join("|")}]`
@@ -121,6 +134,7 @@ const commands: Record<string, (args: string[]) => string> = {
     if (arg) setNotifyPaused(arg === "toggle" ? !notifyPaused.get() : arg === "on")
     return `notifications ${notifyPaused.get() ? "paused" : "showing"}`
   },
+  "notify-entrance": ([name]) => notifyEntrance(name),   // force how stained cards arrive, to try one (not kept over a restart)
   "notify-close": () => (closeNewest() ? "closed" : "nothing to close"),
   "notify-close-all": () => `closed ${closeAll()}`,
   "notify-look": ([look]) => {
@@ -233,6 +247,8 @@ app.start({
     // or the shield bar), shown on every monitor.
     const bars: Map<string, any[]> = new Map()
     let disposeBars: (() => void) | null = null
+    const railNow = () => `${railLook()} ${glassGrey()} ${glassGothic()}`
+    let railShown = railNow()    // the rail look, and its glass, the bars were built with
 
     // Sync bars with current monitors and the chosen bar style
     const syncBars = () => {
@@ -245,6 +261,7 @@ app.start({
       bars.clear()
 
       const style = barStyle.get()
+      railShown = railNow()
       // Create bars for all current monitors, in a fresh scope so their
       // bindings are released on the next rebuild.
       createRoot((dispose) => { disposeBars = dispose; compositor.getMonitors().forEach((mon) => {
@@ -268,8 +285,14 @@ app.start({
 
     // Bar Studio changes land live.
     barStyle.subscribe(() => { syncBars(); applySlide() })
+    startDeskClock()   // the day and time on the live wallpaper
     frameConfig.subscribe(() => {
       if (barStyle.get() === "frame") syncBars()
+    })
+    // The rail's look can come from the colour theme (look.bar).
+    currentTheme.subscribe(() => {
+      if (barStyle.get() !== "frame" || railNow() === railShown) return
+      syncBars()
     })
 
     // Windows are matched to GDK monitors by origin, and GDK's geometry lags

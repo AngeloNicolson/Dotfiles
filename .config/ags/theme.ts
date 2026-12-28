@@ -64,6 +64,9 @@ export interface ThemeLook {
   highlight?: string
   highlightFg?: string      // text on a solid highlight; palette key or hex (default bg_dark)
   notifications?: "stained" | "kitt"   // how notification cards are drawn (notifyArt.ts; default stained)
+  bar?: "glass" | "lancet" | "dash" | "compass"   // how the FRAME rail is drawn (railArt.ts; default glass)
+  tracery?: "gothic"        // the glass cut as a Gothic window: tracery, quatrefoils, blackletter (glassTone.ts)
+  stain?: "grey"            // stained glass (lancet rail, notification cards) without colour, red kept (glassTone.ts)
   glass?: GlassLook
 }
 
@@ -1370,6 +1373,9 @@ const STATIC_CSS = `
     /* === FRAME style (FrameBar.tsx) === */
     #frame-rail-box {
       padding: 10px 0;
+    }
+    #frame-rail-box.art {
+      padding: 0;
     }
     #frame-rail-logo {
       color: @accent;

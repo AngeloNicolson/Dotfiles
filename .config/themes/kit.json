@@ -54,6 +54,7 @@
     "keyboardSleepAnimation": "kitt",
     "highlight": "#6b0716",
     "notifications": "kitt",
+    "bar": "dash",
     "highlightFg": "fg_bright"
   }
 }

@@ -136,6 +136,8 @@ export function trackWindowScale(win: any) {
   update()
   try { win.connect("notify::monitor", update) } catch {}
   scaleTracked.add(update)
+  // a rebuilt bar's old window is gone: stop asking it for its monitor
+  try { win.connect("destroy", () => scaleTracked.delete(update)) } catch {}
 }
 const scaleTracked = new Set<() => void>()
 // Re-evaluate every tracked window (after monitors/U change).

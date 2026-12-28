@@ -10,6 +10,7 @@
 //             sweeping along the bottom and the voice box at the right. Both
 //             move for a few seconds when the notification arrives, then rest.
 import cairo from "cairo"
+import { stain, glassGrey, glassGothic, foil, BLACKLETTER } from "./glassTone"
 import Gdk from "gi://Gdk?version=3.0"
 import GLib from "gi://GLib"
 
@@ -21,7 +22,32 @@ export interface CardArt {
   seed: number            // fixes a stained card's pattern
   pix: any | null         // the icon (GdkPixbuf), drawn by the look in its own place
   born: number            // monotonic seconds when the card appeared
+  entrance?: EntranceName // how the card arrives, if not plainly (stained look)
 }
+
+// How a stained card can arrive. Each is a path onto the screen (`at`: where
+// the card is, off its place, `age` seconds after it appeared) and gold on the
+// glass while `shines` seconds pass (drawn in the stained look's paint).
+//   stone        falls like a block of stone, lands hard, and a bar of gold
+//                light crosses the glass
+//   divine       comes down slowly, gold rays turning out of the rose
+export type EntranceName = "stone" | "divine"
+export const ENTRANCES: Record<EntranceName, { lasts: number, shines: number, at(age: number, h: number, edge: number): [number, number] }> = {
+  stone: {
+    lasts: 1.0, shines: 2.0,
+    at(age, h) {
+      const fall = 0.24
+      if (age < fall) return [0, -(h + 60) * (1 - (age / fall) ** 2)]
+      const b = age - fall
+      return [5 * Math.sin(b * 75) * Math.exp(-b * 9), -18 * Math.abs(Math.sin((Math.PI * b) / 0.18)) * Math.exp(-b * 7)]
+    },
+  },
+  divine: {
+    lasts: 1.3, shines: 3.6,
+    at(age, h) { return [0, -(h + 60) * (1 - Math.min(1, age / 1.3)) ** 3] },
+  },
+}
+const GOLD: [number, number, number] = [1, 0.8, 0.28], GOLD_HOT: [number, number, number] = [1, 0.94, 0.62]
 
 export interface Look {
   left: number            // room the look keeps beside the text, px
@@ -32,6 +58,7 @@ export interface Look {
   moves: number           // seconds the look animates after arrival (0 = still)
   markup(level: Level, title: string, body: string): string
   paint(cr: any, w: number, h: number, art: CardArt): void
+  shine?(cr: any, w: number, h: number, art: CardArt): void   // what an arriving card adds over paint, frame by frame
 }
 
 export const CARD_WIDTH = 420
@@ -50,6 +77,7 @@ function rng(seed: number) {   // mulberry32
 }
 function hsv(h: number, s: number, v: number): [number, number, number] {
   h = ((h % 360) + 360) % 360; s = Math.min(1, Math.max(0, s)); v = Math.min(1, Math.max(0, v))
+  ;[s, v] = stain(h, s, v)
   const c = v * s, x = c * (1 - Math.abs(((h / 60) % 2) - 1)), m = v - c
   const [r, g, b] = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x]
   return [r + m, g + m, b + m]
@@ -87,14 +115,22 @@ const GLASS_CX = 21 + MED + RING   // the medallion's centre, from the card's le
 
 interface Piece { r0: number, r1: number, a0: number, a1: number, rgb: [number, number, number] }
 const fields = new Map<string, Piece[]>()   // a card's pieces, by seed and size
+// Grey glass (a theme's look.stain, glassTone.ts) tells the levels apart by
+// thin red rings round the medallion: its own ring for a normal card, one more
+// outside it for a reminder, two more for a deadline, none for a low one.
+const RED_RINGS: Record<Level, number> = { low: 0, normal: 1, reminder: 2, deadline: 3 }
+const MORE = 6   // how wide each ring after the first is
+const NOSE = 22  // how far the pointed left end pushes the medallion in (Gothic tracery)
+const RIM = 6    // how wide the rose window's outer ring is
+const ROSE = 71  // how far the rose window reaches from the medallion's centre (Gothic tracery)
 
 // The window is the same above and below the medallion: a colour belongs to a
 // ring and to how far round from the axis the piece sits.
 function glassField(level: Level, seed: number, w: number, h: number): Piece[] {
-  const key = `${level}:${seed}:${w}x${h}`
+  const key = `${glassGrey() ? "grey" : ""}${level}:${seed}:${w}x${h}`
   const had = fields.get(key)
   if (had) return had
-  const L = GLASS[level], out: Piece[] = [], tones = new Map<number, number[]>()
+  const L = GLASS[glassGrey() && level !== "low" ? "normal" : level], out: Piece[] = [], tones = new Map<number, number[]>()
   const tone = (k: number) => {
     let t = tones.get(k)
     if (!t) { const r = rng(seed * 7919 + k); t = [r(), r(), r(), r()]; tones.set(k, t) }
@@ -121,8 +157,23 @@ function glassField(level: Level, seed: number, w: number, h: number): Piece[] {
   return out
 }
 
+// The card's edge: rounded, or in Gothic tracery a window on its side, pointed at the left, where the medallion is.
+function cardEdge(cr: any, w: number, h: number, gothic: boolean) {
+  if (!gothic) return roundRect(cr, BAND, BAND, w - 2 * BAND, h - 2 * BAND, 15)
+  const x0 = BAND, y0 = BAND, x1 = w - BAND, y1 = h - BAND, cy = h / 2, p = Math.min(60, w * 0.15), r = 12
+  cr.newPath()
+  cr.moveTo(x0 + p, y0)
+  cr.arc(x1 - r, y0 + r, r, -Math.PI / 2, 0)
+  cr.arc(x1 - r, y1 - r, r, 0, Math.PI / 2)
+  cr.lineTo(x0 + p, y1)
+  cr.curveTo(x0 + p * 0.45, y1, x0 + p * 0.12, cy + (y1 - y0) * 0.22, x0, cy)
+  cr.curveTo(x0 + p * 0.12, cy - (y1 - y0) * 0.22, x0 + p * 0.45, y0, x0 + p, y0)
+  cr.closePath()
+}
+
 const stained: Look = {
-  left: GLASS_CX + MED + RING + 16,
+  // room for the outer rings; in Gothic tracery, for the pointed end and the rose window
+  get left() { return glassGothic() ? GLASS_CX + NOSE + ROSE + 16 : GLASS_CX + MED + RING + 16 + (glassGrey() ? 2 * MORE : 0) },
   right: BAND + 12,
   top: BAND + 12,
   bottom: BAND + 12,
@@ -130,11 +181,15 @@ const stained: Look = {
   moves: 0,
   markup: (level, title, body) => {
     const fg = level === "low" ? "#d1d1d1" : "#ffffff"
-    return `<span foreground="${fg}"><b>${title}</b>${body ? "\n" + body : ""}</span>`
+    const head = glassGothic() ? `<span font_family="${BLACKLETTER}" size="x-large">${title}</span>` : `<b>${title}</b>`
+    return `<span foreground="${fg}">${head}${body ? "\n" + body : ""}</span>`
   },
   paint(cr, w, h, art) {
-    const L = GLASS[art.level], cx = GLASS_CX, cy = h / 2
-    const pieces = glassField(art.level, art.seed, w, h)
+    const gothic = glassGothic()
+    const L = GLASS[gothic && glassGrey() && art.level !== "low" ? "normal" : art.level], cx = GLASS_CX + (gothic ? NOSE : 0), cy = h / 2
+    const pieces = gothic ? [] : glassField(art.level, art.seed, w, h)
+    const outline = () => cardEdge(cr, w, h, gothic)
+    const piece = (rgb: number[], a: number, width: number) => { cr.setSourceRGBA(rgb[0], rgb[1], rgb[2], a); cr.fillPreserve(); lead(width) }
     const sector = (p: { r0: number, r1: number, a0: number, a1: number }) => {
       cr.newSubPath()
       cr.arc(cx, cy, p.r1, p.a0, p.a1)
@@ -153,8 +208,67 @@ const stained: Look = {
     cr.save()
     cr.setLineJoin(cairo.LineJoin.ROUND)
     // the window itself: glass to the edge, inside one lead line
-    roundRect(cr, BAND, BAND, w - 2 * BAND, h - 2 * BAND, 15)
+    outline()
     cr.clip()
+    const reds = glassGrey() ? RED_RINGS[art.level] : 0
+    if (gothic) {
+      cr.setSourceRGBA(0.03, 0.03, 0.035, 0.62)   // stone between the lights
+      cr.paint()
+      // an arcade: a row of small lancets, glazed in quarries, behind the words
+      const aw = 46, gap = 5, dw = aw / 2, dh = 21, r = rng(art.seed * 31 + 7)
+      const arch = (ax: number) => {
+        const top = BAND + 5, rise = 35, ac = ax + aw / 2
+        cr.newPath()
+        cr.moveTo(ax, h + 20); cr.lineTo(ax, top + rise)
+        cr.curveTo(ax, top + rise * 0.45, ac - aw * 0.22, top + rise * 0.13, ac, top)
+        cr.curveTo(ac + aw * 0.22, top + rise * 0.13, ax + aw, top + rise * 0.45, ax + aw, top + rise)
+        cr.lineTo(ax + aw, h + 20); cr.closePath()
+      }
+      const first = cx + ROSE + 10, count = Math.max(1, Math.floor((w - BAND - first + gap) / (aw + gap)))
+      const middle = first + Math.floor((count - 1) / 2) * (aw + gap)   // this lancet bears a cross
+      for (let ax = first; ax < w; ax += aw + gap) {
+        const v = 0.64 - 0.34 * Math.min(1, (ax - cx) / 330)
+        cr.save()
+        arch(ax); cr.clip()
+        for (let row = 0, y = BAND - dh; y < h + dh; row++, y += dh / 2)
+          for (let col = -1; col < 3; col++) {
+            const x = ax + col * dw + (row % 2 ? dw / 2 : 0), t = r(), t2 = r(), t3 = r()
+            cr.newPath()
+            cr.moveTo(x + dw / 2, y); cr.lineTo(x + dw, y + dh / 2); cr.lineTo(x + dw / 2, y + dh); cr.lineTo(x, y + dh / 2); cr.closePath()
+            piece(t < 0.08 ? hsv(L.pale, 0.3, v + 0.1) : hsv(L.field + (t2 - 0.5) * 2 * L.spread, L.fs, v * (0.76 + 0.3 * t3)), GLASS_ALPHA + 0.1, 1.5)
+          }
+        if (ax === middle) {
+          // glass like the panes round it: as see-through, and as dim this far from the medallion
+          const mx = ax + aw / 2, bar = 8, arm = 0.4 * h, red = hsv(L.pale, 0.25, v + 0.14), a = GLASS_ALPHA + 0.1   // pale glass, not red, as faded as the panes
+          cr.newPath(); cr.rectangle(mx - bar / 2, BAND + 14, bar, h); piece(red, a, 1.8)
+          cr.newPath(); cr.rectangle(ax + 5, arm - bar / 2, aw - 10, bar); piece(red, a, 1.8)
+          cr.newPath(); cr.rectangle(mx - bar / 2, arm - bar / 2, bar, bar); piece(hsv(L.pale, 0.25, v + 0.2), a, 1.8)
+        }
+        cr.restore()
+        arch(ax); lead(3)
+      }
+      // the rose window: petals round the medallion, a small light in each gap
+      const n = 12, r0 = MED + RING + Math.max(0, reds - 1) * MORE + 2, r1 = ROSE - RIM - 15, wd = (Math.PI / n) * 0.86
+      cr.newPath(); cr.arc(cx, cy, ROSE, 0, 2 * Math.PI)
+      piece(hsv(L.field, L.fs * 0.5, 0.2), 0.92, 3)
+      const at = (rr: number, a: number): [number, number] => [cx + rr * Math.cos(a), cy + rr * Math.sin(a)]
+      for (let i = 0; i < n; i++) {
+        const a = (2 * Math.PI * i) / n, tip = at(r1 + (ROSE - RIM - r1) * 0.95, a)
+        cr.newPath()
+        cr.moveTo(...at(r0, a - wd)); cr.lineTo(...at(r1, a - wd))
+        cr.curveTo(...at(r1 + 9, a - wd), ...tip, ...tip)
+        cr.curveTo(...tip, ...at(r1 + 9, a + wd), ...at(r1, a + wd))
+        cr.lineTo(...at(r0, a + wd)); cr.closePath()
+        piece(hsv(L.field + (i % 2 ? 6 : -6), L.fs, i % 2 ? 0.62 : 0.5), 0.9, 1.8)
+        cr.newPath(); cr.arc(...at(ROSE - RIM - 6.5, a + Math.PI / n), 3.5, 0, 2 * Math.PI)
+        piece(glassGrey() ? hsv(356, 0.92, 0.95) : hsv(L.accent, L.as, 1), 0.95, 1.5)
+      }
+      for (let i = 0; i < n; i++) {   // the rim: pale glass closing the rose on the side of the words only
+        sector({ r0: ROSE - RIM, r1: ROSE, a0: -Math.PI / 2 + (Math.PI * i) / n, a1: -Math.PI / 2 + (Math.PI * (i + 1)) / n })
+        piece(hsv(L.pale, 0.25, i % 2 ? 0.92 : 0.76), 0.95, 1.8)
+      }
+      cr.newPath(); cr.arc(cx, cy, ROSE, 0, 2 * Math.PI); lead(3)
+    }
     for (const p of pieces) {
       sector(p)
       cr.setSourceRGBA(p.rgb[0], p.rgb[1], p.rgb[2], GLASS_ALPHA)
@@ -164,26 +278,108 @@ const stained: Look = {
     light.addColorStopRGBA(0, 1, 1, 1, 0.12)
     light.addColorStopRGBA(1, 1, 1, 1, 0)
     cr.setSource(light)
-    cr.paint()
+    if (!gothic) cr.paint()
     for (const p of pieces) { sector(p); lead(2.3) }
 
+    for (let j = reds - 1; j >= 1; j--) {   // the rings outside the medallion's own, joints between the last ring's
+      const m = 12 + 4 * j, r0 = MED + RING + (j - 1) * MORE, turn = (j % 2) * (Math.PI / m)
+      for (let i = 0; i < m; i++) {
+        const c = hsv(356 + (i % 2 ? 3 : -3), 0.92, i % 2 ? 1 : 0.8)
+        sector({ r0, r1: r0 + MORE, a0: turn + (2 * Math.PI * i) / m, a1: turn + (2 * Math.PI * (i + 1)) / m })
+        cr.setSourceRGBA(c[0], c[1], c[2], 0.9)
+        cr.fillPreserve()
+        lead(2)
+      }
+    }
     const n = 12   // the ring round the medallion
     for (let i = 0; i < n; i++) {
-      const c = hsv(L.accent + (i % 2 ? 10 : -6), L.as, i % 2 ? 1 : 0.82)
+      const c = glassGrey() && RED_RINGS[art.level] > 0 ? hsv(356 + (i % 2 ? 3 : -3), 0.92, i % 2 ? 1 : 0.8)
+        : hsv(L.accent + (i % 2 ? 10 : -6), L.as, i % 2 ? 1 : 0.82)
       sector({ r0: MED, r1: MED + RING, a0: (2 * Math.PI * i) / n, a1: (2 * Math.PI * (i + 1)) / n })
       cr.setSourceRGBA(c[0], c[1], c[2], 0.9)
       cr.fillPreserve()
       lead(2)
     }
+    cr.newPath()
     cr.arc(cx, cy, MED, 0, 2 * Math.PI)
-    glow(cx, cy, MED)
-    cr.fillPreserve()
-    lead(2.6)
+    if (gothic) {
+      // a dark eye; with no icon to hold, a quatrefoil with a cross pattée at its heart
+      piece(hsv(212, 0.8, 0.16), 0.95, 2.6)
+      if (!art.pix) {
+        foil(cr, cx, cy, MED - 3, 4, Math.PI / 4, 0.7)
+        piece(hsv(L.pale, 0.2, 0.86), 0.95, 2)
+        const s = MED * 0.42, red = hsv(356, 0.92, 0.9)
+        cr.setSourceRGBA(red[0], red[1], red[2], 1)
+        for (let i = 0; i < 4; i++) {
+          const a = (i * Math.PI) / 2, c = Math.cos(a), sn = Math.sin(a)
+          cr.newPath()
+          cr.moveTo(cx, cy)
+          cr.lineTo(cx + s * c - s * 0.42 * sn, cy + s * sn + s * 0.42 * c)
+          cr.lineTo(cx + s * c + s * 0.42 * sn, cy + s * sn - s * 0.42 * c)
+          cr.closePath()
+          cr.fill()
+        }
+      }
+    } else {
+      glow(cx, cy, MED)
+      cr.fillPreserve()
+      lead(2.6)
+    }
 
     cr.resetClip()
-    roundRect(cr, BAND, BAND, w - 2 * BAND, h - 2 * BAND, 15)
+    outline()
     lead(3)
     icon(cr, art.pix, cx - GLASS_ICON / 2, cy - GLASS_ICON / 2, GLASS_ICON)
+    cr.restore()
+  },
+  // The gold an arriving card shines with, over the card as paint left it. It
+  // is all that changes from frame to frame, so the card itself is painted
+  // once and kept (components/Notifications.tsx): painting every piece of
+  // glass again for each frame cost most of a processor core.
+  shine(cr, w, h, art) {
+    const gothic = glassGothic(), cx = GLASS_CX + (gothic ? NOSE : 0), cy = h / 2
+    const reds = glassGrey() ? RED_RINGS[art.level] : 0
+    const outline = () => cardEdge(cr, w, h, gothic)
+    cr.save()
+    cr.setLineJoin(cairo.LineJoin.ROUND)
+    outline()
+    cr.clip()
+    // gold on the glass as the card arrives; every shape has a hard edge
+    const how = art.entrance, age = nowSeconds() - art.born
+    if (how && age < ENTRANCES[how].shines) {
+      const gold = (c: number[], a: number) => cr.setSourceRGBA(c[0], c[1], c[2], Math.max(0, Math.min(1, a)))
+      const fade = (from: number, to: number) => 1 - Math.max(0, Math.min(1, (age - from) / (to - from)))   // 1 until `from`, 0 at `to`
+      const medal = MED + RING + Math.max(0, reds - 1) * MORE
+      if (how === "stone" && age > 0.24) {
+        // the bar of light, slanted, from the pointed end to the far one
+        const p = (age - 0.3) / 0.85, x = -90 + (w + 180) * p, slant = h * 0.45
+        const bar = (x0: number, wide: number) => { cr.newPath(); cr.moveTo(x0 + slant, 0); cr.lineTo(x0 + slant + wide, 0); cr.lineTo(x0 + wide, h); cr.lineTo(x0, h); cr.closePath() }
+        if (p > 0 && p < 1) {
+          bar(x, 58); gold(GOLD, 0.42); cr.fill()
+          bar(x + 58, 7); gold(GOLD_HOT, 0.9); cr.fill()
+          bar(x - 22, 9); gold(GOLD, 0.3); cr.fill()
+        }
+        outline(); cr.setLineWidth(5); gold(GOLD, 0.95 * fade(0.9, 2.0)); cr.stroke()
+      }
+      if (how === "divine") {
+        const a = Math.min(1, age / 0.6) * fade(2.4, 3.6), turn = age * 0.22, n = 14
+        for (let i = 0; i < n; i++) {   // rays out of the rose, every other one longer
+          const a0 = turn + (2 * Math.PI * i) / n, wd = (Math.PI / n) * 0.42, far = i % 2 ? w * 0.55 : w * 1.1
+          cr.newPath()
+          cr.moveTo(cx + medal * Math.cos(a0 - wd), cy + medal * Math.sin(a0 - wd))
+          cr.lineTo(cx + far * Math.cos(a0 - wd * 0.5), cy + far * Math.sin(a0 - wd * 0.5))
+          cr.lineTo(cx + far * Math.cos(a0 + wd * 0.5), cy + far * Math.sin(a0 + wd * 0.5))
+          cr.lineTo(cx + medal * Math.cos(a0 + wd), cy + medal * Math.sin(a0 + wd))
+          cr.closePath()
+          gold(i % 2 ? GOLD : GOLD_HOT, (i % 2 ? 0.3 : 0.4) * a); cr.fill()
+        }
+        cr.newPath(); cr.arc(cx, cy, medal, 0, 2 * Math.PI); cr.arcNegative(cx, cy, MED, 2 * Math.PI, 0)   // the rings, gold
+        gold(GOLD, 0.85 * a); cr.fill()
+        cr.newPath(); cr.arc(cx, cy, MED, 0, 2 * Math.PI); gold(GOLD_HOT, 0.5 * a); cr.fill()
+        outline(); cr.setLineWidth(5); gold(GOLD, 0.9 * a); cr.stroke()
+      }
+    }
+
     cr.restore()
   },
 }

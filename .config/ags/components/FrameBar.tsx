@@ -5,8 +5,9 @@
 //             under every window, over the wallpaper): paints the band with a
 //             rounded hole the windows live in.
 //   rail      TOP layer, left edge, reserves `rail` px; transparent, so the
-//             backdrop's band shows through behind its widgets. Carries the
-//             vertical workspace compass.
+//             backdrop's band shows through behind it. Drawn in the look the
+//             theme or Bar Studio names (Rail.ts, railArt.ts); the "compass"
+//             look is the plain rail of small widgets.
 //   spacers   TOP layer, top/right/bottom edges, reserve `thickness` px so
 //             tiled windows never overlap the band.
 //
@@ -21,9 +22,12 @@ import GLib from "gi://GLib"
 import GdkPixbuf from "gi://GdkPixbuf"
 import { rgbaOf } from "../colors"
 import cairo from "cairo"
-import { frameConfig } from "../state"
+import { frameConfig, type BarLook } from "../state"
 import { px } from "../scale"
-import { panelAlpha } from "../theme"
+import { panelAlpha, loadTheme } from "../theme"
+import { currentTheme } from "./ThemeSelector"
+import { RailCanvas } from "./Rail"
+import { RAIL_LOOKS } from "../railArt"
 import { Clock, StatusGlyphs } from "./BarWidgets"
 import { passThrough } from "../layer"
 import { WorkspaceCompass } from "./ShieldBar"
@@ -106,9 +110,18 @@ function Spacer(gdkMonitor: number, edge: "top" | "right" | "bottom") {
   ) as Gtk.Window
 }
 
+// The rail's look: Bar Studio's choice, or the colour theme's own (look.bar in
+// its JSON) when that says "theme"; glass for a theme that names none.
+export function railLook(): Exclude<BarLook, "theme"> {
+  const pick = frameConfig.get().look
+  const name = pick === "theme" ? loadTheme(currentTheme.get())?.look?.bar : pick
+  return name === "compass" || RAIL_LOOKS.includes(name as any) ? name as any : "glass"
+}
+
 function Rail(gdkMonitor: number) {
   const { TOP, LEFT, BOTTOM } = Astal.WindowAnchor
   const cfg = frameConfig.get()
+  const look = railLook()
   return (
     <window
       visible
@@ -121,14 +134,20 @@ function Rail(gdkMonitor: number) {
       keymode={Astal.Keymode.NONE}
       application={app}
     >
-      <box name="frame-rail-box" vertical widthRequest={px(cfg.rail)}>
-        {railMark()}
-        <box vexpand />
-        {WorkspaceCompass(true)}
-        <box vexpand />
-        <StatusGlyphs vertical />
-        <Clock vertical />
-      </box>
+      {look === "compass" ? (
+        <box name="frame-rail-box" vertical widthRequest={px(cfg.rail)}>
+          {railMark()}
+          <box vexpand />
+          {WorkspaceCompass(true)}
+          <box vexpand />
+          <StatusGlyphs vertical />
+          <Clock vertical />
+        </box>
+      ) : (
+        <box name="frame-rail-box" class="art" vertical widthRequest={px(cfg.rail)}>
+          {RailCanvas(look, px(cfg.rail))}
+        </box>
+      )}
     </window>
   ) as Gtk.Window
 }

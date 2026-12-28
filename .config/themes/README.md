@@ -93,6 +93,39 @@ Every key is optional; the values above (except highlight) are the defaults.
 CSS uses `@highlight`, `@highlight_fg`, `@glass_panel`, `@glass_card`,
 `@glass_dim`, `@glass_divider`, and radii tagged `16px /*@panel-radius*/`.
 
+## Bar rail (FRAME style)
+
+`"look": { "bar": "dash" }` names how the FRAME bar's rail is drawn for the
+theme: `glass` (Settings cards, the theme's colours; the default), `lancet`
+(Herald's stained glass), `dash` (the K.I.T.T. panel) or `compass` (the plain
+rail). Settings → Bar Studio → Rail look overrides it; so does
+`ags request bar-look [theme|glass|lancet|dash|compass]`. Looks: ags/railArt.ts.
+
+`"look": { "stain": "grey" }` draws the stained glass (the lancet rail and the
+stained notification cards) without colour; only red is kept. The rail keeps
+its red cross and rings the workspace you are on in red; a card has one thin
+red ring round its medallion, two for a reminder, three for a deadline. The
+Templar theme uses it.
+
+`"look": { "tracery": "gothic" }` cuts that glass as a Gothic window. The rail's
+head holds a quatrefoil over two small lancets and its workspaces are
+quatrefoils with blackletter numerals. A notification card is pointed at its
+left end, with a rose window round the medallion, a row of lancets behind
+the words and a blackletter title. Cards also arrive differently: a low or
+normal one drops like a block of stone and a bar of gold light crosses it; a
+reminder or deadline comes down slowly with gold rays turning out of the rose. A
+card you click breaks into shards (and its sound stops); one that times out
+slides away as in any theme.
+
+Performance: these effects cost nothing while cards are still. Measured on the
+Omen at 4K (AGS process, share of one core): an arriving card about 20% for
+two to four seconds, a breaking one about 25 to 35% for one second, a resting
+card about 2%, no cards 0%. Before the card was painted once and kept, an
+arrival took 70 to 80%; if these numbers climb back, look for something that
+repaints the whole card every frame (components/Notifications.tsx). Needs the UnifrakturMaguntia and
+UnifrakturCook fonts (open licence) in `~/.local/share/fonts`. The Templar
+theme uses it too.
+
 ## Creating New Themes
 
 1. Copy an existing theme JSON file

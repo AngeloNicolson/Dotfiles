@@ -45,11 +45,12 @@ import Notifd from "gi://AstalNotifd"
 import { readFile, writeFile } from "ags/file"
 import { loadTheme } from "../theme"
 import { currentTheme } from "./ThemeSelector"
+import { glassGothic } from "../glassTone"
 import { notifyConfig, CHANT_NAME } from "../state"
 import { U, uFor } from "../scale"
 import { getMonitors, gdkIndexFor } from "../compositor"
 import { MAX, clean, plain, allow, limits, destinationOf, describe, go, onOpenClerestory } from "../herald"
-import { CARD_HEIGHT, CARD_WIDTH, lookFor, nowSeconds, type CardArt, type Level, type Look } from "../notifyArt"
+import { CARD_HEIGHT, CARD_WIDTH, lookFor, nowSeconds, ENTRANCES, type EntranceName, type CardArt, type Level, type Look } from "../notifyArt"
 
 const GAP = 10, MARGIN = 12, LIMIT = 5
 // How long a card stays when its sender does not say (ms), as dunst had it.
@@ -173,10 +174,40 @@ function touch() {
   for (const c of cards) region.unionRectangle({ x: Math.round(c.x), y: Math.round(c.y), width: c.w, height: c.h })
   try { win.input_shape_combine_region(region, 0, 0) } catch (e) { console.error("notifications: input region", e) }
 }
+// How new stained cards arrive. In a theme with Gothic tracery (look.tracery)
+// it goes by the card's level: a low or normal card falls like stone, a
+// reminder or a deadline makes the divine entry (notifyArt's ENTRANCES); in
+// any other theme a card slides down plainly. `ags request notify-entrance
+// [theme|plain|stone|divine]` forces one way for every card until the shell
+// restarts, to try them.
+let forced: EntranceName | "plain" | "" = ""
+const BY_LEVEL: Record<Level, EntranceName> = { low: "stone", normal: "stone", reminder: "divine", deadline: "divine" }
+function entranceFor(level: Level): EntranceName | undefined {
+  if (forced) return forced === "plain" ? undefined : forced
+  return glassGothic() ? BY_LEVEL[level] : undefined
+}
+export function notifyEntrance(name?: string): string {
+  if (name !== undefined) {
+    if (name !== "theme" && name !== "plain" && !(name in ENTRANCES)) return `usage: notify-entrance [theme|plain|${Object.keys(ENTRANCES).join("|")}]`
+    forced = name === "theme" ? "" : name as EntranceName | "plain"
+  }
+  return `cards arrive: ${forced || "as the theme has it (stone, or divine for a reminder or deadline, with Gothic tracery)"}`
+}
+// how long a card keeps being redrawn after it appears
+const movesFor = (c: Card) => Math.max(c.look.moves, c.art.entrance ? ENTRANCES[c.art.entrance].shines : 0)
+
 function step(): boolean {
   let moving = false
   const edge = dims().w + dims().margin
   for (const c of cards) {
+    const how = c.art.entrance ? ENTRANCES[c.art.entrance] : null, age = nowSeconds() - c.art.born
+    if (how && age < how.lasts) {   // still arriving: where the entrance puts it, about its place
+      const [ox, oy] = how.at(age, c.h, edge)
+      c.x = ox; c.y = c.to + oy; moving = true
+      stage.move(c.widget, Math.round(c.x), Math.round(c.y))
+      continue
+    }
+    if (how) c.x = 0
     const d = c.to - c.y
     if (Math.abs(d) < 0.5) c.y = c.to
     else { c.y += d * 0.22; moving = true }
@@ -191,7 +222,126 @@ function step(): boolean {
     c.widget.destroy()
   }
   touch()
-  return moving || leaving.length > 0
+  return moving || leaving.length > 0 || shattering > 0   // the window stays up while glass is still falling
+}
+
+// Cost: an arriving card and a breaking one each redraw 60 times a second for
+// a second or two, which takes a good part of one processor core while it
+// lasts and nothing once the card is still. To keep that down, the card is
+// painted once and only its gold is drawn per frame (the "draw" handler in
+// build), and broken glass redraws only the area the shards cover.
+// A clicked card of Gothic glass breaks: the card as it looked is cut into
+// shards that fly from where it was struck, turn, and fall off the stage.
+// Where each card was struck, until its notification is gone.
+const struck = new Map<number, [number, number]>()
+let shattering = 0
+interface Shard { pts: number[][], x0: number, y0: number, x: number, y: number, vx: number, vy: number, turn: number, spin: number, r: number }   // r: how far its corners reach from its middle
+function shatter(c: Card, hx: number, hy: number) {
+  const sf = c.widget.get_scale_factor?.() ?? 1, LASTS = 1.1
+  let surf: any
+  try {   // the card as it looks now, at the screen's own sharpness
+    surf = new cairo.ImageSurface(cairo.Format.ARGB32, c.w * sf, c.h * sf)
+    const cr = new cairo.Context(surf)
+    cr.scale(sf, sf)
+    c.widget.size_allocate(c.widget.get_allocation())   // a card waiting to be laid out again cannot be drawn
+    c.widget.draw(cr)
+    cr.$dispose()
+  } catch (e) {
+    console.error("notifications: shatter", e)
+    leaving.push(c)
+    return
+  }
+  if (ringing?.id === c.id) { try { ringing.proc.force_exit() } catch {} ringing = null }   // a broken card falls silent
+  const ox = Math.round(c.x), oy = Math.round(c.y)
+  stage.remove(c.widget)
+  c.widget.destroy()
+  // a jittered grid of points, each cell cut into two triangles
+  const cols = 9, rows = 3, pt: number[][][] = []
+  for (let j = 0; j <= rows; j++) {
+    pt.push([])
+    for (let i = 0; i <= cols; i++) {
+      const inside = i > 0 && i < cols, mid = j > 0 && j < rows
+      pt[j].push([
+        (c.w * i) / cols + (inside ? (Math.random() - 0.5) * (c.w / cols) * 0.7 : 0),
+        (c.h * j) / rows + (mid ? (Math.random() - 0.5) * (c.h / rows) * 0.7 : 0),
+      ])
+    }
+  }
+  const shards: Shard[] = []
+  const add = (a: number[], b: number[], d: number[]) => {
+    const x = (a[0] + b[0] + d[0]) / 3, y = (a[1] + b[1] + d[1]) / 3
+    const dx = x - hx, dy = y - hy, far = Math.max(12, Math.hypot(dx, dy))
+    const push = (220 + Math.random() * 260) * Math.min(1, 90 / far + 0.35)   // hardest by the blow
+    shards.push({
+      pts: [a, b, d].map((p) => [p[0] - x, p[1] - y]), x0: x, y0: y, x, y,
+      vx: (dx / far) * push + (Math.random() - 0.5) * 90, vy: (dy / far) * push - 60 - Math.random() * 140,
+      turn: 0, spin: (Math.random() - 0.5) * 11,
+      r: Math.max(...[a, b, d].map((p) => Math.hypot(p[0] - x, p[1] - y))),
+    })
+  }
+  for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+    const a = pt[j][i], b = pt[j][i + 1], d = pt[j + 1][i], e = pt[j + 1][i + 1]
+    if ((i + j) % 2) { add(a, b, d); add(b, e, d) } else { add(a, b, e); add(a, e, d) }
+  }
+  const [sw, sh] = stage.get_size()
+  const da = new Gtk.DrawingArea({ visible: true })
+  da.set_size_request(sw, sh)
+  const born = nowSeconds()
+  let last = born
+  da.connect("draw", (_w: any, cr: any) => {
+    const age = nowSeconds() - born, alpha = Math.max(0, Math.min(1, (LASTS - age) / 0.35))
+    for (const p of shards) {
+      cr.save()
+      cr.translate(ox + p.x, oy + p.y)
+      cr.rotate(p.turn)
+      cr.newPath()
+      cr.moveTo(p.pts[0][0], p.pts[0][1]); cr.lineTo(p.pts[1][0], p.pts[1][1]); cr.lineTo(p.pts[2][0], p.pts[2][1]); cr.closePath()
+      cr.save()
+      cr.clip()
+      cr.scale(1 / sf, 1 / sf)
+      cr.setSourceSurface(surf, -p.x0 * sf, -p.y0 * sf)   // the piece of the card this shard was
+      try { cr.getSource().setFilter(cairo.Filter.FAST) } catch {}   // a turning shard needs no fine filtering
+      cr.paintWithAlpha(alpha)
+      cr.restore()
+      cr.newPath()   // the broken edge catches the light
+      cr.moveTo(p.pts[0][0], p.pts[0][1]); cr.lineTo(p.pts[1][0], p.pts[1][1]); cr.lineTo(p.pts[2][0], p.pts[2][1]); cr.closePath()
+      cr.setLineWidth(1)
+      cr.setSourceRGBA(0.9, 0.9, 0.92, 0.55 * alpha)
+      cr.stroke()
+      cr.restore()
+    }
+    cr.$dispose()
+    return false
+  })
+  stage.put(da, 0, 0)
+  shattering++
+  GLib.timeout_add(GLib.PRIORITY_DEFAULT, 16, () => {
+    const now = nowSeconds(), dt = Math.min(0.05, now - last)
+    last = now
+    // only the part of the stage the shards are in, or were in last frame, is drawn again
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
+    const reach = (p: Shard) => {
+      x0 = Math.min(x0, ox + p.x - p.r); y0 = Math.min(y0, oy + p.y - p.r)
+      x1 = Math.max(x1, ox + p.x + p.r); y1 = Math.max(y1, oy + p.y + p.r)
+    }
+    for (const p of shards) {
+      reach(p)
+      p.vy += 2300 * dt
+      p.x += p.vx * dt; p.y += p.vy * dt; p.turn += p.spin * dt
+      reach(p)
+    }
+    if (now - born < LASTS) {
+      const ax = Math.max(0, Math.floor(x0) - 2), ay = Math.max(0, Math.floor(y0) - 2)
+      const bx = Math.min(sw, Math.ceil(x1) + 2), by = Math.min(sh, Math.ceil(y1) + 2)
+      if (bx > ax && by > ay) da.queue_draw_area(ax, ay, bx - ax, by - ay)
+      return GLib.SOURCE_CONTINUE
+    }
+    shattering--
+    stage.remove(da)
+    da.destroy()
+    try { surf.finish?.() } catch {}
+    return GLib.SOURCE_REMOVE
+  })
 }
 // Sends every card to its place (newest on top) and starts the motion.
 function settle() {
@@ -262,6 +412,7 @@ export function playSound(file: string) {
 // The file played for a notification ("" = none), and plays it. A sender may
 // name its own sound only from the system's sounds, and sounds never pile up.
 let lastSound = 0
+let ringing: { id: number, proc: any } | null = null   // the last card's sound, so breaking the card can stop it
 function sound(n: any, level: Level, look: Look): string {
   if (!notifyConfig.get().sounds || n.suppress_sound) return ""
   const own = n.sound_file && GLib.canonicalize_filename(n.sound_file, null).startsWith("/usr/share/sounds/") ? n.sound_file : ""
@@ -269,7 +420,7 @@ function sound(n: any, level: Level, look: Look): string {
   if (!file || !GLib.file_test(file, GLib.FileTest.EXISTS)) return ""
   if (nowSeconds() - lastSound < 1.2) return ""
   lastSound = nowSeconds()
-  try { GLib.spawn_async(null, play(file), null, GLib.SpawnFlags.SEARCH_PATH, null) } catch { return "" }
+  try { ringing = { id: n.id, proc: Gio.Subprocess.new(play(file), Gio.SubprocessFlags.NONE) } } catch { return "" }
   return file
 }
 
@@ -303,9 +454,9 @@ const tagOf = (n: any): string => clean(hintOf(n, "x-dunst-stack-tag"), 60)
 // Redraws the cards whose look is still moving, and stops when none is.
 function tick() {
   if (ticker) return
-  ticker = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 40, () => {
+  ticker = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 16, () => {
     const t = nowSeconds()
-    const moving = cards.filter((c) => t - c.art.born < c.look.moves + 0.1)
+    const moving = cards.filter((c) => t - c.art.born < movesFor(c) + 0.1)
     moving.forEach((c) => c.widget.queue_draw())
     if (moving.length) return GLib.SOURCE_CONTINUE
     ticker = 0
@@ -316,6 +467,7 @@ function tick() {
 function build(n: any): Card {
   const look = themeLook(), level = levelOf(n), past = pastOf(n)
   const art: CardArt = { level, seed: n.id, pix: loadIcon(n), born: nowSeconds() }
+  if (look === lookFor("stained")) art.entrance = entranceFor(level)
   const d = dims(), k = d.k, s = (v: number) => Math.round(v * k)
   // Sizes in the stylesheet follow the panel's own factor; a card's follow the card's.
   const sized = (w: any, css: string) => {
@@ -325,10 +477,32 @@ function build(n: any): Card {
   }
   const card = new Gtk.EventBox({ visible: true, visible_window: false })
   card.set_size_request(d.w, d.h)   // one size always: the text is cut to fit, below
+  let still: any = null   // the card as painted, kept while it shines
   card.connect("draw", (_w: any, cr: any) => {
+    const shining = !!look.shine && !!art.entrance && nowSeconds() - art.born < ENTRANCES[art.entrance].shines
     cr.save()
-    cr.scale(d.w / CARD_WIDTH, d.h / CARD_HEIGHT)   // the look draws at its own size; the factor does the rest
-    look.paint(cr, CARD_WIDTH, CARD_HEIGHT, art)
+    if (shining) {
+      // an arriving card is painted once; each frame lays that picture down and the gold over it
+      const sf = card.get_scale_factor()
+      if (!still) {
+        still = new cairo.ImageSurface(cairo.Format.ARGB32, d.w * sf, d.h * sf)
+        const c2 = new cairo.Context(still)
+        c2.scale((sf * d.w) / CARD_WIDTH, (sf * d.h) / CARD_HEIGHT)
+        look.paint(c2, CARD_WIDTH, CARD_HEIGHT, art)
+        c2.$dispose()
+      }
+      cr.save()
+      cr.scale(1 / sf, 1 / sf)
+      cr.setSourceSurface(still, 0, 0)
+      cr.paint()
+      cr.restore()
+      cr.scale(d.w / CARD_WIDTH, d.h / CARD_HEIGHT)
+      look.shine!(cr, CARD_WIDTH, CARD_HEIGHT, art)
+    } else {
+      if (still) { try { still.finish() } catch {} still = null }
+      cr.scale(d.w / CARD_WIDTH, d.h / CARD_HEIGHT)   // the look draws at its own size; the factor does the rest
+      look.paint(cr, CARD_WIDTH, CARD_HEIGHT, art)
+    }
     cr.restore()   // the text and buttons are sized by their own measures, not by this
     return false   // the text and buttons draw on top
   })
@@ -377,6 +551,9 @@ function build(n: any): Card {
   card.add_events(Gdk.EventMask.BUTTON_PRESS_MASK)
   card.connect("button-press-event", (_w: any, ev: any) => {
     const button = ev.get_button()[1]
+    const [, px, py] = ev.get_coords()
+    if (button === 2) cards.forEach((c) => struck.set(c.id, [c.w / 2, c.h / 2]))   // every card breaks, from its middle
+    else struck.set(n.id, [px, py])                                                // this one, from where it was hit
     if (button === 2) [...cards].forEach((c) => notifd.get_notification(c.id)?.dismiss())
     else if (button === 3) n.dismiss()
     else follow(n, past)
@@ -412,7 +589,10 @@ function drop(id: number, atOnce = false): number | null {
   if (i < 0) return null
   const [c] = cards.splice(i, 1)
   if (c.timer) GLib.source_remove(c.timer)
+  const hit = struck.get(id)
+  struck.delete(id)
   if (atOnce) { stage.remove(c.widget); c.widget.destroy() }
+  else if (hit && glassGothic() && c.look === lookFor("stained")) shatter(c, hit[0], hit[1])
   else leaving.push(c)
   settle()
   return c.y
@@ -431,12 +611,12 @@ function show(id: number, redraw = false, quiet = false) {
   while (cards.length >= LIMIT) notifd.get_notification(cards[0].id)?.dismiss() ?? drop(cards[0].id)
   const c = build(n)
   if (!redraw && !quiet) c.sound = sound(n, c.art.level, c.look)   // an update to a card already up makes no new sound
-  if (was !== null) c.y = was   // otherwise it comes down from the screen's edge
+  if (was !== null) { c.y = was; delete c.art.entrance }   // otherwise it comes down from the screen's edge
   cards.push(c)
   stage.put(c.widget, c.x, Math.round(c.y))
   setShown(true)
   settle()
-  if (c.look.moves) tick()
+  if (movesFor(c)) tick()
 }
 
 export function setNotifyPaused(on: boolean) {
@@ -486,6 +666,7 @@ export function historyText(): string {
 export function followNewest(): string {
   const c = cards[cards.length - 1], n = c && notifd.get_notification(c.id)
   if (!n) return "nothing to follow"
+  struck.set(c.id, [c.w * 0.3, c.h / 2])   // as a click on it would
   follow(n, c.past)
   return c.past.open ? `went to ${describe(c.past.open)}` : "closed"
 }

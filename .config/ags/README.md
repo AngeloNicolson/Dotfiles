@@ -37,6 +37,7 @@ Shared modules at the top level, windows in `components/`.
 | Component | Window / part |
 |-----------|---------------|
 | `FrameBar`, `ShieldBar`, `NanosuitBar`, `BarWidgets` | The three bar styles and their shared widgets (Settings → Bar Studio picks one) |
+| `Rail`, `railArt.ts` | The FRAME rail as one drawing, in the look the theme names (`look.bar`: glass, lancet, dash) or Bar Studio picks |
 | `PlannerWindow`, `Planner`, `Pomodoro`, `SyncIndicator` | Planner + pomodoro popup (`Super+P`) |
 | `SettingsWindow`, `glass`, `BarStudio`, `ThemeSelector` | Settings (`Super+,`) and its glass cards / switch cards |
 | `DisplayLayout`, `DisplayEQ` | Display arranger + Settings → Display (Screens, Tiling, Colour) |

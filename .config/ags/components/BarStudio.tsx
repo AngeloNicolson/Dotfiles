@@ -7,10 +7,12 @@ import { rgbaOf, LIGHT_FALLBACK } from "../colors"
 import { createRoot } from "gnim"
 import {
   barStyle, setBarStyle, type BarStyle,
-  frameConfig, setFrameConfig, FRAME_DEFAULTS, type FrameConfig,
+  frameConfig, setFrameConfig, FRAME_DEFAULTS, type FrameConfig, type BarLook,
   shieldConfig, setShieldConfig, SHIELD_DEFAULTS, type ShieldConfig,
 } from "../state"
 import { px } from "../scale"
+import { railLook } from "./FrameBar"
+import { currentTheme } from "./ThemeSelector"
 
 const STYLES: { id: BarStyle, label: string, desc: string }[] = [
   { id: "frame", label: "FRAME", desc: "A band round the desktop with a status rail" },
@@ -130,7 +132,14 @@ export default function BarStudioPage() {
     if (style === "frame") {
       const f = frameConfig.get()
       const set = (patch: Partial<FrameConfig>) => setFrameConfig(patch)
+      const LOOKS: { id: BarLook, label: string }[] = [
+        { id: "theme", label: "THEME" }, { id: "glass", label: "GLASS" }, { id: "lancet", label: "LANCET" },
+        { id: "dash", label: "DASH" }, { id: "compass", label: "COMPASS" },
+      ]
+      const follows = f.look === "theme" ? ` This theme uses ${railLook()}.` : ""
       options.add(section("FRAME"))
+      options.add(optionRow("Rail look", `Glass cards like Settings, Herald's stained glass, the K.I.T.T. panel, or the plain compass rail.${follows}`,
+        chips(f.look, LOOKS, (v) => set({ look: v }))))
       options.add(optionRow("Frame thickness", "How thick the band round the top, right and bottom is.",
         stepper(f.thickness, "px", 1, 2, 24, (v) => set({ thickness: v }))))
       options.add(optionRow("Rail width", "Width of the left rail with workspaces, status and clock.",
@@ -178,6 +187,7 @@ export default function BarStudioPage() {
       unsubs.push(
         barStyle.subscribe(() => { buildCards(); buildOptions() }),
         frameConfig.subscribe(buildOptions),
+        currentTheme.subscribe(buildOptions),
         shieldConfig.subscribe(buildOptions),
       )
     },

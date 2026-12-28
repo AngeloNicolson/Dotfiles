@@ -118,15 +118,23 @@ export const [syncDialogVisible, setSyncDialogVisible] = createState(false)
 export type BarStyle = "frame" | "shield" | "nanosuit"
 export const BAR_STYLES: BarStyle[] = ["frame", "shield", "nanosuit"]
 
-export interface FrameConfig { thickness: number, radius: number, opacity: number, rail: number }
+// look: how the rail is drawn (railArt.ts). "theme" follows the colour theme's
+// own choice (look.bar in its JSON, glass when it names none); "compass" is
+// the plain rail of small widgets with the workspace compass.
+export const BAR_LOOKS = ["theme", "glass", "lancet", "dash", "compass"] as const
+export type BarLook = typeof BAR_LOOKS[number]
+export interface FrameConfig { thickness: number, radius: number, opacity: number, rail: number, look: BarLook }
 export interface ShieldConfig { color: "theme" | "reach" }
-const FRAME_DEFAULTS: FrameConfig = { thickness: 6, radius: 14, opacity: 0.92, rail: 44 }
+const FRAME_DEFAULTS: FrameConfig = { thickness: 6, radius: 14, opacity: 0.92, rail: 56, look: "theme" }
 const SHIELD_DEFAULTS: ShieldConfig = { color: "reach" }
 
 const [barStyle, setBarStyleState] = createState<BarStyle>(
   BAR_STYLES.includes(uiState.barStyle) ? uiState.barStyle : "shield"
 )
-const [frameConfig, setFrameConfigState] = createState<FrameConfig>({ ...FRAME_DEFAULTS, ...uiState.frame })
+const [frameConfig, setFrameConfigState] = createState<FrameConfig>({
+  ...FRAME_DEFAULTS, ...uiState.frame,
+  look: BAR_LOOKS.includes(uiState.frame?.look) ? uiState.frame.look : FRAME_DEFAULTS.look,
+})
 const [shieldConfig, setShieldConfigState] = createState<ShieldConfig>({ ...SHIELD_DEFAULTS, ...uiState.shield })
 export { barStyle, frameConfig, shieldConfig, FRAME_DEFAULTS, SHIELD_DEFAULTS }
 
@@ -172,6 +180,15 @@ export function setNotifyConfig(patch: Partial<NotifyConfig>) {
   setNotifyConfigState(next)
 }
 
+// The time and day written on the wallpaper (components/DeskClock.tsx).
+const [deskClock, setDeskClockState] = createState<boolean>(uiState.deskClock !== false)
+export { deskClock }
+export function setDeskClock(on: boolean) {
+  uiState.deskClock = on
+  saveUiState()
+  setDeskClockState(on)
+}
+
 export function setBarStyle(style: BarStyle) {
   if (!BAR_STYLES.includes(style)) return
   uiState.barStyle = style
@@ -181,6 +198,7 @@ export function setBarStyle(style: BarStyle) {
 
 export function setFrameConfig(patch: Partial<FrameConfig>) {
   const next = { ...frameConfig.get(), ...patch }
+  if (!BAR_LOOKS.includes(next.look)) return
   uiState.frame = next
   saveUiState()
   setFrameConfigState(next)

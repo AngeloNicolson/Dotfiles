@@ -242,7 +242,9 @@ export function watchLiveWallpaperPower() {
 // while a scene runs that blur is off. Keep in step with hypr/scripts/wallpaperdaemon.sh.
 // The rain glass sits behind terminals (livewall's default, class foot), the terminals of the
 // special workspaces (open_special_term.sh names them NAME-terminal) and the ink drawing windows.
-const SCENE_ARGS = ["--no-layer-blur", "frame-backdrop", "--rain-class", "ink", "--rain-class", "ink-pane", "--rain-class", "notes-terminal", "--rain-class", "candor-terminal"]
+// --overlay: the clock picture deskClock.ts writes (only for the scenes that carry one).
+export const CLOCK_OVERLAY = `${GLib.get_user_runtime_dir()}/livewall-clock.png`
+const SCENE_ARGS = ["--overlay", CLOCK_OVERLAY, "--no-layer-blur", "frame-backdrop", "--rain-class", "ink", "--rain-class", "ink-pane", "--rain-class", "notes-terminal", "--rain-class", "candor-terminal"]
 
 // A livewall scene. It draws over awww, which stays up underneath, so the last
 // still is there again the moment the scene stops. SIGTERM, not -9: livewall
