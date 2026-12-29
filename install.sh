@@ -12,7 +12,7 @@
 #          fonts - download the theme fonts (Unifraktur, Anurati) when missing
 #          safesearch - asks "Are you Christian?"; on Y blocks porn sites and forces
 #                       safe search (system/safe-search.sh, sudo)
-#          livewall - build and install the live wallpaper renderer (not in a full install)
+#          livewall - install the live wallpaper renderer and its scenes (part of a full install and of update)
 #          omen (alias: keyboard-rgb) - HP Omen Max 16 machine profile
 #          (The tablet component only installs packages; no module of its own.)
 
@@ -909,7 +909,8 @@ livewall_release_scenes() {
 # GitHub key is allowed to; without that the built program is downloaded from the
 # livewall-v1 release, and the scenes with it (no source).
 # Built out of the tree and installed to ~/.local, where wallpaperdaemon.sh and
-# AGS look for it. Not part of a full install: run ./install.sh livewall.
+# AGS look for it. Part of a full install; update re-runs it when install.sh
+# changed (new release sums) or when livewall is not installed yet.
 mod_livewall() {
     header "livewall"
 
@@ -941,6 +942,9 @@ mod_livewall() {
             return 0
         fi
         success "livewall source cloned to $src"
+    elif [[ -d "$src/.git" && "$DRY_RUN" != "1" ]]; then
+        # Own checkout: take what is new when that is a plain fast-forward, else leave it be.
+        GIT_SSH_COMMAND="ssh -o BatchMode=yes" git -C "$src" pull -q --ff-only 2>/dev/null || true
     fi
     local tool
     for tool in cmake pkg-config wayland-scanner; do
@@ -1406,6 +1410,7 @@ update_followups() {
     touched '^\.config/ags/'                                     && mods+=(ags)
     chosen neovim && touched '^\.config/nvim/lazy-lock\.json$'   && mods+=(nvim)
     chosen firefox && touched '^\.mozilla/'                      && mods+=(firefox)
+    if touched '^install\.sh$' || [[ ! -x "$HOME/.local/bin/livewall" ]]; then mods+=(livewall); fi
     mods+=(doctor)
 
     info "Changed: $(wc -l <<<"$changed") file(s) → modules: ${mods[*]}"
@@ -1798,7 +1803,7 @@ if [[ $# -eq 0 ]]; then
     interactive_prompts
 
     # omen (machine profile) runs before theme: the theme's first apply paints the keyboard.
-    CORE_MODULES=(packages symlinks scripts templates dirs wallpapers services)
+    CORE_MODULES=(packages symlinks scripts templates dirs wallpapers livewall services)
     is_omen && CORE_MODULES+=(omen)
     CORE_MODULES+=(ags theme fonts shell hostconfig safesearch)
     OPTIONAL_MODULES=()
