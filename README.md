@@ -68,7 +68,7 @@ hyprlock is missing.
     ...
     Wallpaper pack: download ~2 GB of images/videos from the GitHub release [y/N]
     NVIDIA: VA-API driver (libva-nvidia-driver) [y/N]
-    Ollama: enable the service + pull the model (ollama itself is a manual install) [y/N]
+    Ollama: enable the service; asks before downloading the ~19 GB model (ollama itself is a manual install) [y/N]
 ```
 
 Each component maps to `packages/<distro>/<id>.txt` (the required set is
@@ -104,7 +104,7 @@ no lock before sleep); `hypridle` only starts if installed.
 | `update` | `git pull --ff-only` (refuses over uncommitted edits to tracked files), then re-runs only the modules whose inputs changed, reloads Hyprland / restarts AGS when inside a session, and ends with the doctor |
 | `doctor` | Read-only audit: binaries, min versions, fonts, themes, templates, config parse, symlinks (exit 1 on problems) |
 | `firefox` | Symlinks chrome/ + user.js into Firefox profile |
-| `ollama` | Enables service, pulls AI model |
+| `ollama` | Enables the service; asks before downloading the model (roughly 19 GB, default no) |
 | `printing` | Enables CUPS + ipp-usb, adds a connected IPP-over-USB printer (driverless) |
 | `lock` | Regenerates `packages/arch/versions.lock` from the running system |
 

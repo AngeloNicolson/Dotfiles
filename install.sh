@@ -67,7 +67,7 @@ COMPONENTS=(
     "firefox|n|Firefox: browser + custom CSS / Sidebery theme"
     "zen|y|Zen Browser: Firefox-based browser with vertical tabs + workspaces (AUR)"
     "ntfs|n|NTFS: mount Windows drives (ntfs-3g)"
-    "ollama|n|Ollama: enable the service + pull the model (ollama itself is a manual install, see packages/arch/ollama.txt)"
+    "ollama|n|Ollama: enable the service + ask about the model download (ollama itself is a manual install, see packages/arch/ollama.txt)"
 )
 REQUIRED_SUMMARY="Hyprland, AGS shell, foot + fish, fonts, PipeWire, wallpaper daemon, notifications, launcher/power menu, screenshot/clipboard/brightness tools"
 
@@ -181,6 +181,42 @@ quiet() {
 }
 warn()    { echo -e "  ${YELLOW} !${NC} $1"; }
 error()   { echo -e "  ${RED} ✗${NC} $1"; }
+
+# Free space, in MB, on the filesystem holding $1 (the nearest folder that exists).
+free_mb() {
+    local p="$1"
+    while [[ ! -e "$p" && "$p" != "/" ]]; do p="$(dirname "$p")"; done
+    df -Pm "$p" 2>/dev/null | awk 'NR==2 {print $4}'
+}
+# need_space PATH MB WHAT: false, with the reason printed, when PATH has less than MB free.
+need_space() {
+    local free; free="$(free_mb "$1")"
+    [[ -z "$free" ]] && return 0
+    if (( free < $2 )); then
+        error "Not enough free space for $3: $1 has $free MB free, about $2 MB needed"
+        return 1
+    fi
+}
+# Before a full install: packages go to /, the rest to $HOME. Asks before going on
+# when either is short (with --yes it only warns).
+space_preflight() {
+    local root_need=8000 home_need=1500 short=0 free
+    chosen wallpapers && home_need=$((home_need + 2500))
+    free="$(free_mb /)"
+    if [[ -n "$free" ]] && (( free < root_need )); then
+        warn "/ has $free MB free - a full install wants about $root_need MB for packages"; short=1
+    fi
+    free="$(free_mb "$HOME")"
+    if [[ -n "$free" ]] && (( free < home_need )); then
+        warn "$HOME has $free MB free - about $home_need MB wanted (plugins, live wallpaper scenes$(chosen wallpapers && echo ", wallpaper pack"))"; short=1
+    fi
+    if (( short == 0 )); then
+        success "Disk space: $(free_mb /) MB free on /, $(free_mb "$HOME") MB on $HOME"
+        return 0
+    fi
+    [[ "$ASSUME_YES" == "1" || "$DRY_RUN" == "1" ]] && return 0
+    [[ "$(ask_yn "Low on disk space - carry on anyway?" n)" == y ]]
+}
 
 MOD_INDEX=0
 TOTAL_MODULES=0
@@ -930,6 +966,9 @@ livewall_release_scenes() {
     local url="https://github.com/AngeloNicolson/Dotfiles/releases/download/livewall-v1/livewall-scenes.tar.gz"
     local sum="4147685e406f0ac13b3d71baca83523f7f57f517c9915e44d5a40d8e2401cd91"
     local dest="${XDG_DATA_HOME:-$HOME/.local/share}/livewall" tmp dir scene added=0
+    # The archive and its unpacked copy pass through the temp folder (often RAM) on the way.
+    need_space "${TMPDIR:-/tmp}" 400 "the livewall scenes download" || return 0
+    need_space "$dest" 250 "the livewall scenes" || return 0
     tmp="$(mktemp)"; dir="$(mktemp -d)"
     info "Downloading the livewall scenes (143 MB)..."
     if curl -fsSL "$url" -o "$tmp" && echo "$sum  $tmp" | sha256sum -c --status && tar -C "$dir" -xzf "$tmp"; then
@@ -1070,10 +1109,26 @@ mod_ollama() {
     run sudo systemctl start ollama
     success "Service enabled"
 
+    # The model is big, so it is never fetched without a yes: asked here, default no.
+    # Non-interactive runs (--yes) take OPT_OLLAMA_MODEL=y, else leave it.
+    local model="qwen3-coder:30b" answer
+    if ollama list 2>/dev/null | grep -q "^$model"; then
+        skip "$model already downloaded"
+        return 0
+    fi
+    if [[ "$ASSUME_YES" == "1" ]]; then
+        answer="${OPT_OLLAMA_MODEL:-n}"
+    else
+        answer="$(ask_yn "Download the $model model now? (roughly 19 GB)" n)"
+    fi
+    if [[ "$answer" != [Yy] ]]; then
+        info "Model left out - get it later with: ollama pull $model"
+        return 0
+    fi
+    need_space "${OLLAMA_MODELS:-/var/lib/ollama}" 22000 "the $model model" || return 0
     sleep 2
-    info "Pulling qwen3-coder:30b (this may take a while)..."
-    run ollama pull qwen3-coder:30b
-    success "Model installed"
+    info "Pulling $model (this may take a while)..."
+    run ollama pull "$model" && success "Model installed" || warn "Model download did not finish - retry: ollama pull $model"
 }
 
 mod_printing() {
@@ -1290,6 +1345,8 @@ mod_wallpapers() {
     assets="$(curl -fsSL "$api" 2>/dev/null | grep '"name"' | sed 's/.*"name": "//;s/".*//' | grep -vE '^(Wallpapers v1|wallpapers-v1)$' || true)"
     if [[ -z "$assets" ]]; then
         warn "Could not list the wallpapers-v1 release (offline, or not published yet)"
+    elif [[ "$DRY_RUN" != "1" ]] && ! need_space "$walls" 2500 "the wallpaper pack"; then
+        :
     else
         local asset got=0 have=0
         while read -r asset; do
@@ -1635,6 +1692,15 @@ mod_doctor() {
         d_warn "not a git clone - no update path (git clone the repo instead of copying it)"
     fi
 
+    d_sec "Disk space"
+    local where free
+    for where in / "$HOME"; do
+        free="$(free_mb "$where")"
+        if [[ -z "$free" ]]; then continue
+        elif (( free < 2000 )); then d_warn "$where has only $free MB free - updates and builds may fail"
+        else d_ok "$where: $free MB free"; fi
+    done
+
     d_sec "Symlinks"
     for d in hypr ags foot fish nvim themes; do
         if [[ -L "$HOME/.config/$d" && "$(readlink "$HOME/.config/$d")" == "$DOTFILES_DIR/.config/$d" ]]; then d_ok "~/.config/$d"; else d_bad "~/.config/$d not linked - run: ./install.sh symlinks"; fi
@@ -1850,6 +1916,7 @@ if [[ $# -eq 0 ]]; then
     info "Detected distro: ${BOLD}$DISTRO${NC}"
     echo ""
     interactive_prompts
+    space_preflight || { info "Stopped - nothing installed. Free some space, then run ./install.sh again"; exit 1; }
 
     # omen (machine profile) runs before theme: the theme's first apply paints the keyboard.
     CORE_MODULES=(packages symlinks scripts templates dirs wallpapers livewall services)
