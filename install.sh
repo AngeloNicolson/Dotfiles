@@ -1031,7 +1031,7 @@ mod_livewall() {
             # The source is not public. Everyone else gets the built program from the
             # livewall-v1 release (x86_64, Arch-current libraries), checked against the sum here.
             local url="https://github.com/AngeloNicolson/Dotfiles/releases/download/livewall-v1/livewall-linux-x86_64.tar.gz"
-            local sum="e657a75b93cbbbfccd5e6be31dfeab496a8b2fa439066e5b2ee7f1cfebbc9196" tmp
+            local sum="a63b78acaff165b03a5411f02facbc429bbad666e03b262500507d2b794365c3" tmp
             if [[ "$(uname -m)" != "x86_64" ]]; then
                 warn "livewall: the released build is x86_64 only - skipped"
                 return 0
