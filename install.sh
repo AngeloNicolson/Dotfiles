@@ -288,6 +288,10 @@ install_locked_aur() {
         | grep '"name"' | sed 's/.*"name": "//;s/".*//' | grep '\.pkg\.tar\.zst$' | grep -v -- '-debug-')"
     for name in "$@"; do
         read -r _ version sha < <(lock_entries "$lockfile" | awk -v n="$name" '$1 == n')
+        # Already here at the locked version: nothing to download.
+        if [[ "$(pacman -Q "$name" 2>/dev/null | awk '{print $2}')" == "$version" ]]; then
+            skip "$name $version"; continue
+        fi
         # exact "<name>-<version>-<arch>.pkg.tar.zst" (GitHub turns an epoch's ':' into '.')
         asset=""
         local a rest
