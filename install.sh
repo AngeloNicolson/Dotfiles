@@ -3,6 +3,8 @@
 # Usage: ./install.sh [--dry-run] [--yes] [module ...]
 #   no module    = full interactive install
 #   --dry-run    = print what would change, touch nothing
+#   --verbose/-v = list everything already in place and show package manager output
+#                  (normally counted / kept in ~/.local/state/dotfiles-install.log)
 #   --yes / -y   = non-interactive (optional components default to "no" unless
 #                  OPT_NVIDIA=y etc. are set in the environment)
 #   doctor       = check this machine against what the config expects
@@ -20,6 +22,7 @@ set +e
 
 DOTFILES_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DRY_RUN="${DRY_RUN:-0}"
+VERBOSE="${VERBOSE:-0}"
 ASSUME_YES="${ASSUME_YES:-0}"
 
 # Minimum versions the tracked config relies on (syntax/protocol features).
@@ -144,7 +147,38 @@ NC='\033[0m'
 
 info()    { echo -e "  ${BLUE}::${NC} $1"; }
 success() { echo -e "  ${GREEN} ✓${NC} $1"; }
-skip()    { echo -e "  ${DIM} ✓ $1${NC}"; }
+# Things already in place are counted, not listed (one line per module); --verbose lists them.
+QUIET_COUNT=0
+skip()    { if [[ "$VERBOSE" == "1" ]]; then echo -e "  ${DIM} ✓ $1${NC}"; else QUIET_COUNT=$((QUIET_COUNT + 1)); fi; }
+flush_quiet() {   # $1 = what the count is of
+    (( QUIET_COUNT > 0 )) && echo -e "  ${DIM} ✓ $QUIET_COUNT $1${NC}"
+    QUIET_COUNT=0
+}
+
+# Run a talkative command (pacman, yay, makepkg ...): what it prints goes to the
+# log, and one line on screen shows where it is. A failure prints the end of the
+# log. Password prompts still show - sudo asks on the terminal itself.
+# --verbose, or output that is not a terminal (CI), runs it plainly.
+INSTALL_LOG="${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles-install.log"
+quiet() {
+    if [[ "$VERBOSE" == "1" || ! -t 1 ]]; then "$@"; return; fi
+    mkdir -p "$(dirname "$INSTALL_LOG")"
+    echo "── $(date '+%F %T')  $*" >> "$INSTALL_LOG"
+    local status line width=$(( $(tput cols 2>/dev/null || echo 80) - 8 ))
+    "$@" 2>&1 | tee -a "$INSTALL_LOG" | {
+        while IFS= read -r line; do
+            line="${line//[$'\t\r']/ }"
+            printf '\r\033[K    \033[2m%s\033[0m' "${line:0:width}"
+        done
+        printf '\r\033[K'
+    }
+    status=${PIPESTATUS[0]}
+    if (( status != 0 )); then
+        echo -e "  ${DIM}   last lines (all of it: $INSTALL_LOG):${NC}"
+        tail -n 12 "$INSTALL_LOG" | sed 's/^/      /'
+    fi
+    return "$status"
+}
 warn()    { echo -e "  ${YELLOW} !${NC} $1"; }
 error()   { echo -e "  ${RED} ✗${NC} $1"; }
 
@@ -242,7 +276,7 @@ install_locked_aur() {
     done
     if (( ${#files[@]} )); then
         info "Installing ${#files[@]} cached package(s)..."
-        if sudo pacman -U --needed --noconfirm "${files[@]}"; then
+        if quiet sudo pacman -U --needed --noconfirm "${files[@]}"; then
             success "Cached AUR packages installed"
         else
             warn "Cached packages failed to install - building them from the AUR"
@@ -254,7 +288,7 @@ install_locked_aur() {
     if [[ -n "$fallback" ]] && command -v yay &>/dev/null; then
         local pkg
         for pkg in $fallback; do
-            yay -S --needed --noconfirm "$pkg" || warn "Failed to install $pkg"
+            quiet yay -S --needed --noconfirm "$pkg" || warn "Failed to install $pkg"
         done
     fi
 }
@@ -269,10 +303,10 @@ pkg_install() {
             # Ensure yay exists and is functional
             if ! command -v yay &>/dev/null || ! yay --version &>/dev/null; then
                 info "Installing yay..."
-                sudo pacman -S --needed --noconfirm base-devel curl
+                quiet sudo pacman -S --needed --noconfirm base-devel curl
                 local _yay_tmp="$(mktemp -d)"
-                git clone https://aur.archlinux.org/yay-bin.git "$_yay_tmp/yay-bin"
-                (cd "$_yay_tmp/yay-bin" && makepkg -si --noconfirm)
+                quiet git clone https://aur.archlinux.org/yay-bin.git "$_yay_tmp/yay-bin"
+                (cd "$_yay_tmp/yay-bin" && quiet makepkg -si --noconfirm)
                 rm -rf "$_yay_tmp"
                 success "yay installed"
             fi
@@ -303,11 +337,11 @@ pkg_install() {
             if [[ -n "$repo_pkgs" ]]; then
                 info "Installing repo packages..."
                 if command -v yay &>/dev/null && yay --version &>/dev/null; then
-                    yay -S --needed --noconfirm $repo_pkgs || failed="y"
+                    quiet yay -S --needed --noconfirm $repo_pkgs || failed="y"
                 elif command -v paru &>/dev/null; then
-                    paru -S --needed --noconfirm $repo_pkgs || failed="y"
+                    quiet paru -S --needed --noconfirm $repo_pkgs || failed="y"
                 else
-                    sudo pacman -S --needed --noconfirm $repo_pkgs || failed="y"
+                    quiet sudo pacman -S --needed --noconfirm $repo_pkgs || failed="y"
                 fi
 
                 if [[ "$failed" == "y" ]]; then
@@ -332,17 +366,17 @@ pkg_install() {
             fi
             ;;
         ubuntu)
-            sudo apt-get update -qq
-            sudo apt-get install -y $pkgs || failed="y"
+            quiet sudo apt-get update -qq
+            quiet sudo apt-get install -y $pkgs || failed="y"
             ;;
         fedora)
-            sudo dnf install -y $pkgs || failed="y"
+            quiet sudo dnf install -y $pkgs || failed="y"
             ;;
         opensuse)
-            sudo zypper install -y $pkgs || failed="y"
+            quiet sudo zypper install -y $pkgs || failed="y"
             ;;
         void)
-            sudo xbps-install -y $pkgs || failed="y"
+            quiet sudo xbps-install -y $pkgs || failed="y"
             ;;
         *)
             error "No package install method for distro: $DISTRO"
@@ -1393,7 +1427,7 @@ mod_update() {
     # for the follow-ups rather than finishing on stale code.
     if "${g[@]}" diff --name-only "$before" "$after" | grep -qx 'install.sh'; then
         info "install.sh itself changed - continuing with the new version"
-        exec bash "$DOTFILES_DIR/install.sh" ${ASSUME_YES:+--yes} "--followups=$before..$after"
+        exec bash "$DOTFILES_DIR/install.sh" ${ASSUME_YES:+--yes} $([[ "$VERBOSE" == 1 ]] && echo --verbose) "--followups=$before..$after"
     fi
     update_followups "$before" "$after"
 }
@@ -1449,9 +1483,12 @@ update_followups() {
 # Read-only. Exit 1 if anything the config depends on is missing/outdated.
 
 DOCTOR_FAILS=0
-d_ok()   { success "$1"; }
-d_bad()  { error "$1"; ((DOCTOR_FAILS++)); }
-d_warn() { warn "$1"; }
+D_SECTION=""
+d_sec()  { if [[ "$VERBOSE" == "1" ]]; then info "$1"; else D_SECTION="$1"; fi; }
+d_head() { [[ -n "$D_SECTION" ]] && info "$D_SECTION"; D_SECTION=""; }
+d_ok()   { if [[ "$VERBOSE" == "1" ]]; then success "$1"; else QUIET_COUNT=$((QUIET_COUNT + 1)); fi; }
+d_bad()  { d_head; error "$1"; ((DOCTOR_FAILS++)); }
+d_warn() { d_head; warn "$1"; }
 
 mod_doctor() {
     header "Doctor"
@@ -1466,13 +1503,13 @@ mod_doctor() {
     info "Components on:${on:- (none)}"
     echo -e "     ${DIM}off:${off:- (none)}  - change with ./install.sh (setup screen) or edit install.conf${NC}"
 
-    info "Binaries"
+    d_sec "Binaries"
     local bin
     for bin in Hyprland hyprctl foot fish ags gjs jq brightnessctl grim slurp wl-copy awww ffmpeg fc-list gsettings dunst rofi wlogout socat bluetoothctl; do
         if command -v "$bin" &>/dev/null; then d_ok "$bin"; else d_bad "$bin missing"; fi
     done
     if is_omen; then
-        info "HP Omen Max 16 (machine profile - all required)"
+        d_sec "HP Omen Max 16 (machine profile - all required)"
         command -v omen-rgb &>/dev/null && d_ok "omen-rgb" || d_bad "omen-rgb missing - run: ./install.sh omen"
         grep -qs 'SUBSYSTEM=="input"' /etc/udev/rules.d/70-omen-rgb.rules && d_ok "udev rule 70-omen-rgb (usb+hidraw+input)" || d_bad "udev rule missing or old: /etc/udev/rules.d/70-omen-rgb.rules - run: ./install.sh omen"
         cmp -s "$DOTFILES_DIR/system/etc/udev/rules.d/50-hp-keyboard-nosuspend.rules" /etc/udev/rules.d/50-hp-keyboard-nosuspend.rules && d_ok "udev rule 50-hp-keyboard-nosuspend" || d_bad "keyboard autosuspend rule missing or outdated (key drops) - run: ./install.sh omen"
@@ -1501,7 +1538,7 @@ mod_doctor() {
         fi
     done
 
-    info "Minimum versions"
+    d_sec "Minimum versions"
     local have
     if command -v Hyprland &>/dev/null; then
         have="$(Hyprland --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+(\.[0-9]+)?' | head -n1)"
@@ -1516,14 +1553,14 @@ mod_doctor() {
         foot --version 2>/dev/null | grep -q '+blur' && d_ok "foot built with +blur" || d_warn "foot built without blur - terminal blur won't render"
     fi
 
-    info "Fonts (fc-list)"
+    d_sec "Fonts (fc-list)"
     local font
     for font in "JetBrainsMono Nerd Font" "CaskaydiaCove Nerd Font Mono" "Noto Sans CJK JP" "Symbols Nerd Font"; do
         if fc-list 2>/dev/null | grep -qi "$font"; then d_ok "$font"; else d_bad "font missing: $font"; fi
     done
 
     if chosen themes; then
-    info "Themes / cursors / icons"
+    d_sec "Themes / cursors / icons"
     local d found
     for d in "themes/adw-gtk3-dark:GTK theme adw-gtk3-dark" "icons/Bibata-Modern-Ice:cursor Bibata-Modern-Ice"; do
         found=0
@@ -1536,7 +1573,7 @@ mod_doctor() {
         skip "themes component off - GTK falls back to Adwaita/default cursor"
     fi
 
-    info "Machine-specific files"
+    d_sec "Machine-specific files"
     local f
     for f in "$DOTFILES_DIR"/.config/hypr/custom/*.lua.example; do
         [[ -f "${f%.example}" ]] && d_ok "$(basename "${f%.example}")" || d_bad "$(basename "${f%.example}") missing - run: ./install.sh templates"
@@ -1553,7 +1590,7 @@ mod_doctor() {
         d_warn "no monitor lines yet - universal fallback in use; run gen-host-config.sh inside Hyprland"
     fi
 
-    info "Config parses"
+    d_sec "Config parses"
     [[ -f "$DOTFILES_DIR/.config/hypr/hyprland.lua" ]] && d_ok "hyprland.lua present (Lua config, the only format Hyprland 0.57 reads)" || d_bad "hyprland.lua missing - Hyprland has no config to read (broken clone?)"
     if [[ -f "$DOTFILES_DIR/.config/hypr/hyprland.conf" ]]; then
         d_bad "stale hyprland.conf beside hyprland.lua (not part of these dotfiles; ignored by Hyprland 0.57) - run: ./install.sh templates"
@@ -1574,7 +1611,7 @@ mod_doctor() {
         if foot --check-config &>/dev/null; then d_ok "foot --check-config"; else d_bad "foot --check-config failed: $(foot --check-config 2>&1 | head -n1)"; fi
     fi
 
-    info "Clone"
+    d_sec "Clone"
     if [[ -d "$DOTFILES_DIR/.git" ]] && command -v git &>/dev/null; then
         local up ahead behind dirty
         up="$(git -C "$DOTFILES_DIR" rev-parse --abbrev-ref '@{u}' 2>/dev/null)"
@@ -1598,17 +1635,19 @@ mod_doctor() {
         d_warn "not a git clone - no update path (git clone the repo instead of copying it)"
     fi
 
-    info "Symlinks"
+    d_sec "Symlinks"
     for d in hypr ags foot fish nvim themes; do
         if [[ -L "$HOME/.config/$d" && "$(readlink "$HOME/.config/$d")" == "$DOTFILES_DIR/.config/$d" ]]; then d_ok "~/.config/$d"; else d_bad "~/.config/$d not linked - run: ./install.sh symlinks"; fi
     done
 
-    info "AGS"
+    d_sec "AGS"
     [[ -d "$DOTFILES_DIR/.config/ags/node_modules" ]] && d_ok "node_modules present" || d_bad "ags/node_modules missing - run: ./install.sh ags"
     [[ -f "$DOTFILES_DIR/.config/nvim/lazy-lock.json" ]] && d_ok "nvim lazy-lock.json tracked" || d_warn "nvim lazy-lock.json missing"
     find -L "$DOTFILES_DIR/.config/ags/wallpapers" -maxdepth 1 -type f \( -iname '*.jpg' -o -iname '*.png' -o -iname '*.jpeg' -o -iname '*.webp' \) 2>/dev/null | grep -q . \
         && d_ok "wallpapers present" || d_warn "no wallpapers - run: ./install.sh wallpapers"
 
+    D_SECTION=""
+    flush_quiet "check(s) passed (--verbose lists them)"
     echo ""
     if [[ $DOCTOR_FAILS -eq 0 ]]; then
         success "Doctor: all checks passed"
@@ -1748,6 +1787,7 @@ run_module() {
         *)         error "Unknown module: $mod"; return 1 ;;
     esac
     local status=$?
+    flush_quiet "already in place"
     if [[ "$mod" == "doctor" ]]; then DOCTOR_STATUS=$status; return $status; fi
     if [[ $status -ne 0 ]]; then
         error "Module '$mod' failed (exit $status)"
@@ -1784,8 +1824,9 @@ for arg in "$@"; do
     case "$arg" in
         --dry-run)     DRY_RUN=1 ;;
         --yes|-y)      ASSUME_YES=1 ;;
+        --verbose|-v)  VERBOSE=1 ;;
         --followups=*) FOLLOWUPS="${arg#*=}" ;;   # internal: update re-execs into the pulled script
-        -h|--help)     sed -n '2,14p' "$0"; exit 0 ;;
+        -h|--help)     sed -n '2,16p' "$0"; exit 0 ;;
         --*)           echo "Unknown flag: $arg"; exit 2 ;;
         *)             ARGS+=("$arg") ;;
     esac
