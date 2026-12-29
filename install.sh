@@ -885,7 +885,8 @@ mod_safesearch() {
 # livewall: the live wallpaper renderer (C++/GLES). Its source and scenes are in
 # a private repo of their own, not in the dotfiles: looked for in $LIVEWALL_SRC
 # (default ~/projects/personal/livewall) and cloned there when this machine's
-# GitHub key is allowed to; without that the module is skipped.
+# GitHub key is allowed to; without that the built program is downloaded from the
+# livewall-v1 release (no source, no scenes).
 # Built out of the tree and installed to ~/.local, where wallpaperdaemon.sh and
 # AGS look for it. Not part of a full install: run ./install.sh livewall.
 mod_livewall() {
@@ -895,11 +896,26 @@ mod_livewall() {
     local repo="git@github.com:AngeloNicolson/livewall.git"
     if [[ ! -f "$src/CMakeLists.txt" ]]; then
         if [[ "$DRY_RUN" == "1" ]]; then
-            info "(dry-run) would clone $repo to $src"
+            info "(dry-run) would clone $repo to $src, or download the livewall-v1 release build"
             return 0
         fi
         if [[ -e "$src" ]] || ! GIT_SSH_COMMAND="ssh -o BatchMode=yes" git clone -q "$repo" "$src" 2>/dev/null; then
-            info "livewall is not public: its source is in a private repo this machine cannot read - skipped"
+            # The source is not public. Everyone else gets the built program from the
+            # livewall-v1 release (x86_64, Arch-current libraries), checked against the sum here.
+            local url="https://github.com/AngeloNicolson/Dotfiles/releases/download/livewall-v1/livewall-linux-x86_64.tar.gz"
+            local sum="e657a75b93cbbbfccd5e6be31dfeab496a8b2fa439066e5b2ee7f1cfebbc9196" tmp
+            if [[ "$(uname -m)" != "x86_64" ]]; then
+                warn "livewall: the released build is x86_64 only - skipped"
+                return 0
+            fi
+            tmp="$(mktemp)"
+            if curl -fsSL "$url" -o "$tmp" && echo "$sum  $tmp" | sha256sum -c --status; then
+                mkdir -p "$HOME/.local"
+                tar -C "$HOME/.local" -xzf "$tmp" && success "livewall installed to ~/.local/bin from the livewall-v1 release"
+            else
+                warn "livewall: could not download the livewall-v1 release, or it did not match its checksum - skipped"
+            fi
+            rm -f "$tmp"
             return 0
         fi
         success "livewall source cloned to $src"
