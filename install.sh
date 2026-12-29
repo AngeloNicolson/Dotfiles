@@ -755,17 +755,25 @@ mod_ags() {
         if [[ "$DRY_RUN" == "1" ]]; then
             info "(dry-run) would run npm install in .config/ags"
         else
-            (cd "$DOTFILES_DIR/.config/ags" && npm install --silent 2>&1)
-            success "Dependencies installed"
+            if (cd "$DOTFILES_DIR/.config/ags" && npm install --silent --no-package-lock 2>&1); then
+                success "Dependencies installed"
+            else
+                error "npm install failed in .config/ags (offline?) - the shell will not start until it works: ./install.sh ags"
+            fi
         fi
 
         # Apply gjs dbus compatibility patch if gjs >= 1.88
         local gjs_ver
         gjs_ver="$(gjs --version 2>/dev/null | grep -oP '[\d.]+')"
         local patch_file="$DOTFILES_DIR/.config/ags/gnim-dbus-fix.patch"
-        if [[ -f "$patch_file" ]] && [[ "$(printf '%s\n' "1.88" "$gjs_ver" | sort -V | head -1)" == "1.88" ]]; then
+        if [[ "$DRY_RUN" == "1" ]]; then
+            :
+        elif [[ ! -f "$DOTFILES_DIR/.config/ags/node_modules/gnim/dist/dbus.ts" ]]; then
+            # Without this check patch stops and asks "File to patch:".
+            warn "node_modules/gnim is missing - npm install did not finish; re-run: ./install.sh ags"
+        elif [[ -f "$patch_file" ]] && [[ "$(printf '%s\n' "1.88" "$gjs_ver" | sort -V | head -1)" == "1.88" ]]; then
             info "gjs $gjs_ver detected - applying dbus compatibility patch..."
-            (cd "$DOTFILES_DIR/.config/ags" && patch -Np1 --forward -i "$patch_file" 2>/dev/null) && success "gnim patch applied" || skip "gnim patch already applied"
+            (cd "$DOTFILES_DIR/.config/ags" && patch -Np1 --forward --batch -r - -i "$patch_file" >/dev/null 2>&1) && success "gnim patch applied" || skip "gnim patch already applied"
         fi
     fi
 
