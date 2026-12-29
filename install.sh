@@ -908,6 +908,15 @@ mod_livewall() {
         && cmake --build "$build" -j >/dev/null \
         && cmake --install "$build" >/dev/null; then
         success "livewall built and installed to ~/.local/bin (a running one keeps the old build until restarted)"
+        # The scenes kept in the repo (livewall/scenes): only those not here yet are copied, so
+        # a scene's own settings and anything changed by hand stay as they are.
+        local scene dest="${XDG_DATA_HOME:-$HOME/.local/share}/livewall" added=0
+        for scene in "$src"/scenes/*/; do
+            [[ -d "$scene" ]] || continue
+            [[ -e "$dest/$(basename "$scene")" ]] && continue
+            cp -a "$scene" "$dest/" && added=$((added + 1))
+        done
+        if (( added > 0 )); then success "livewall: $added scene(s) copied to $dest"; fi
     else
         error "livewall did not build - run: cmake -S $src -B $build && cmake --build $build"
     fi
