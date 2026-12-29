@@ -853,6 +853,26 @@ mod_ags() {
 
     run rm -f "/run/user/$(id -u)/ags.js"
     success "Compiled bundle cleared"
+    # Asked for by name: bring the running shell onto the new files now. (A full
+    # install does this once at its end, update in its follow-ups.)
+    [[ " ${EXPLICIT_MODULES[*]:-} " == *" ags "* ]] && restart_shell
+    return 0
+}
+
+# Restart the AGS shell so what was just installed shows (.local/bin/ags-restart),
+# or say how when that cannot be done from here.
+restart_shell() {
+    if ! command -v ags &>/dev/null; then
+        return 0
+    elif [[ -z "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]]; then
+        info "Not inside Hyprland - the shell starts with the new files at the next login"
+    elif [[ "$DRY_RUN" == "1" ]]; then
+        info "(dry-run) would restart the AGS shell (ags-restart)"
+    elif "$DOTFILES_DIR/.local/bin/ags-restart" >/dev/null 2>&1; then
+        success "AGS shell restarted on the new files"
+    else
+        warn "The AGS shell did not come back - run: ags-restart -f  (shows why)"
+    fi
 }
 
 # Fonts the Templar theme draws with, fetched into ~/.local/share/fonts when
@@ -1041,6 +1061,10 @@ mod_livewall() {
     if [[ "$DRY_RUN" == "1" ]]; then
         info "(dry-run) would build $src in $build and install to ~/.local"
         return 0
+    fi
+    # A build folder made from another place (the source used to live in the dotfiles) cannot be reused.
+    if [[ -f "$build/CMakeCache.txt" ]] && ! grep -qx "CMAKE_HOME_DIRECTORY:INTERNAL=$(realpath "$src")" "$build/CMakeCache.txt"; then
+        rm -rf "$build"
     fi
     if cmake -S "$src" -B "$build" -DCMAKE_INSTALL_PREFIX="$HOME/.local" >/dev/null \
         && cmake --build "$build" -j >/dev/null \
@@ -1941,6 +1965,8 @@ if [[ $# -eq 0 ]]; then
         run_module "$mod"
     done
 
+    echo ""
+    restart_shell
     print_summary
 else
     TOTAL_MODULES=$#
