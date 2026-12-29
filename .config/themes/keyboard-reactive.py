@@ -164,7 +164,7 @@ class Lights:
         except Exception as e:
             print(f"reactive: reload keyboard-lights.py: {e}", file=sys.stderr)
         try: name = open(CURRENT).read().strip()
-        except OSError: name = "mech"
+        except OSError: name = "templar"
         name = KL.keyboard_theme(name)
         try:
             self.frame, self.base, _, level = KL.build_frame(name)

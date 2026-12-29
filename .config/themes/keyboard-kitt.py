@@ -246,7 +246,7 @@ def main():
     theme = args.theme
     if not theme:
         try: theme = open(os.path.expanduser("~/.config/themes/.current")).read().strip()
-        except OSError: theme = "mech"
+        except OSError: theme = "templar"
         theme = KL.keyboard_theme(theme)
     try:
         tj = json.load(open(os.path.expanduser(f"~/.config/themes/{theme}.json")))

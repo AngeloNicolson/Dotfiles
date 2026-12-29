@@ -11,7 +11,7 @@
 # switch themes.
 
 THEME_DIR="$HOME/.config/themes"
-THEME_NAME="${1:-mech}"
+THEME_NAME="${1:-templar}"
 THEME_FILE="$THEME_DIR/$THEME_NAME.json"
 
 if [[ ! -f "$THEME_FILE" ]]; then

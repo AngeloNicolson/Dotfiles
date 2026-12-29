@@ -22,6 +22,15 @@ if ! awww query 2>/dev/null | grep -q 'image: '; then
     fi
 fi
 
+# A machine that has never chosen a wallpaper gets the Templar live scene, when
+# livewall and the scene are installed (./install.sh livewall).
+AWWW_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/awww"
+templar="${XDG_DATA_HOME:-$HOME/.local/share}/livewall/templar/preview.jpg"
+if [ ! -L "$AWWW_DIR/current-live.set" ] && [ ! -L "$AWWW_DIR/current.set" ] \
+    && command -v livewall >/dev/null && [ -f "$templar" ]; then
+    mkdir -p "$AWWW_DIR" && ln -sfn "$templar" "$AWWW_DIR/current-live.set"
+fi
+
 # A live scene was on when the session ended: put it back. livewall draws over
 # awww, so the still above stays as what shows if it is ever stopped.
 live="$(readlink "${XDG_CONFIG_HOME:-$HOME/.config}/awww/current-live.set" 2>/dev/null)"

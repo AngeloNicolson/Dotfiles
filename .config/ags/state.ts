@@ -129,7 +129,7 @@ const FRAME_DEFAULTS: FrameConfig = { thickness: 6, radius: 14, opacity: 0.92, r
 const SHIELD_DEFAULTS: ShieldConfig = { color: "reach" }
 
 const [barStyle, setBarStyleState] = createState<BarStyle>(
-  BAR_STYLES.includes(uiState.barStyle) ? uiState.barStyle : "shield"
+  BAR_STYLES.includes(uiState.barStyle) ? uiState.barStyle : "frame"
 )
 const [frameConfig, setFrameConfigState] = createState<FrameConfig>({
   ...FRAME_DEFAULTS, ...uiState.frame,

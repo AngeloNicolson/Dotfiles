@@ -1089,15 +1089,19 @@ mod_theme() {
 
     # The full theme (shell CSS, foot, GTK, Hyprland, Firefox) is applied by AGS
     # (ags/theme.ts). apply-theme.sh only does dunst + live-reload hooks.
+    # The theme this machine already chose is kept; Templar on one that has none.
+    local theme="templar" current
+    current="$(tr -d '[:space:]' < "$DOTFILES_DIR/.config/themes/.current" 2>/dev/null)"
+    [[ -n "$current" && -f "$DOTFILES_DIR/.config/themes/$current.json" ]] && theme="$current"
     if [[ -n "${WAYLAND_DISPLAY:-}" ]] && command -v ags &>/dev/null && ags request help &>/dev/null; then
-        run ags request theme mech && success "Applied via AGS: mech"
+        run ags request theme "$theme" && success "Applied via AGS: $theme"
     else
         info "AGS not running - theme is applied on its first start (themes/.current)"
     fi
     local theme_script="$DOTFILES_DIR/.config/themes/apply-theme.sh"
     if [[ -x "$theme_script" ]]; then
-        run bash "$theme_script" mech
-        success "dunst colours: mech"
+        run bash "$theme_script" "$theme"
+        success "dunst colours: $theme"
     else
         warn "Theme script not found or not executable"
     fi
@@ -1947,9 +1951,9 @@ if [[ $# -eq 0 ]]; then
     space_preflight || { info "Stopped - nothing installed. Free some space, then run ./install.sh again"; exit 1; }
 
     # omen (machine profile) runs before theme: the theme's first apply paints the keyboard.
-    CORE_MODULES=(packages symlinks scripts templates dirs wallpapers livewall services)
+    CORE_MODULES=(packages symlinks scripts templates dirs wallpapers fonts livewall services)
     is_omen && CORE_MODULES+=(omen)
-    CORE_MODULES+=(ags theme fonts shell hostconfig safesearch)
+    CORE_MODULES+=(ags theme shell hostconfig safesearch)
     OPTIONAL_MODULES=()
 
     chosen neovim  && OPTIONAL_MODULES+=(nvim)

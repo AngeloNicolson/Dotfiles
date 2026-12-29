@@ -1895,13 +1895,14 @@ function generateCSS(c: ThemeColors, look?: ThemeLook): string {
   return defineColors(c) + "\n" + glassColors(c, look) + "\n" + applyShape(STATIC_CSS, look)
 }
 
-// Get current theme name from file, default to mech
+// Get current theme name from file; Templar on a machine that has not chosen one
+const DEFAULT_THEME = "templar"
 function getCurrentThemeName(): string {
   try {
     const current = readFile(`${THEME_DIR}/.current`)
-    return current?.trim() || "mech"
+    return current?.trim() || DEFAULT_THEME
   } catch {
-    return "mech"
+    return DEFAULT_THEME
   }
 }
 
