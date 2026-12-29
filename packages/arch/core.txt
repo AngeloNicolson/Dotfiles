@@ -89,3 +89,10 @@ grim
 slurp
 swappy
 jq
+
+# ink, the pen drawing pane for notes (:InkPane in nvim; `./install.sh ink`):
+# what the program runs on. Built with cmake (above) where the source is.
+sdl3
+cairo
+librsvg
+gdk-pixbuf2

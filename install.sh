@@ -15,6 +15,7 @@
 #          safesearch - asks "Are you Christian?"; on Y blocks porn sites and forces
 #                       safe search (system/safe-search.sh, sudo)
 #          livewall - install the live wallpaper renderer and its scenes (part of a full install and of update)
+#          ink - install the pen drawing pane for notes (part of a full install and of update)
 #          omen (alias: keyboard-rgb) - HP Omen Max 16 machine profile
 #          (The tablet component only installs packages; no module of its own.)
 
@@ -1084,6 +1085,66 @@ mod_livewall() {
     fi
 }
 
+# ink: the pen drawing app and Neovim side pane for notes (C++/SDL3/cairo). Like
+# livewall its source is in a private repo of its own: looked for in $INK_SRC
+# (default ~/projects/personal/ink) and cloned there when this machine's GitHub
+# key is allowed to; without that the built program comes from the ink-v1 release.
+# Installed to ~/.local/bin, where nvim (config/ink.lua) looks for it.
+mod_ink() {
+    header "ink"
+
+    local src="${INK_SRC:-$HOME/projects/personal/ink}" build="${XDG_CACHE_HOME:-$HOME/.cache}/ink-build"
+    local repo="git@github.com:AngeloNicolson/ink.git"
+    if [[ ! -f "$src/CMakeLists.txt" ]]; then
+        if [[ "$DRY_RUN" == "1" ]]; then
+            info "(dry-run) would clone $repo to $src, or download the ink-v1 release build"
+            return 0
+        fi
+        if [[ -e "$src" ]] || ! GIT_SSH_COMMAND="ssh -o BatchMode=yes" git clone -q "$repo" "$src" 2>/dev/null; then
+            local url="https://github.com/AngeloNicolson/Dotfiles/releases/download/ink-v1/ink-linux-x86_64.tar.gz"
+            local sum="854a2e67c2472cbc320aa18fb778f25d1f073a10a63aa96084aebff96533d9a0" tmp
+            if [[ "$(uname -m)" != "x86_64" ]]; then
+                warn "ink: the released build is x86_64 only - skipped"
+                return 0
+            fi
+            tmp="$(mktemp)"
+            if curl -fsSL "$url" -o "$tmp" && echo "$sum  $tmp" | sha256sum -c --status; then
+                mkdir -p "$HOME/.local"
+                tar -C "$HOME/.local" -xzf "$tmp" && success "ink installed to ~/.local/bin from the ink-v1 release"
+                "$HOME/.local/bin/ink" --help &>/dev/null || warn "ink does not start - its libraries may be missing (sdl3, cairo, librsvg, gdk-pixbuf2): ./install.sh packages"
+            else
+                warn "ink: could not download the ink-v1 release, or it did not match its checksum - skipped"
+            fi
+            rm -f "$tmp"
+            return 0
+        fi
+        success "ink source cloned to $src"
+    elif [[ -d "$src/.git" && "$DRY_RUN" != "1" ]]; then
+        GIT_SSH_COMMAND="ssh -o BatchMode=yes" git -C "$src" pull -q --ff-only 2>/dev/null || true
+    fi
+    local tool
+    for tool in cmake pkg-config; do
+        if ! command -v "$tool" &>/dev/null; then
+            warn "$tool not found - install it (cmake, pkgconf, sdl3, cairo, librsvg, gdk-pixbuf2), then re-run: ./install.sh ink"
+            return 0
+        fi
+    done
+    if [[ "$DRY_RUN" == "1" ]]; then
+        info "(dry-run) would build $src in $build and install to ~/.local"
+        return 0
+    fi
+    if [[ -f "$build/CMakeCache.txt" ]] && ! grep -qx "CMAKE_HOME_DIRECTORY:INTERNAL=$(realpath "$src")" "$build/CMakeCache.txt"; then
+        rm -rf "$build"
+    fi
+    if cmake -S "$src" -B "$build" -DCMAKE_INSTALL_PREFIX="$HOME/.local" >/dev/null \
+        && cmake --build "$build" -j >/dev/null \
+        && cmake --install "$build" >/dev/null; then
+        success "ink built and installed to ~/.local/bin"
+    else
+        error "ink did not build - run: cmake -S $src -B $build && cmake --build $build"
+    fi
+}
+
 mod_theme() {
     header "Theme"
 
@@ -1542,6 +1603,7 @@ update_followups() {
     chosen neovim && touched '^\.config/nvim/lazy-lock\.json$'   && mods+=(nvim)
     chosen firefox && touched '^\.mozilla/'                      && mods+=(firefox)
     if touched '^install\.sh$' || [[ ! -x "$HOME/.local/bin/livewall" ]]; then mods+=(livewall); fi
+    if touched '^install\.sh$' || [[ ! -x "$HOME/.local/bin/ink" ]]; then mods+=(ink); fi
     mods+=(doctor)
 
     info "Changed: $(wc -l <<<"$changed") file(s) → modules: ${mods[*]}"
@@ -1868,6 +1930,7 @@ run_module() {
         ags)       mod_ags ;;
         theme)     mod_theme ;;
         livewall)  mod_livewall ;;
+        ink)       mod_ink ;;
         fonts)     mod_fonts ;;
         safesearch) mod_safesearch ;;
         firefox)   mod_firefox ;;
@@ -1951,7 +2014,7 @@ if [[ $# -eq 0 ]]; then
     space_preflight || { info "Stopped - nothing installed. Free some space, then run ./install.sh again"; exit 1; }
 
     # omen (machine profile) runs before theme: the theme's first apply paints the keyboard.
-    CORE_MODULES=(packages symlinks scripts templates dirs wallpapers fonts livewall services)
+    CORE_MODULES=(packages symlinks scripts templates dirs wallpapers fonts livewall ink services)
     is_omen && CORE_MODULES+=(omen)
     CORE_MODULES+=(ags theme shell hostconfig safesearch)
     OPTIONAL_MODULES=()
