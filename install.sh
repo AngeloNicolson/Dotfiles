@@ -882,11 +882,32 @@ mod_safesearch() {
     fi
 }
 
+# The scenes livewall plays, from the livewall-v1 release (143 MB): only those not
+# here yet are unpacked, so a scene's own settings and anything changed by hand stay.
+livewall_release_scenes() {
+    local url="https://github.com/AngeloNicolson/Dotfiles/releases/download/livewall-v1/livewall-scenes.tar.gz"
+    local sum="4147685e406f0ac13b3d71baca83523f7f57f517c9915e44d5a40d8e2401cd91"
+    local dest="${XDG_DATA_HOME:-$HOME/.local/share}/livewall" tmp dir scene added=0
+    tmp="$(mktemp)"; dir="$(mktemp -d)"
+    info "Downloading the livewall scenes (143 MB)..."
+    if curl -fsSL "$url" -o "$tmp" && echo "$sum  $tmp" | sha256sum -c --status && tar -C "$dir" -xzf "$tmp"; then
+        mkdir -p "$dest"
+        for scene in "$dir"/*/; do
+            [[ -e "$dest/$(basename "$scene")" ]] && continue
+            cp -a "${scene%/}" "$dest/" && added=$((added + 1))
+        done
+        success "livewall: $added scene(s) added to $dest"
+    else
+        warn "livewall: could not download the scenes, or they did not match their checksum"
+    fi
+    rm -rf "$tmp" "$dir"
+}
+
 # livewall: the live wallpaper renderer (C++/GLES). Its source and scenes are in
 # a private repo of their own, not in the dotfiles: looked for in $LIVEWALL_SRC
 # (default ~/projects/personal/livewall) and cloned there when this machine's
 # GitHub key is allowed to; without that the built program is downloaded from the
-# livewall-v1 release (no source, no scenes).
+# livewall-v1 release, and the scenes with it (no source).
 # Built out of the tree and installed to ~/.local, where wallpaperdaemon.sh and
 # AGS look for it. Not part of a full install: run ./install.sh livewall.
 mod_livewall() {
@@ -912,6 +933,7 @@ mod_livewall() {
             if curl -fsSL "$url" -o "$tmp" && echo "$sum  $tmp" | sha256sum -c --status; then
                 mkdir -p "$HOME/.local"
                 tar -C "$HOME/.local" -xzf "$tmp" && success "livewall installed to ~/.local/bin from the livewall-v1 release"
+                livewall_release_scenes
             else
                 warn "livewall: could not download the livewall-v1 release, or it did not match its checksum - skipped"
             fi

@@ -95,7 +95,7 @@ no lock before sleep); `hypridle` only starts if installed.
 | `ags` | Runs `npm install`, clears compiled bundle |
 | `theme` | Applies the default theme (mech) via `ags request theme` when AGS is running, plus dunst via `apply-theme.sh` |
 | `fonts` | Downloads the fonts the Templar theme draws with into `~/.local/share/fonts` when missing: UnifrakturMaguntia and UnifrakturCook (blackletter, Open Font Licence) and Anurati (the wallpaper clock's day name; free for personal use only). None is kept in this repo |
-| `livewall` | Builds the live wallpaper renderer (C++/GLES; needs cmake, wayland-protocols, libpng) and installs it and its scenes to `~/.local`. The source is in a private repo, not here: it is looked for in `~/projects/personal/livewall` (or `$LIVEWALL_SRC`) and cloned there if this machine may; otherwise the built program is downloaded from the `livewall-v1` release (x86_64, no source, no scenes). Not part of a full install: run `./install.sh livewall` |
+| `livewall` | Builds the live wallpaper renderer (C++/GLES; needs cmake, wayland-protocols, libpng) and installs it and its scenes to `~/.local`. The source is in a private repo, not here: it is looked for in `~/projects/personal/livewall` (or `$LIVEWALL_SRC`) and cloned there if this machine may; otherwise the built program and its scenes are downloaded from the `livewall-v1` release (x86_64, no source). Not part of a full install: run `./install.sh livewall` |
 | `wallpapers` | Downloads wallpapers from the `wallpapers-v1` GitHub release (skips existing); generates a default if none |
 | `nvim` | `Lazy! restore` - installs the exact plugin versions in `lazy-lock.json` |
 | `tmux` | Clones tpm and installs tmux plugins |
