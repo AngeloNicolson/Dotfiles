@@ -1129,7 +1129,7 @@ function TilingTab() {
 const RAIN_FILE = (GLib.getenv("XDG_STATE_HOME") || HOME + "/.local/state") + "/livewall/settings"
 const RAIN_KNOBS = [
   { key: "rain-speed", label: "Rainfall", hint: "How fast drops gather and run", min: 0.05, max: 1, def: 0.35 },
-  { key: "drop-size", label: "Drop size", hint: "", min: 0.2, max: 1.5, def: 0.6 },
+  { key: "drop-size", label: "Drop size", hint: "", min: 0.2, max: 1.5, def: 0.47 },
   { key: "soften", label: "Glass blur", hint: "How far out of focus the wet glass is", min: 0, max: 8, def: 2 },
   { key: "dim", label: "Glass brightness", hint: "", min: 0.3, max: 1, def: 0.85 },
   { key: "shade", label: "Drop shading", hint: "Light and shadow on each drop", min: 0, max: 2, def: 0.6 },

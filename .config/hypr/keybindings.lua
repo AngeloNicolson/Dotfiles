@@ -41,6 +41,9 @@ bind(mainMod, "C", dsp.exec_cmd("~/.config/hypr/scripts/open_special_term.sh can
 bind(mainMod, "N", dsp.exec_cmd("~/.config/hypr/scripts/open_special_term.sh notes Notes ~/.config/hypr/scripts/notes.sh"))
 bind(mainMod, "S", dsp.workspace.toggle_special())
 bind(mainMod, "V", dsp.exec_cmd("ags request verse"))  -- verse of the day screen (only if the installer was answered Y)
+-- Peek at the wallpaper: windows go transparent while SUPER+Z is held (peek.lua)
+bind(mainMod, "Z", require("peek").show)
+bind(mainMod, "Z", require("peek").hide, { release = true })
 
 -- ── Move & Send (SUPER + SHIFT + HJKL / 1-7) ───────────────────────────────
 

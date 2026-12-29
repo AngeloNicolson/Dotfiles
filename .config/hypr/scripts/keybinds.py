@@ -136,6 +136,7 @@ def describe(action: str, loop: str | None) -> str:
         ("window.drag()", "Move window"), ("window.resize()", "Resize window"),
         ("window.resize({", "Resize window"), ("toggle_floating", "Toggle floating (centred)"),
         ("cycle_blur", "Cycle blur (light / default / heavy)"), ("cycle_next()", "Cycle windows"),
+        ('require("peek")', "Peek at the wallpaper (hold: windows go transparent)"),
         ('submap("browser")', "Browser profile chord"), ('submap("reset")', "Leave chord"),
     ]
     for needle, text in table:
@@ -233,6 +234,8 @@ def hypr_binds():
             m = re.match(r'bind\((.+?),\s*("([^"]*)"|tostring\(ws\)|key),\s*(.*)$', line)
             if not m or line.startswith("local function"):
                 continue
+            if "release = true" in line:
+                continue  # the letting-go half of a hold bind; its press half is listed
             mods, key, action = m.group(1), m.group(3), m.group(4)
             if action.rstrip().endswith("function()") and idx + 1 < len(lines):
                 action += " " + lines[idx + 1].strip()  # body of an inline function bind
