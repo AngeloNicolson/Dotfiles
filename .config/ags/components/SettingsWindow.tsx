@@ -10,7 +10,7 @@
 //   Bluetooth  the Bluetooth manager (embedded)
 //   Storage    mounted filesystems with usage bars; click one for what can be freed (syscheck)
 //   Configs    open config files in nvim
-//   Tutorials  the guides in ags/tutorials, opened read-only in nvim
+//   Tutorials  the guides in ags/tutorials, read here (Tutorials.tsx)
 //
 // Open: SUPER+comma, `ags request toggle-settings`, or the ⚙ button on SET.
 //
@@ -51,6 +51,7 @@ import { DisplayLayout } from "./DisplayLayout"
 import { ColourSettings } from "./DisplayEQ"
 import { BluetoothManager } from "./BluetoothWindow"
 import BarStudioPage from "./BarStudio"
+import { TutorialsPage } from "./Tutorials"
 import { getHwSpeakers, sinkDesc, selectSink, getActiveSinkId } from "./AudioEQ"
 import { listThemes, currentTheme, switchTheme } from "./ThemeSelector"
 
@@ -1616,46 +1617,6 @@ function ConfigsPage() {
     }
   })
   return { widget: (<box vertical name="st-page">{glassCard("CONFIG FILES", list)}</box>) as Gtk.Widget, start: rebuild, stop: () => {} }
-}
-
-// ── Tutorials ────────────────────────────────────────────────────────────────
-// The guides in ags/tutorials/*.md, in file-name order. A guide's first line is
-// its title (# Title) and its second says what it is about; a click opens it in
-// nvim, read-only. A new .md file there is a new row here.
-const TUTORIAL_DIR = `${HOME}/.config/ags/tutorials`
-
-function TutorialsPage() {
-  const list = (<box vertical />) as Gtk.Box
-  const rebuild = rebuilder(list, () => {
-    let names: string[] = []
-    try {
-      const dir = GLib.Dir.open(TUTORIAL_DIR, 0)
-      for (let n = dir.read_name(); n !== null; n = dir.read_name()) if (n.endsWith(".md")) names.push(n)
-      dir.close()
-    } catch {}
-    names.sort()
-    if (!names.length) list.add(<label name="st-net-meta" label="No tutorials found in ~/.config/ags/tutorials" xalign={0} /> as Gtk.Widget)
-    for (const name of names) {
-      const path = `${TUTORIAL_DIR}/${name}`
-      let title = name.replace(/^\d+-/, "").replace(/\.md$/, ""), about = ""
-      try {
-        const [, bytes] = GLib.file_get_contents(path)
-        const lines = new TextDecoder().decode(bytes).split("\n")
-        if (lines[0]?.startsWith("# ")) title = lines[0].slice(2).trim()
-        about = (lines[1] ?? "").trim()
-      } catch {}
-      list.add(
-        <button name="st-row-btn" tooltipText="Open in nvim (read-only)"
-          onClicked={() => { GLib.spawn_async(null, ["foot", "-e", "nvim", "-R", path], null, GLib.SpawnFlags.SEARCH_PATH, null); setSettingsVisible(false) }}>
-          <box>
-            <label name="st-row-icon" label={"\u{f00ba}"} />
-            <label label={title} xalign={0} />
-            <label name="st-net-meta" label={about} xalign={1} hexpand ellipsize={3} />
-          </box>
-        </button> as Gtk.Widget)
-    }
-  })
-  return { widget: (<box vertical name="st-page">{glassCard("TUTORIALS", list)}</box>) as Gtk.Widget, start: rebuild, stop: () => {} }
 }
 
 // Herald (notifications): the look of the cards (follow the colour theme, or one look

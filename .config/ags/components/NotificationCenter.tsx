@@ -15,6 +15,7 @@
 // Mouse: scroll moves, click a side card to go to it, click the middle card to
 // show it again, click empty space to close.
 import app from "ags/gtk3/app"
+import { scrollStep } from "../scrollStep"
 import { Astal } from "ags/gtk3"
 import GLib from "gi://GLib"
 import Gdk from "gi://Gdk?version=3.0"
@@ -140,10 +141,7 @@ function NotificationCenter() {
   })
 
   canvas.connect("scroll-event", (_w: any, ev: any) => {
-    const [, dx, dy] = ev.get_scroll_deltas()
-    const dir = ev.get_scroll_direction()[1]
-    const step = dir === Gdk.ScrollDirection.UP || dir === Gdk.ScrollDirection.LEFT ? -1
-      : dir === Gdk.ScrollDirection.DOWN || dir === Gdk.ScrollDirection.RIGHT ? 1 : Math.sign(dy || dx)
+    const step = Math.sign(scrollStep(ev))
     if (step) setSel(sel + step)
     return true
   })

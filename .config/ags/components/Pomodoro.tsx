@@ -1,4 +1,5 @@
 import { createState } from "ags"
+import { scrollStep } from "../scrollStep"
 import { execAsync } from "ags/process"
 import Gdk from "gi://Gdk?version=3.0"
 import GLib from "gi://GLib"
@@ -769,11 +770,11 @@ export default function Pomodoro() {
               return true
             })
             eb.connect("scroll-event", (_w: any, event: any) => {
-              const dir = event.get_scroll_direction()[1]
+              const dir = scrollStep(event)
               const cur = volume.get()
               let v = cur
-              if (dir === Gdk.ScrollDirection.UP) v = cur + 0.05
-              else if (dir === Gdk.ScrollDirection.DOWN) v = cur - 0.05
+              if (dir < 0) v = cur + 0.05
+              else if (dir > 0) v = cur - 0.05
               v = Math.max(0, Math.min(1, v))
               setVolume(v)
               setMpvVolume(v)

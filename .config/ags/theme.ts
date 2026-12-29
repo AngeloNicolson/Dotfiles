@@ -536,6 +536,18 @@ const STATIC_CSS = `
     #deq-value { font-size: 15px; color: alpha(@fg_bright, 0.75); min-width: 80px; margin-left: 14px; }
     #st-subtabs #st-pill { margin-right: 8px; background: @glass_card; }
     #st-subtabs #st-pill.active { background: @highlight; }
+    /* Settings → Tutorials (Tutorials.tsx): a guide laid out in the window's cards */
+    #st-tut-lead { font-size: 15px; color: alpha(@fg, 0.7); margin: 0 2px 16px 2px; }
+    #st-tut-text { font-size: 15px; color: @fg; margin: 5px 0; }
+    #st-tut-table { margin: 4px 0 8px 0; }
+    #st-tut-row { padding: 8px 0; border-bottom: 1px solid @glass_divider; }
+    #st-tut-row:last-child { border-bottom: none; }
+    #st-tut-cap { font-family: monospace; font-size: 14px; color: @fg_bright; background: alpha(@fg_bright, 0.07); border: 1px solid alpha(@fg_bright, 0.45); padding: 1px 8px; margin-right: 6px; }
+    #st-tut-plain { font-size: 14px; color: alpha(@fg, 0.65); margin-right: 6px; }
+    #st-tut-desc { font-size: 15px; color: @fg; margin-left: 20px; }
+    #st-tut-code { font-family: monospace; font-size: 14px; color: @fg_bright; background: alpha(@fg_bright, 0.05); border-left: 2px solid @st_accent; padding: 10px 14px; margin: 6px 0 10px 0; }
+    #st-tut-bullet { font-size: 15px; color: @st_accent; min-width: 22px; margin: 5px 10px 0 0; }
+    .st-tutorials #st-card { margin-bottom: 14px; }
     /* status + Reset/Apply: its own slim glass bar, readable over the desktop */
     #st-sub-actions {
       background: @glass_card;
@@ -1629,9 +1641,12 @@ const STATIC_CSS = `
     }
 
     /* ============ PERIODIC TABLE (PeriodicTable.tsx) ============ */
+    /* the table is small type on thin lines: it sits on a solid panel over a
+       well-dimmed screen, so it reads whatever the wallpaper is */
+    #pt-overlay { background: alpha(@bg_dark, 0.6); }
     #pt-window {
-      background: @glass_panel;
-      border: 2px solid @glass_border;
+      background: mix(@bg_dark, @fg_bright, 0.045);
+      border: 1px solid alpha(@fg_bright, 0.3);
       border-radius: 16px /*@panel-radius*/;
       padding: 16px 20px 18px 14px;
     }
@@ -1676,6 +1691,7 @@ const STATIC_CSS = `
       min-height: 16px;
     }
     #pt-cell, #pt-fslot {
+      background-color: mix(@bg_dark, @fg_bright, 0.09);
       border: 1px solid alpha(@fg_dim, 0.3);
       border-radius: 2px;
       min-width: 56px;
@@ -1877,7 +1893,9 @@ function glassColors(c: ThemeColors, look?: ThemeLook): string {
   return [
     `@define-color highlight ${colorRef(c, look?.highlight ?? "accent")};`,
     `@define-color highlight_fg ${colorRef(c, look?.highlightFg ?? "bg_dark")};`,
-    `@define-color st_accent ${look?.stain === "grey" ? "@red" : "@highlight"};`,
+    // grey glass (Templar): the red of the rail's crusader cross (railArt.ts: hsv 356, 0.92, lit 0.9),
+    // not the palette's pinker @red, so Settings and the rail are the one red
+    `@define-color st_accent ${look?.stain === "grey" ? "#e61220" : "@highlight"};`,
     `@define-color st_accent_fg ${look?.stain === "grey" ? "@fg_bright" : "@highlight_fg"};`,
     `@define-color st_frame mix(@bg_dark, @fg_bright, 0.04);`,
     `@define-color st_panel mix(@bg_dark, @fg_bright, 0.075);`,

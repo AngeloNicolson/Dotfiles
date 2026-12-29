@@ -1,4 +1,5 @@
 import Gtk from "gi://Gtk?version=3.0"
+import { scrollStep } from "../scrollStep"
 import Gdk from "gi://Gdk"
 import GdkPixbuf from "gi://GdkPixbuf"
 import { Astal } from "ags/gtk3"
@@ -1163,11 +1164,11 @@ export default function Planner() {
       self.connect("scroll-event", (_w: any, ev: any) => {
         const [, , state] = ev.get_state()
         if (!(state & Gdk.ModifierType.CONTROL_MASK)) return false
-        const dir = ev.get_scroll_direction()[1]
+        const dir = scrollStep(ev)
         const cur = rowH.get()
-        if (dir === Gdk.ScrollDirection.UP) {
+        if (dir < 0) {
           setRowH(Math.min(MAX_ROW_H, cur + px(8)))
-        } else if (dir === Gdk.ScrollDirection.DOWN) {
+        } else if (dir > 0) {
           setRowH(Math.max(MIN_ROW_H, cur - px(8)))
         }
         return true

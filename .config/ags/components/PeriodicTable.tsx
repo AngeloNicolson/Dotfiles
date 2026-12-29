@@ -9,11 +9,11 @@
 
 import Gtk from "gi://Gtk?version=3.0"
 
-type Category =
+export type Category =
   | "alkali" | "alkaline" | "transition" | "post" | "metalloid" | "nonmetal"
   | "halogen" | "noble" | "lanthanide" | "actinide" | "unknown"
 
-const CATEGORY_LABEL: Record<Category, string> = {
+export const CATEGORY_LABEL: Record<Category, string> = {
   alkali: "Alkali metal",
   alkaline: "Alkaline earth metal",
   transition: "Transition metal",
@@ -65,7 +65,30 @@ const CAPACITY: Record<string, number> = { s: 2, p: 6, d: 10, f: 14 }
 const SUPER = "⁰¹²³⁴⁵⁶⁷⁸⁹"
 const sup = (s: string) => s.replace(/([spdf])(\d+)/g, (_, l, n: string) => l + [...n].map((d) => SUPER[+d]).join(""))
 
-function electronConfig(z: number): string {
+// How many electrons sit in each shell (n = 1, 2, ...), inner first: the
+// Madelung filling, with the irregular ground states put right.
+export function shellsOf(z: number): number[] {
+  const occ: Record<string, number> = {}
+  const fill = (upTo: number) => {
+    let left = upTo
+    for (const sub of MADELUNG) {
+      if (left <= 0) break
+      const n = Math.min(left, CAPACITY[sub[1]])
+      occ[sub] = n
+      left -= n
+    }
+  }
+  if (CONFIG_EXCEPTIONS[z]) {
+    const coreIdx = NOBLE.findLastIndex((n) => n < z)
+    fill(coreIdx >= 0 ? NOBLE[coreIdx] : 0)
+    for (const part of CONFIG_EXCEPTIONS[z].split(" ")) occ[part.slice(0, 2)] = Number(part.slice(2))
+  } else fill(z)
+  const shells: number[] = []
+  for (const [sub, n] of Object.entries(occ)) shells[Number(sub[0]) - 1] = (shells[Number(sub[0]) - 1] ?? 0) + n
+  return shells
+}
+
+export function electronConfig(z: number): string {
   const coreIdx = NOBLE.findLastIndex((n) => n < z)
   const core = coreIdx >= 0 ? `[${NOBLE_SYM[coreIdx]}] ` : ""
   if (CONFIG_EXCEPTIONS[z]) return core + sup(CONFIG_EXCEPTIONS[z])
@@ -84,7 +107,7 @@ function electronConfig(z: number): string {
   return core + sup(valence.map(([s, n]) => s + n).join(" "))
 }
 
-interface Element {
+export interface Element {
   z: number
   symbol: string
   name: string
@@ -123,13 +146,57 @@ function categoryOf(z: number, p: ReturnType<typeof place>): Category {
   return "transition"
 }
 
-const ELEMENTS: Element[] = DATA.map(([symbol, name, mass], idx) => {
+export const ELEMENTS: Element[] = DATA.map(([symbol, name, mass], idx) => {
   const z = idx + 1
   const p = place(z)
   return { z, symbol, name, mass, category: categoryOf(z, p), ...p }
 })
 
-function phase(z: number): string {
+// Vim motions over the table, for both looks. Given the element in hand and a
+// key, the element to go to (null = not a motion):
+//   h j k l / arrows  one pane left, down, up, right, over the gaps (H → He,
+//                     Y down into the crypt at La)
+//   w b               next / previous by atomic number
+//   0 ^ $             first / last of the row
+//   gg G              hydrogen / oganesson
+//   a count first (5l) repeats the motion
+const at = (col: number, row: number) => ELEMENTS.find((e) => e.col === col && e.row === row)
+function step(el: Element, dx: number, dy: number): Element {
+  let col = el.col + dx, row = el.row + dy
+  while (col >= 1 && col <= 18 && row >= 1 && row <= 10) {
+    const hit = at(col, row)
+    if (hit) return hit
+    col += dx; row += dy
+  }
+  return el
+}
+export function makeMotions() {
+  let count = "", g = false
+  return (key: string, el: Element): Element | null => {
+    if (/^[0-9]$/.test(key) && (count || key !== "0")) { count += key; return el }
+    const n = Math.min(118, Number(count) || 1)
+    count = ""
+    const wasG = g
+    g = false
+    const rowOf = () => ELEMENTS.filter((e) => e.row === el.row).sort((a, b) => a.col - b.col)
+    const times = (f: (e: Element) => Element) => { let e = el; for (let i = 0; i < n; i++) e = f(e); return e }
+    switch (key) {
+      case "h": case "Left": return times((e) => step(e, -1, 0))
+      case "l": case "Right": return times((e) => step(e, 1, 0))
+      case "j": case "Down": return times((e) => step(e, 0, 1))
+      case "k": case "Up": return times((e) => step(e, 0, -1))
+      case "w": return ELEMENTS[Math.min(117, el.z - 1 + n)]
+      case "b": return ELEMENTS[Math.max(0, el.z - 1 - n)]
+      case "0": case "asciicircum": case "Home": return rowOf()[0]
+      case "dollar": case "End": return rowOf().at(-1)!
+      case "G": return ELEMENTS[117]
+      case "g": if (wasG) return ELEMENTS[0]; g = true; return el
+    }
+    return null
+  }
+}
+
+export function phase(z: number): string {
   if (z >= 100) return "UNKNOWN"
   return GASES.has(z) ? "GAS" : LIQUIDS.has(z) ? "LIQUID" : "SOLID"
 }
@@ -137,10 +204,11 @@ function phase(z: number): string {
 const label = (name: string, text = "", xalign = 0.5) =>
   (<label name={name} label={text} xalign={xalign} />) as Gtk.Label
 
-export default function PeriodicTable() {
+export default function PeriodicTable({ nav }: { nav?: { key?: (key: string) => boolean } } = {}) {
   const cells: { el: Element, widget: Gtk.Widget }[] = []
   let active: Gtk.Widget | null = null
   let tileCategory: Category | null = null
+  let chosen = ELEMENTS[0]
 
   // ── Detail panel (sits in the gap above the d-block) ──
   const tileNumber = label("pt-tile-num", "", 0)
@@ -184,6 +252,7 @@ export default function PeriodicTable() {
     }
     tileCategory = el.category
 
+    chosen = el
     tileNumber.label = String(el.z)
     tileSymbol.label = el.symbol
     tileMass.label = el.mass
@@ -247,6 +316,13 @@ export default function PeriodicTable() {
   grid.attach(detail, 3, 1, 10, 3)
 
   select(ELEMENTS[0], cells[0].widget)
+  const motion = makeMotions()
+  if (nav) nav.key = (key) => {
+    const to = motion(key, chosen)
+    if (!to) return false
+    select(to, cells[to.z - 1].widget)
+    return true
+  }
 
   return (
     <box name="periodic-table" vertical>

@@ -1,4 +1,5 @@
 import Gtk from "gi://Gtk?version=3.0"
+import { scrollStep } from "../scrollStep"
 import Gdk from "gi://Gdk?version=3.0"
 import GLib from "gi://GLib"
 import cairo from "cairo"
@@ -1200,14 +1201,7 @@ export default function GalaxyOverlay() {
 
   // Scroll zooms the camera; Shift+scroll moves time (Ctrl for bigger steps).
   canvas.connect("scroll-event", (_w, event) => {
-    let step = 0
-    const [, dir] = event.get_scroll_direction()
-    if (dir === Gdk.ScrollDirection.UP) step = -1
-    else if (dir === Gdk.ScrollDirection.DOWN) step = 1
-    else if (dir === Gdk.ScrollDirection.SMOOTH) {
-      const [, dx, dy] = event.get_scroll_deltas()
-      step = dy || dx
-    }
+    const step = scrollStep(event)
     if (!step) return true
     const state = event.get_state()[1]
     const shift = (state & Gdk.ModifierType.SHIFT_MASK) !== 0
