@@ -36,7 +36,7 @@ import { rgbaOf, LIGHT_FALLBACK } from "../colors"
 import GdkPixbuf from "gi://GdkPixbuf"
 import Wp from "gi://AstalWp"
 import Network from "gi://AstalNetwork"
-import { settingsVisible, setSettingsVisible, settingsPage, setSettingsPage, notifyConfig, setNotifyConfig, liveOffOnBattery, setLiveOffOnBattery, pointerMode, setPointerMode, POINTER_MODES, CHANT_LEVELS, NOTIFY_SIZES, type ChantLevel, type NotifyLook } from "../state"
+import { settingsVisible, setSettingsVisible, settingsPage, setSettingsPage, notifyConfig, setNotifyConfig, liveOffOnBattery, setLiveOffOnBattery, keyCast, setKeyCast, pointerMode, setPointerMode, POINTER_MODES, CHANT_LEVELS, NOTIFY_SIZES, type ChantLevel, type NotifyLook } from "../state"
 import { notifyPaused, setNotifyPaused, setCenterVisible, chantChoices, levelSound, playSound, cardScale, themeLook } from "./Notifications"
 import { lookFor, CARD_WIDTH, CARD_HEIGHT } from "../notifyArt"
 import { px } from "../scale"
@@ -1198,6 +1198,25 @@ function RainTab() {
   return { widget, load: () => { read(); build() } }
 }
 
+// Display → Keys: key presses shown on screen (components/KeyCast.ts).
+function KeysTab(): Gtk.Widget {
+  const row = switchRow()
+  const build = rebuilder(row, () => {
+    const on = keyCast.get()
+    row.add(switchCard("SHOW KEY PRESSES", on, () => setKeyCast(!on),
+      "Every key pressed is shown in a box in the bottom right corner"))
+  })
+  build()
+  keyCast.subscribe(build)
+  return (
+    <box vertical name="st-tiling">
+      {glassCard("KEY PRESSES ON SCREEN", row,
+        <label name="st-layout-hint" xalign={0} wrap
+          label="For recordings and for teaching the key bindings. Typing runs together as text; chords and named keys show as key caps. Passwords show too: switch it off before typing one." /> as Gtk.Widget)}
+    </box>
+  ) as Gtk.Widget
+}
+
 // ── Display ──────────────────────────────────────────────────────────────────
 
 // `ags request toggle-settings display rain` opens the page on that tab.
@@ -1217,6 +1236,7 @@ function DisplayPage() {
     { id: "tiling", label: "TILING", widget: tiling.widget },
     { id: "colour", label: "COLOUR", widget: ColourSettings() },
     { id: "rain", label: "RAIN", widget: rain.widget },
+    { id: "keys", label: "KEYS", widget: KeysTab() },
   ]
   const stack = new Gtk.Stack({ transition_type: Gtk.StackTransitionType.CROSSFADE, transition_duration: 120, vexpand: false })
   stack.set_homogeneous(false)

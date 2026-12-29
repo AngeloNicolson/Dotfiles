@@ -9,6 +9,7 @@ import {
   type PlanetState, type MoonState, type CraftState, type Vec3,
 } from "../ephemeris"
 import { STARS } from "../stars"
+import { glassGothic, BLACKLETTER } from "../glassTone"
 
 // The Galaxy overlay: a live 3D map of the solar system.
 //
@@ -22,6 +23,19 @@ import { STARS } from "../stars"
 // Two levels: the system, and one planet with its moons (click a body; Escape,
 // right-click or a click on empty space steps back out).
 //
+// A theme with Gothic tracery (Templar) draws it as a map of the heavens in
+// grey glass, "Mappa Caeli": the screen in the cut-corner frame, orbits as lead
+// came, every body a leaded grey pane (its own colour's lightness), the Sun a
+// red rose with the cross, Earth ringed in red, names in blackletter with the
+// planets numbered I-VIII, probes as small crosses, and round the system a
+// calendar ring: the twelve months in Latin, each where Earth is in that month,
+// so Earth's place reads the date. (No zodiac and no astrological signs: the
+// user's call.) Everything underneath - positions, camera, hit testing - is
+// the same for both looks.
+//
+// Keys: h/l (or k/j) step inward/outward through the bodies, Enter focuses
+// the one picked, +/- zoom, Home = now, r = reset the view, Escape steps back.
+//
 // Rendering: the whole scene is drawn once into an offscreen image and only
 // rebuilt when something in it changes (positions, camera, size, theme); hover
 // effects are drawn on top of that image, and pointer motion only repaints when
@@ -30,6 +44,16 @@ import { STARS } from "../stars"
 
 const DEG = Math.PI / 180
 const FONT = "JetBrainsMono Nerd Font"
+const SANS = "Adwaita Sans"
+const RED: RGB = [0.90, 0.07, 0.125], LEAD: RGB = [0.02, 0.02, 0.03], WHITE: RGB = [1, 1, 1]
+const MONTHS_LATIN = ["IAN", "FEB", "MAR", "APR", "MAI", "IVN", "IVL", "AVG", "SEP", "OCT", "NOV", "DEC"]
+const ROMAN_PARTS: [number, string][] = [[1000, "M"], [900, "CM"], [500, "D"], [400, "CD"], [100, "C"], [90, "XC"], [50, "L"], [40, "XL"], [10, "X"], [9, "IX"], [5, "V"], [4, "IV"], [1, "I"]]
+function roman(n: number): string {
+  let out = ""
+  for (const [v, r] of ROMAN_PARTS) while (n >= v) { out += r; n -= v }
+  return out
+}
+const titleCase = (t: string) => t.toLowerCase().replace(/(^|\s)\S/g, (c) => c.toUpperCase())
 
 const DIST_POWER = 0.4          // screen radius ~ distance^0.4
 const SYSTEM_RADIUS = 0.40      // farthest aphelion (Eris), fraction of the smaller screen side
@@ -192,7 +216,8 @@ interface Hit {
   hitR: number
 }
 
-interface Label { x: number, y: number, text: string }
+/** fancy = a body's name in the Gothic look (blackletter); num = its Roman number, drawn before it. */
+interface Label { x: number, y: number, text: string, fancy?: boolean, num?: string, lead?: number }
 
 interface Scene {
   width: number
@@ -207,6 +232,9 @@ interface Scene {
   bodies: { p: PlanetState, d: Disc, path: Pt[], light: Vec3 }[]
   probes: { c: CraftState, d: Disc, from: Pt }[]
   equinox: Pt
+  /** Gothic look: the calendar ring round the system. */
+  ring: { inner: Pt[], outer: Pt[], ticks: [Pt, Pt][], months: { x: number, y: number, text: string, now: boolean }[] } | null
+  nameSize: number
   focus: { p: PlanetState, d: Disc, light: Vec3 } | null
   moonRings: { m: MoonState, d: Disc, back: Pt[], front: Pt[] }[]
   hits: Hit[]
@@ -309,6 +337,10 @@ export default function GalaxyOverlay() {
   let cacheW = 0, cacheH = 0
   let cacheValid = false
   let A = 1   // alpha multiplier for the layer being drawn (fades during zoom)
+  let gothic = glassGothic()
+  let kbSel: string | null = null          // body picked with the keys (shown as a hover)
+  let monthLons: number[] = []             // Earth's longitude on the 1st of each month
+  let monthYear = NaN
 
   const canvas = new Gtk.DrawingArea()
   let P: Palette = paletteOf(canvas)
@@ -327,11 +359,11 @@ export default function GalaxyOverlay() {
   // Text measuring without a draw in progress (labels are placed at scene build).
   const measureCr = new cairo.Context(new cairo.ImageSurface(cairo.Format.ARGB32, 1, 1))
   const widthCache = new Map<string, number>()
-  function textW(text: string, size: number, bold: boolean): number {
-    const key = `${bold ? 1 : 0}|${size}|${text}`
+  function textW(text: string, size: number, bold: boolean, face = FONT): number {
+    const key = `${bold ? 1 : 0}|${size}|${face}|${text}`
     let w = widthCache.get(key)
     if (w === undefined) {
-      measureCr.selectFontFace(FONT, cairo.FontSlant.NORMAL, bold ? cairo.FontWeight.BOLD : cairo.FontWeight.NORMAL)
+      measureCr.selectFontFace(face, cairo.FontSlant.NORMAL, bold ? cairo.FontWeight.BOLD : cairo.FontWeight.NORMAL)
       measureCr.setFontSize(size)
       w = measureCr.textExtents(text).width as number
       widthCache.set(key, w)
@@ -343,10 +375,17 @@ export default function GalaxyOverlay() {
   function bodyColor(id: string): RGB {
     let c = colorCache.get(id)
     if (!c) {
-      c = mix(hexRGB(BODY_COLOR[id] ?? DEFAULT_COLOR), P.bg_lighter, 0.12)
+      c = id === "sun" && gothic ? RED : tone(hexRGB(BODY_COLOR[id] ?? DEFAULT_COLOR))
       colorCache.set(id, c)
     }
     return c
+  }
+  // A body's colour as drawn: muted toward the theme, or in the Gothic look
+  // the grey of its lightness.
+  function tone(c: RGB): RGB {
+    if (!gothic) return mix(c, P.bg_lighter, 0.12)
+    const g = 0.22 + 0.56 * (0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2])
+    return [g, g, g + 0.012]
   }
 
   // Equator orientation for banded and ringed planets.
@@ -375,6 +414,10 @@ export default function GalaxyOverlay() {
     moons = focusId ? moonsOf(focusId, shownAt) : []
     orbitPaths = new Map(planets.map(p => [p.id, orbitPath(p.id, shownAt, p.kind === "dwarf" ? 256 : 160)]))
     maxAphelion = Math.max(...planets.map(p => aphelion(p.id, shownAt)))
+    if (gothic && shownAt.getFullYear() !== monthYear) {
+      monthYear = shownAt.getFullYear()
+      monthLons = MONTHS_LATIN.map((_, m) => solarSystem(new Date(monthYear, m, 1)).find(p => p.id === "earth")?.lon ?? m * 30)
+    }
     invalidate()
   }
 
@@ -452,6 +495,35 @@ export default function GalaxyOverlay() {
       setOffset(0)
       return true
     }
+    // h/l (k/j): the next body inward/outward; in a planet's view, its moons.
+    const stepBy = keyval === Gdk.KEY_l || keyval === Gdk.KEY_j || keyval === Gdk.KEY_Right || keyval === Gdk.KEY_Down ? 1
+      : keyval === Gdk.KEY_h || keyval === Gdk.KEY_k || keyval === Gdk.KEY_Left || keyval === Gdk.KEY_Up ? -1 : 0
+    if (stepBy && zoom === zoomTarget) {
+      if (zoom === 1) {
+        const ids = [...moons].sort((a, b) => a.orbitKm - b.orbitKm).map(m => m.id)
+        if (ids.length) selectedMoon = ids[clamp((selectedMoon ? ids.indexOf(selectedMoon) : (stepBy > 0 ? -1 : ids.length)) + stepBy, 0, ids.length - 1)]
+      } else {
+        const ids = ["sun", ...planets.map(p => p.id), ...craft.map(c => c.id)]
+        kbSel = ids[clamp((kbSel ? ids.indexOf(kbSel) : (stepBy > 0 ? -1 : ids.length)) + stepBy, 0, ids.length - 1)]
+      }
+      canvas.queue_draw()
+      return true
+    }
+    if ((keyval === Gdk.KEY_Return || keyval === Gdk.KEY_KP_Enter) && zoom === 0 && zoomTarget === 0 && kbSel && planets.some(p => p.id === kbSel)) {
+      const id = kbSel
+      kbSel = null
+      focusPlanet(id)
+      return true
+    }
+    const zoomBy = keyval === Gdk.KEY_plus || keyval === Gdk.KEY_equal || keyval === Gdk.KEY_KP_Add ? 1
+      : keyval === Gdk.KEY_minus || keyval === Gdk.KEY_KP_Subtract ? -1 : 0
+    if (zoomBy) {
+      const f = Math.pow(1.12, zoomBy)
+      if (zoomTarget === 1) planetZoom = clamp(planetZoom * f, 0.6, 4)
+      else sysZoom = clamp(sysZoom * f, 0.6, 8)
+      invalidate()
+      return true
+    }
     if (keyval === Gdk.KEY_r || keyval === Gdk.KEY_R) {
       yaw = 0
       pitch = DEFAULT_PITCH
@@ -477,6 +549,9 @@ export default function GalaxyOverlay() {
     const e = easeInOut(zoom)
     const labelSize = Math.max(10, minDim * 0.012)
     const infoSize = Math.max(11, minDim * 0.014)
+    const nameSize = gothic ? labelSize * 1.6 : labelSize
+    const nameFace = gothic ? BLACKLETTER : FONT
+    const nameOf = (n: string) => gothic ? titleCase(n) : n.toUpperCase()
 
     // Distance compression: the Sun's surroundings get a fixed margin, then
     // radius grows as distance^0.4 out to the farthest aphelion.
@@ -523,6 +598,24 @@ export default function GalaxyOverlay() {
       return { c, d, from: { x: f.x, y: f.y } }
     })
     const eq = proj([sysR * 1.06, 0, 0])
+
+    // Gothic look: the calendar ring, in the plane of the planets, beyond the probes.
+    let ring: Scene["ring"] = null
+    if (gothic && e < 1 && monthLons.length === 12) {
+      const Ri = sysR * 1.17, Ro = sysR * 1.28
+      const at = (R: number, deg: number): Pt => { const d = proj([R * Math.cos(deg * DEG), R * Math.sin(deg * DEG), 0]); return { x: d.x, y: d.y } }
+      const circle = (R: number) => Array.from({ length: 120 }, (_, i) => at(R, i * 3))
+      const month = shownAt.getMonth()
+      ring = {
+        inner: circle(Ri), outer: circle(Ro),
+        ticks: monthLons.map((lon): [Pt, Pt] => [at(Ri, lon), at(Ro, lon)]),
+        months: monthLons.map((lon, m) => {
+          const next = monthLons[(m + 1) % 12]
+          const mid = lon + ((next - lon + 360) % 360) / 2
+          return { ...at((Ri + Ro) / 2, mid), text: MONTHS_LATIN[m], now: m === month }
+        }),
+      }
+    }
 
     // Planet view: the focused body centred, moons on rings at their real
     // orbit tilts, moon distances on a square-root scale.
@@ -586,27 +679,32 @@ export default function GalaxyOverlay() {
         ...bodies.map(b => discRect(b.d.x, b.d.y, b.d.r)),
         ...probes.map(b => discRect(b.d.x, b.d.y, b.d.r * 1.4)),
       ]
-      bodies.forEach(b => sysLabels.set(b.p.id, placeLabel(b.p.name.toUpperCase(), b.d, cx, labelSize, taken)))
+      let order = 0
+      bodies.forEach(b => {
+        const num = gothic && b.p.kind === "planet" ? roman(++order) : undefined
+        sysLabels.set(b.p.id, placeLabel(nameOf(b.p.name), b.d, cx, nameSize, taken, nameFace, gothic, num))
+      })
       probes.forEach(b => sysLabels.set(b.c.id, placeLabel(b.c.name.toUpperCase(), { ...b.d, r: b.d.r * 1.4 }, cx, labelSize, taken)))
     }
     const moonLabels = new Map<string, Label>()
     if (focus) {
       const fx = focus.d.x
       const taken: Rect[] = [discRect(focus.d.x, focus.d.y, focus.d.r), ...moonRings.map(b => discRect(b.d.x, b.d.y, b.d.r))]
-      moonRings.forEach(b => moonLabels.set(b.m.id, placeLabel(b.m.name.toUpperCase(), b.d, fx, labelSize, taken)))
+      moonRings.forEach(b => moonLabels.set(b.m.id, placeLabel(nameOf(b.m.name), b.d, fx, nameSize, taken, nameFace, gothic)))
     }
 
     return {
       width, height, cx, cy, minDim, e, rot, sun, bodies, probes, equinox: { x: eq.x, y: eq.y },
-      focus, moonRings, hits, sysLabels, moonLabels, labelSize, infoSize,
+      ring, nameSize, focus, moonRings, hits, sysLabels, moonLabels, labelSize, infoSize,
     }
   }
 
   // Name beside a body. Tries the side away from the centre, then toward it,
   // then below and above, taking the first spot that overlaps nothing in
   // `taken`, and records where it went.
-  function placeLabel(text: string, d: Disc, cx: number, size: number, taken: Rect[]): Label {
-    const w = textW(text, size, false)
+  function placeLabel(text: string, d: Disc, cx: number, size: number, taken: Rect[], face = FONT, fancy = false, num?: string): Label {
+    const lead = num ? textW(num, size * 0.6, true, SANS) + size * 0.4 : 0
+    const w = textW(text, size, false, face) + lead
     const gap = d.r + size * 0.6
     const right = d.x + gap, left = d.x - gap - w
     const mid = d.y + size * 0.35
@@ -619,7 +717,7 @@ export default function GalaxyOverlay() {
     const box = ([lx, ly]: [number, number]): Rect => ({ x0: lx - 2, y0: ly - size * 0.85, x1: lx + w + 2, y1: ly + size * 0.3 })
     const free = spots.find(sp => !taken.some(t => overlaps(t, box(sp)))) ?? spots[0]
     taken.push(box(free))
-    return { x: free[0], y: free[1], text }
+    return { x: free[0], y: free[1], text, fancy, num, lead }
   }
 
   function hitAt(S: Scene, x: number, y: number): Hit | null {
@@ -641,12 +739,33 @@ export default function GalaxyOverlay() {
     cr.setSourceRGBA(c[0], c[1], c[2], a * A)
   }
 
-  function text(cr: any, s: string, x: number, y: number, size: number, bold: boolean, c: RGB, a = 1) {
-    cr.selectFontFace(FONT, cairo.FontSlant.NORMAL, bold ? cairo.FontWeight.BOLD : cairo.FontWeight.NORMAL)
+  function text(cr: any, s: string, x: number, y: number, size: number, bold: boolean, c: RGB, a = 1, face = FONT) {
+    cr.selectFontFace(face, cairo.FontSlant.NORMAL, bold ? cairo.FontWeight.BOLD : cairo.FontWeight.NORMAL)
     cr.setFontSize(size)
     src(cr, c, a)
     cr.moveTo(x, y)
     cr.showText(s)
+  }
+
+  // A body's name: plain, or in the Gothic look its number in red and the name in blackletter.
+  function drawLabel(cr: any, S: Scene, l: Label, lit: boolean) {
+    if (!l.fancy) { text(cr, l.text, l.x, l.y, S.labelSize, lit, lit ? P.fg_bright : P.fg_dim); return }
+    if (l.num) text(cr, l.num, l.x, l.y - S.nameSize * 0.1, S.nameSize * 0.6, true, RED, 1, SANS)
+    text(cr, l.text, l.x + (l.lead ?? 0), l.y, S.nameSize, false, WHITE, lit ? 1 : 0.86, BLACKLETTER)
+  }
+  // Lead came with a hairline of light on it, along the current path.
+  function leadLine(cr: any, w: number, hair = 0.3) {
+    src(cr, LEAD); cr.setLineWidth(w); cr.strokePreserve()
+    src(cr, WHITE, hair); cr.setLineWidth(1); cr.stroke()
+  }
+  function crossPattee(cr: any, x: number, y: number, r: number, c: RGB) {
+    cr.newPath()
+    for (let i = 0; i < 4; i++) {
+      const co = Math.cos(i * Math.PI / 2), si = Math.sin(i * Math.PI / 2)
+      const at = (u: number, v: number): [number, number] => [x + u * co - v * si, y + u * si + v * co]
+      cr.moveTo(...at(0, 0)); cr.lineTo(...at(r, -r * 0.45)); cr.lineTo(...at(r, r * 0.45)); cr.closePath()
+    }
+    src(cr, c); cr.fill()
   }
 
   function poly(cr: any, pts: Pt[], close: boolean) {
@@ -686,9 +805,11 @@ export default function GalaxyOverlay() {
       cr.restore()
     }
 
+    cr.newPath()
+    cr.arc(d.x, d.y, d.r, 0, 2 * Math.PI)
+    if (gothic) { leadLine(cr, Math.max(1.5, Math.min(4, d.r * 0.3)), 0.4); return }
     src(cr, mix(base, NIGHT, 0.45))
     cr.setLineWidth(1)
-    cr.arc(d.x, d.y, d.r, 0, 2 * Math.PI)
     cr.stroke()
   }
 
@@ -716,7 +837,7 @@ export default function GalaxyOverlay() {
           drawing = false
         }
       }
-      src(cr, mix(hexRGB(band.c), P.bg_lighter, 0.12))
+      src(cr, tone(hexRGB(band.c)))
       cr.setLineWidth(d.r * band.w)
       cr.stroke()
     }
@@ -744,7 +865,7 @@ export default function GalaxyOverlay() {
       cr.lineTo(x, y)
     }
     cr.closePath()
-    const color = mix(hexRGB(ring.color), P.bg_lighter, 0.12)
+    const color = tone(hexRGB(ring.color))
     src(cr, color, 0.85)
     cr.fill()
 
@@ -768,6 +889,7 @@ export default function GalaxyOverlay() {
   }
 
   function drawDiamond(cr: any, d: Disc, hovered: boolean) {
+    if (gothic) { crossPattee(cr, d.x, d.y, d.r * 1.5, hovered ? RED : [0.85, 0.85, 0.86]); return }
     const s = d.r * 1.4
     cr.newPath()
     cr.moveTo(d.x, d.y - s)
@@ -800,6 +922,18 @@ export default function GalaxyOverlay() {
       const x = S.cx + q[0] / q[2] * F
       const y = S.cy + q[1] / q[2] * F
       if (x < -4 || y < -4 || x > S.width + 4 || y > S.height + 4) continue
+      if (gothic) {
+        // white only; the brighter ones four-pointed
+        src(cr, WHITE, st.a)
+        cr.newPath()
+        if (st.r > 1.3) {
+          const r = st.r * 2.2, q4 = r * 0.22
+          cr.moveTo(x, y - r); cr.lineTo(x + q4, y - q4); cr.lineTo(x + r, y); cr.lineTo(x + q4, y + q4)
+          cr.lineTo(x, y + r); cr.lineTo(x - q4, y + q4); cr.lineTo(x - r, y); cr.lineTo(x - q4, y - q4); cr.closePath()
+        } else cr.arc(x, y, st.r, 0, 2 * Math.PI)
+        cr.fill()
+        continue
+      }
       src(cr, st.c, st.a)
       cr.arc(x, y, st.r, 0, 2 * Math.PI)
       cr.fill()
@@ -807,31 +941,61 @@ export default function GalaxyOverlay() {
   }
 
   function drawSystem(cr: any, S: Scene) {
+    // Gothic look: the calendar ring, then the orbits as lead came.
+    if (S.ring) {
+      for (const line of [S.ring.inner, S.ring.outer]) { poly(cr, line, true); leadLine(cr, 5, 0.38) }
+      for (const [a, b] of S.ring.ticks) { poly(cr, [a, b], false); leadLine(cr, 4, 0.38) }
+      const size = S.labelSize * 1.05
+      for (const m of S.ring.months) text(cr, m.text, m.x - textW(m.text, size, true, SANS) / 2, m.y + size * 0.36, size, true, m.now ? RED : WHITE, m.now ? 1 : 0.7, SANS)
+    }
     // Orbits, dashed for dwarf planets.
     cr.setLineWidth(1.2)
     for (const b of S.bodies) {
-      src(cr, P.accent, 0.28)
+      if (gothic && b.p.kind !== "dwarf") { poly(cr, b.path, true); leadLine(cr, 3.5); continue }
+      src(cr, gothic ? WHITE : P.accent, 0.28)
+      cr.setLineWidth(1.2)
       if (b.p.kind === "dwarf") cr.setDash([4, 5], 0)
       poly(cr, b.path, true)
       cr.stroke()
       cr.setDash([], 0)
     }
 
-    // Sun: solid disc.
+    // Sun: solid disc. Gothic look: a red rose with rays, the cross on it.
     const sunColor = bodyColor("sun")
+    if (gothic) {
+      const { x, y, r } = S.sun
+      cr.newPath()
+      for (let i = 0; i < 16; i++) {
+        const a = i * Math.PI / 8, tip = r * (i % 2 ? 1.42 : 1.72)
+        cr.moveTo(x + Math.cos(a - 0.09) * r * 1.1, y + Math.sin(a - 0.09) * r * 1.1)
+        cr.lineTo(x + Math.cos(a) * tip, y + Math.sin(a) * tip)
+        cr.lineTo(x + Math.cos(a + 0.09) * r * 1.1, y + Math.sin(a + 0.09) * r * 1.1)
+        cr.closePath()
+      }
+      src(cr, RED); cr.fill()
+    }
     src(cr, sunColor)
     cr.arc(S.sun.x, S.sun.y, S.sun.r, 0, 2 * Math.PI)
     cr.fill()
-    src(cr, mix(sunColor, NIGHT, 0.3))
-    cr.setLineWidth(1)
+    cr.newPath()
     cr.arc(S.sun.x, S.sun.y, S.sun.r, 0, 2 * Math.PI)
-    cr.stroke()
+    if (gothic) {
+      leadLine(cr, Math.max(2, S.sun.r * 0.18), 0.45)
+      if (S.sun.r >= 7) crossPattee(cr, S.sun.x, S.sun.y, S.sun.r * 0.55, WHITE)
+    } else {
+      src(cr, mix(sunColor, NIGHT, 0.3))
+      cr.setLineWidth(1)
+      cr.stroke()
+    }
 
     // Bodies, far to near. The one being focused is drawn by the planet layer.
     const order = [...S.bodies].sort((a, b) => b.d.depth - a.d.depth)
     for (const b of order) {
       if (S.focus && b.p.id === S.focus.p.id) continue
       drawBody(cr, S.rot, b.p.id, b.d, b.light)
+      if (gothic && b.p.id === "earth") {   // home, ringed in red
+        src(cr, RED); cr.setLineWidth(2); cr.newPath(); cr.arc(b.d.x, b.d.y, b.d.r + 5, 0, 2 * Math.PI); cr.stroke()
+      }
     }
 
     // Probes: a dashed line out from the system's edge to a diamond.
@@ -846,10 +1010,10 @@ export default function GalaxyOverlay() {
     }
 
     // Longitude 0 (the March equinox direction), to read the angles off.
-    text(cr, "0°", S.equinox.x - textW("0°", S.labelSize, false) / 2, S.equinox.y + S.labelSize * 0.35,
+    if (!gothic) text(cr, "0°", S.equinox.x - textW("0°", S.labelSize, false) / 2, S.equinox.y + S.labelSize * 0.35,
       S.labelSize, false, P.fg_dim, 0.8)
 
-    for (const l of S.sysLabels.values()) text(cr, l.text, l.x, l.y, S.labelSize, false, P.fg_dim)
+    for (const l of S.sysLabels.values()) drawLabel(cr, S, l, false)
   }
 
   function drawPlanetLayer(cr: any, S: Scene) {
@@ -879,7 +1043,7 @@ export default function GalaxyOverlay() {
     }
     for (const r of front) drawSphere(cr, S.rot, r.m.id, r.d, F.light, null)
 
-    for (const l of S.moonLabels.values()) text(cr, l.text, l.x, l.y, S.labelSize, false, P.fg_dim)
+    for (const l of S.moonLabels.values()) drawLabel(cr, S, l, false)
 
     if (S.moonRings.length === 0) {
       const t = MOONS_NOT_TRACKED.has(F.p.id) ? "HAS MOONS, BUT NONE IN JPL'S DATA" : "NO MOONS"
@@ -896,11 +1060,37 @@ export default function GalaxyOverlay() {
       : "SOLAR SYSTEM"
     const line1 = `${title}  ·  ${stamp}  ·  ${when}  ·  ${inPlanet ? "MOON" : "ORBIT"} DISTANCES COMPRESSED`
     const line2 = inPlanet
-      ? "CLICK A MOON  ·  DRAG TO ROTATE  ·  SCROLL TO ZOOM  ·  SHIFT+SCROLL: TIME (+CTRL FASTER)  ·  HOME: NOW  ·  ESC: BACK"
-      : "CLICK A BODY TO FOCUS  ·  DRAG TO ROTATE  ·  SCROLL TO ZOOM  ·  SHIFT+SCROLL: TIME (+CTRL FASTER)  ·  HOME: NOW  ·  R: RESET VIEW"
+      ? "CLICK A MOON  ·  H L: NEXT MOON  ·  DRAG TO ROTATE  ·  SCROLL TO ZOOM  ·  SHIFT+SCROLL: TIME (+CTRL FASTER)  ·  HOME: NOW  ·  ESC: BACK"
+      : "CLICK A BODY TO FOCUS  ·  H L: NEXT BODY, ENTER: FOCUS  ·  DRAG TO ROTATE  ·  SCROLL TO ZOOM  ·  SHIFT+SCROLL: TIME (+CTRL FASTER)  ·  HOME: NOW  ·  R: RESET VIEW"
     const size = S.labelSize
+    if (gothic) {
+      // Title and date sit in the frame's head; only the keys stay at the foot.
+      const m = S.minDim * 0.05
+      text(cr, "Mappa Caeli", m, m + S.minDim * 0.022, S.minDim * 0.04, false, WHITE, 1, BLACKLETTER)
+      const d = shownAt
+      const head = `${inPlanet ? title : "SYSTEMA SOLARE"}   ·   ${roman(d.getDate())} ${MONTHS_LATIN[d.getMonth()]} ${roman(d.getFullYear())}   ·   ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}   ·   ${when}`
+      text(cr, head, S.width - m - textW(head, size, false, SANS), m + S.minDim * 0.012, size, false, WHITE, 0.6, SANS)
+      src(cr, WHITE, 0.2); cr.setLineWidth(1); cr.newPath(); cr.moveTo(m, m + S.minDim * 0.04); cr.lineTo(S.width - m, m + S.minDim * 0.04); cr.stroke()
+      text(cr, line2, S.cx - textW(line2, size * 0.9, false, SANS) / 2, S.height - m * 0.75, size * 0.9, false, WHITE, 0.5, SANS)
+      return
+    }
     text(cr, line1, S.cx - textW(line1, size, false) / 2, S.height - size * 2.8, size, false, P.fg_dim, 0.9)
     text(cr, line2, S.cx - textW(line2, size, false) / 2, S.height - size * 1.2, size, false, P.fg_dim, 0.6)
+  }
+
+  // Gothic look: the screen in the cut-corner frame of the Settings window.
+  function drawFrame(cr: any, S: Scene) {
+    const m = S.minDim * 0.018, cut = S.minDim * 0.03, W = S.width, H = S.height
+    const path = (i: number, c: number) => {
+      cr.newPath(); cr.moveTo(i + c, i); cr.lineTo(W - i - c, i); cr.lineTo(W - i, i + c); cr.lineTo(W - i, H - i - c)
+      cr.lineTo(W - i - c, H - i); cr.lineTo(i + c, H - i); cr.lineTo(i, H - i - c); cr.lineTo(i, i + c); cr.closePath()
+    }
+    path(m, cut); src(cr, LEAD); cr.setLineWidth(8); cr.strokePreserve(); src(cr, WHITE, 0.46); cr.setLineWidth(2); cr.stroke()
+    path(m + 8, cut - 4); src(cr, WHITE, 0.2); cr.setLineWidth(1); cr.stroke()
+    const d = 7, o = m + cut / 2
+    for (const [x, y] of [[o, o], [W - o, o], [o, H - o], [W - o, H - o]]) {
+      cr.newPath(); cr.moveTo(x, y - d); cr.lineTo(x + d, y); cr.lineTo(x, y + d); cr.lineTo(x - d, y); cr.closePath(); src(cr, RED); cr.fill()
+    }
   }
 
   // The whole scene except hover effects.
@@ -909,6 +1099,7 @@ export default function GalaxyOverlay() {
     src(cr, mix(P.bg_dark, NIGHT, 0.55), 0.97)
     cr.paint()
     drawStars(cr, S)
+    if (gothic) drawFrame(cr, S)
     if (S.e < 1) {
       A = 1 - S.e
       drawSystem(cr, S)
@@ -961,8 +1152,9 @@ export default function GalaxyOverlay() {
 
   function measurePanel(lines: string[], size: number) {
     const pad = size * 0.8
-    const w = Math.max(...lines.map((l, i) => textW(l, size, i === 0)))
-    return { w: Math.ceil(w + pad * 2), h: Math.ceil(size * 1.5 * lines.length + pad * 1.4) }
+    const w = Math.max(...lines.map((l, i) => i === 0 && gothic ? textW(titleCase(l), size * 1.8, false, BLACKLETTER) : textW(l, size, i === 0)))
+    const head = gothic ? size * 2.4 : size * 1.5
+    return { w: Math.ceil(w + pad * 2), h: Math.ceil(head + size * 1.5 * (lines.length - 1) + pad * 1.4) }
   }
 
   // Solid panel with a 1px outline; first line is the title.
@@ -973,10 +1165,15 @@ export default function GalaxyOverlay() {
     src(cr, P.bg_dark)
     cr.rectangle(bx, by, box.w, box.h)
     cr.fill()
-    src(cr, P.accent)
+    src(cr, gothic ? WHITE : P.accent, gothic ? 0.4 : 1)
     cr.setLineWidth(1)
     cr.rectangle(bx, by, box.w, box.h)
     cr.stroke()
+    if (gothic) {
+      text(cr, titleCase(lines[0]), bx + pad, by + pad * 0.7 + size * 1.6, size * 1.8, false, WHITE, 1, BLACKLETTER)
+      lines.slice(1).forEach((line, i) => text(cr, line, bx + pad, by + pad * 0.7 + size * 2.4 + size * 1.5 * i + size, size, false, WHITE, 0.85))
+      return
+    }
     lines.forEach((line, i) => text(cr, line, bx + pad, by + pad * 0.7 + size * 1.5 * i + size, size, i === 0,
       i === 0 ? P.fg_bright : P.fg))
   }
@@ -998,7 +1195,7 @@ export default function GalaxyOverlay() {
 
   function drawHover(cr: any, S: Scene) {
     A = 1
-    const hover = hitAt(S, mouseX, mouseY)
+    const hover = hitAt(S, mouseX, mouseY) ?? (kbSel ? S.hits.find(h => h.id === kbSel) ?? null : null)
     hoverKey = hover ? `${hover.kind}:${hover.id}` : ""
 
     if (S.e === 0 && hover) {
@@ -1019,14 +1216,14 @@ export default function GalaxyOverlay() {
         cr.stroke()
         drawHoverSquares(cr, b.d.x, b.d.y, b.d.r + 12, 6)
         const l = S.sysLabels.get(b.p.id)
-        if (l) text(cr, l.text, l.x, l.y, S.labelSize, true, P.fg_bright)
+        if (l) drawLabel(cr, S, l, true)
         drawPanelNear(cr, S, planetLines(b.p), hover)
       } else if (hover.kind === "craft") {
         const b = S.probes.find(x => x.c.id === hover.id)!
         drawDiamond(cr, b.d, true)
         drawHoverSquares(cr, b.d.x, b.d.y, b.d.r * 1.4 + 12, 6)
         const l = S.sysLabels.get(b.c.id)
-        if (l) text(cr, l.text, l.x, l.y, S.labelSize, true, P.fg_bright)
+        if (l) drawLabel(cr, S, l, true)
         drawPanelNear(cr, S, craftLines(b.c), hover)
       }
     } else if (S.e === 1 && S.focus) {
@@ -1068,7 +1265,7 @@ export default function GalaxyOverlay() {
     drawSphere(cr, S.rot, r.m.id, r.d, F.light, null)
     drawHoverSquares(cr, r.d.x, r.d.y, r.d.r + 12, 6)
     const l = S.moonLabels.get(r.m.id)
-    if (l) text(cr, l.text, l.x, l.y, S.labelSize, true, P.fg_bright)
+    if (l) drawLabel(cr, S, l, true)
   }
 
   // ── Offscreen cache ────────────────────────────────────────────────────────
@@ -1110,6 +1307,8 @@ export default function GalaxyOverlay() {
   canvas.connect("style-updated", () => {
     P = paletteOf(canvas)
     colorCache.clear()
+    gothic = glassGothic()
+    monthYear = NaN
     invalidate()
   })
 
@@ -1121,6 +1320,8 @@ export default function GalaxyOverlay() {
     zoom = zoomTarget = 0
     offsetDays = 0
     pressed = dragging = false
+    kbSel = null
+    if (gothic !== glassGothic()) { gothic = glassGothic(); colorCache.clear(); monthYear = NaN }
     refresh()
   })
 
@@ -1141,6 +1342,7 @@ export default function GalaxyOverlay() {
     const [, x, y] = event.get_coords()
     mouseX = x
     mouseY = y
+    if (kbSel) { kbSel = null; canvas.queue_draw() }   // the pointer takes over from the keys
     if (pressed) {
       if (!dragging && Math.hypot(x - pressX, y - pressY) > DRAG_THRESHOLD) dragging = true
       if (dragging) {

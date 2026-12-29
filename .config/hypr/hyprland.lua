@@ -151,6 +151,7 @@ require("keybindings")
 require("rules")
 require("special_blank")   -- special workspaces open over a blank workspace
 require("theme")
+require("keycast")         -- key presses on screen, when the shell asks (keycast.lua)
 
 -- Machine-local files (gitignored). Missing files are skipped silently; errors
 -- inside a present file are reported by Hyprland but do not abort the rest.

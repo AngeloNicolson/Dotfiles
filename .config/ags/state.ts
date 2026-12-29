@@ -73,6 +73,12 @@ export function setFavouriteWallpapers(list: string[]) {
   saveUiState()
 }
 
+// Key presses shown on screen in a corner box (components/KeyCast.ts), for
+// recordings and teaching. Settings → Display → Keys. Never saved: it shows
+// passwords too, so it is off at every start and has to be switched on.
+export const [keyCast, setKeyCastState] = createState<boolean>(false)
+export function setKeyCast(on: boolean) { setKeyCastState(on) }
+
 // Live wallpapers (scenes and videos) stop while the machine runs on battery and
 // come back when it is plugged in. Settings → Power.
 export const [liveOffOnBattery, setLiveOffOnBatteryState] = createState<boolean>(uiState.liveOffOnBattery !== false)

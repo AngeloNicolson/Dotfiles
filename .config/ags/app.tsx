@@ -8,7 +8,7 @@ import {
   shieldPanel, setShieldPanel, togglePlanner, galaxyVisible,
   notifyConfig, setNotifyConfig, NOTIFY_LOOKS,
   CHANT_LEVELS, NOTIFY_SIZES,
-  liveOffOnBattery, setLiveOffOnBattery, pointerMode, setPointerMode, POINTER_MODES, POINTER_OPTION, type PointerMode,
+  liveOffOnBattery, setLiveOffOnBattery, keyCast, setKeyCast, pointerMode, setPointerMode, POINTER_MODES, POINTER_OPTION, type PointerMode,
 } from "./state"
 import { initTheme, reapplyCss } from "./theme"
 import GLib from "gi://GLib"
@@ -28,6 +28,7 @@ import { galaxyFocus } from "./components/GalaxyOverlay"
 import { startPowerAuto } from "./powerAuto"
 import { watchLiveWallpaperPower } from "./components/WallpaperLibrary"
 import PeriodicTableWindow from "./components/PeriodicTableWindow"
+import KeyCastWindow, { keyCastScript } from "./components/KeyCast"
 import BreakPopupWindow from "./components/BreakPopupWindow"
 import NotificationsWindow, {
   startNotifications, notifyPaused, setNotifyPaused, closeNewest, closeAll, notifyEntrance, historyText, historyPop, toggleCenter,
@@ -186,6 +187,17 @@ const commands: Record<string, (args: string[]) => string> = {
     else if (arg) return "usage: live-on-battery [off|on]"
     return liveOffOnBattery.get() ? "live wallpapers stop on battery" : "live wallpapers keep running on battery"
   },
+  // Key presses shown on screen: keycast [on|off|toggle|scripted]. Scripted =
+  // the keyboard is not listened to; only keycast-key / keycast-type show.
+  "keycast": ([arg]) => {
+    if (arg === "on" || arg === "off") { keyCastScript.scripted(false); setKeyCast(arg === "on") }
+    else if (arg === "toggle") { keyCastScript.scripted(false); setKeyCast(!keyCast.get()) }
+    else if (arg === "scripted") { keyCastScript.scripted(true); setKeyCast(true) }
+    else if (arg) return "usage: keycast [on|off|toggle|scripted]"
+    return !keyCast.get() ? "key presses are not shown" : keyCastScript.isScripted() ? "scripted: only keycast-key / keycast-type are shown" : "key presses are shown on screen"
+  },
+  "keycast-key": ([chord]) => { if (!chord) return "usage: keycast-key SUPER+T"; keyCastScript.key(chord); return "ok" },
+  "keycast-type": (args) => { keyCastScript.type(args.join(" ")); return "ok" },
   // Who draws the mouse pointer: pointer [auto|hardware|software]
   "pointer": ([arg]) => {
     if (arg && !POINTER_MODES.includes(arg as PointerMode)) return "usage: pointer [auto|hardware|software]"
@@ -338,6 +350,7 @@ app.start({
     trackWindowScale(DestinationWindow(overlayMonitor))
     trackWindowScale(GalaxyWindow(overlayMonitor))
     trackWindowScale(PeriodicTableWindow(overlayMonitor))
+    KeyCastWindow(overlayMonitor)
     trackWindowScale(BreakPopupWindow(overlayMonitor))
     startNotifications()   // AGS is the notification daemon; dunst is the fallback when it is down
     trackWindowScale(NotificationsWindow(overlayMonitor))

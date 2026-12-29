@@ -15,6 +15,8 @@ submap() { hypr_dispatch "submap $1" "hl.dsp.submap($(hypr_lua_str "$1"))" 2>/de
 for locker in hyprlock swaylock; do
     if command -v "$locker" >/dev/null 2>&1; then
         trap 'submap reset' EXIT
+        # Key presses shown on screen (ags KeyCast) go off before a password is typed.
+        command -v ags >/dev/null 2>&1 && timeout 2 ags request keycast off >/dev/null 2>&1
         command -v kitt >/dev/null 2>&1 && kitt start --submap locked >/dev/null 2>&1
         submap locked
         "$locker" "$@"
