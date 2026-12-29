@@ -48,7 +48,7 @@ bluez-utils
 awww
 ffmpeg
 
-# Live wallpaper (livewall/, built by `./install.sh livewall`): compiler and
+# Live wallpaper (livewall, built by `./install.sh livewall`): compiler and
 # build tools, the Wayland protocol files it generates code from, libpng for
 # the scene pictures, libglvnd for EGL and GLES. ffmpeg above also serves
 # livewall-import.

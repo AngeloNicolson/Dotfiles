@@ -882,16 +882,27 @@ mod_safesearch() {
     fi
 }
 
-# livewall: the live wallpaper renderer (livewall/ in this repo, C++/GLES).
+# livewall: the live wallpaper renderer (C++/GLES). Its source and scenes are in
+# a private repo of their own, not in the dotfiles: looked for in $LIVEWALL_SRC
+# (default ~/projects/personal/livewall) and cloned there when this machine's
+# GitHub key is allowed to; without that the module is skipped.
 # Built out of the tree and installed to ~/.local, where wallpaperdaemon.sh and
 # AGS look for it. Not part of a full install: run ./install.sh livewall.
 mod_livewall() {
     header "livewall"
 
-    local src="$DOTFILES_DIR/livewall" build="${XDG_CACHE_HOME:-$HOME/.cache}/livewall-build"
+    local src="${LIVEWALL_SRC:-$HOME/projects/personal/livewall}" build="${XDG_CACHE_HOME:-$HOME/.cache}/livewall-build"
+    local repo="git@github.com:AngeloNicolson/livewall.git"
     if [[ ! -f "$src/CMakeLists.txt" ]]; then
-        warn "livewall/ not found in the dotfiles"
-        return 0
+        if [[ "$DRY_RUN" == "1" ]]; then
+            info "(dry-run) would clone $repo to $src"
+            return 0
+        fi
+        if [[ -e "$src" ]] || ! GIT_SSH_COMMAND="ssh -o BatchMode=yes" git clone -q "$repo" "$src" 2>/dev/null; then
+            info "livewall is not public: its source is in a private repo this machine cannot read - skipped"
+            return 0
+        fi
+        success "livewall source cloned to $src"
     fi
     local tool
     for tool in cmake pkg-config wayland-scanner; do
@@ -908,7 +919,7 @@ mod_livewall() {
         && cmake --build "$build" -j >/dev/null \
         && cmake --install "$build" >/dev/null; then
         success "livewall built and installed to ~/.local/bin (a running one keeps the old build until restarted)"
-        # The scenes kept in the repo (livewall/scenes): only those not here yet are copied, so
+        # The scenes kept with the source (scenes/): only those not here yet are copied, so
         # a scene's own settings and anything changed by hand stay as they are.
         local scene dest="${XDG_DATA_HOME:-$HOME/.local/share}/livewall" added=0
         for scene in "$src"/scenes/*/; do
@@ -1355,7 +1366,6 @@ update_followups() {
     touched '^install\.sh$|^\.config/systemd/'                   && mods+=(services)
     is_omen && touched '^system/'                                && mods+=(omen)
     touched '^\.config/ags/'                                     && mods+=(ags)
-    command -v livewall &>/dev/null && touched '^livewall/'       && mods+=(livewall)
     chosen neovim && touched '^\.config/nvim/lazy-lock\.json$'   && mods+=(nvim)
     chosen firefox && touched '^\.mozilla/'                      && mods+=(firefox)
     mods+=(doctor)
