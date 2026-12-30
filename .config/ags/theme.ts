@@ -2075,6 +2075,28 @@ export async function applyTheme(themeName: string) {
     print(`  Error updating foot: ${e}`)
   }
 
+  // Zathura as the terminal is: the theme's background at the terminal's alpha with the page itself
+  // clear, so only the background is translucent and the text stays whole, and the theme's
+  // foreground for the text. zathura/theme-colors is gitignored and included by the tracked
+  // zathurarc; an open zathura takes it up with `:source`.
+  try {
+    const alpha = theme.look?.terminalAlpha ?? DEFAULT_LOOK.terminalAlpha
+    const rgb = (hex: string) => [0, 2, 4].map(i => parseInt(stripHash(hex).slice(i, i + 2), 16)).join(",")
+    writeFile(GLib.get_home_dir() + "/.config/zathura/theme-colors", [
+      `set default-bg "rgba(${rgb(c.bg)},${alpha})"`,
+      `set default-fg "${c.fg}"`,
+      `set recolor-lightcolor "rgba(${rgb(c.bg)},0)"`,
+      `set recolor-darkcolor "${c.fg}"`,
+      `set statusbar-bg "rgba(${rgb(c.bg)},0)"`,
+      `set statusbar-fg "${c.fg_dim}"`,
+      `set inputbar-bg "${c.bg_light}"`,
+      `set inputbar-fg "${c.fg}"`,
+    ].join("\n") + "\n")
+    print("  Updated zathura")
+  } catch (e) {
+    print(`  Error updating zathura: ${e}`)
+  }
+
   // Apply GTK settings
   const gtk = theme.gtk
   const gset = (key: string, value: string) =>

@@ -257,7 +257,7 @@ export function watchLiveWallpaperPower() {
 // special workspaces (open_special_term.sh names them NAME-terminal) and the ink drawing windows.
 // --overlay: the clock picture deskClock.ts writes (only for the scenes that carry one).
 export const CLOCK_OVERLAY = `${GLib.get_user_runtime_dir()}/livewall-clock.png`
-const SCENE_ARGS = ["--overlay", CLOCK_OVERLAY, "--no-layer-blur", "frame-backdrop", "--rain-class", "ink", "--rain-class", "ink-pane", "--rain-class", "notes-terminal", "--rain-class", "candor-terminal"]
+const SCENE_ARGS = ["--overlay", CLOCK_OVERLAY, "--no-layer-blur", "frame-backdrop", "--rain-class", "ink", "--rain-class", "ink-pane", "--rain-class", "notes-terminal", "--rain-class", "candor-terminal", "--rain-class", "org.pwmt.zathura"]
 
 // A livewall scene. It draws over awww, which stays up underneath, so the last
 // still is there again the moment the scene stops. SIGTERM, not -9: livewall

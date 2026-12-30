@@ -19,3 +19,7 @@ set selection-clipboard clipboard  # Copy to system clipboard
 set zoom-step 20                  # Zoom increment/decrement step
 set adjust-open width             # Fit to width for vertical monitor
 map <C-t> recolor                 # Toggle recolor (Ctrl+t)
+
+# The theme's colours and the terminal's transparency, written by the AGS theme switcher
+# (theme.ts) on every theme change; they replace the colours above. Gitignored.
+include theme-colors

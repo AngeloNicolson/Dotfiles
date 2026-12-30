@@ -40,7 +40,7 @@ case "$live" in
         if command -v livewall >/dev/null && ! pgrep -x livewall >/dev/null; then
             # Same options as AGS gives it (WallpaperLibrary.ts SCENE_ARGS).
             setsid -f livewall "$scene" --overlay "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/livewall-clock.png" --no-layer-blur frame-backdrop --rain-class ink --rain-class ink-pane \
-                --rain-class notes-terminal --rain-class candor-terminal >/dev/null 2>&1
+                --rain-class notes-terminal --rain-class candor-terminal --rain-class org.pwmt.zathura >/dev/null 2>&1
         fi
         ;;
 esac
