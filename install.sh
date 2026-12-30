@@ -484,6 +484,30 @@ template_drift() {
     fi
 }
 
+# ─── pdf_viewer_default ────────────────────────────────────────────────────
+# The default PDF application is kept by the name of a plugin's .desktop file.
+# After zathura-pdf-poppler is replaced by zathura-pdf-mupdf (which opens EPUB
+# too) that name is gone, and PDFs fall to whatever else claims them (a
+# browser). Pointed at the plugin that is installed; nothing is changed when
+# the default is some other application the user chose.
+pdf_viewer_default() {
+    command -v xdg-mime &>/dev/null || return 0
+    local have="" now
+    for have in org.pwmt.zathura-pdf-mupdf.desktop org.pwmt.zathura-pdf-poppler.desktop; do
+        [[ -f "/usr/share/applications/$have" ]] && break
+        have=""
+    done
+    [[ -n "$have" ]] || return 0
+    now="$(grep -h '^application/pdf=' "${XDG_CONFIG_HOME:-$HOME/.config}/mimeapps.list" 2>/dev/null | head -1 | cut -d= -f2 | cut -d';' -f1)"
+    case "$now" in
+        "$have") skip "PDFs open in zathura" ;;
+        ""|org.pwmt.zathura*)
+            if [[ "$DRY_RUN" == "1" ]]; then info "(dry-run) would make zathura ($have) the PDF viewer"
+            else xdg-mime default "$have" application/pdf && success "PDFs open in zathura ($have)"; fi ;;
+        *) skip "PDFs open in $now (your choice, kept)" ;;
+    esac
+}
+
 # ─── resolve_conflicts (arch) ──────────────────────────────────────────────
 # A wanted package that replaces something already installed (foo-git over foo,
 # aylurs-gtk-shell-git over a package it `provides`) makes pacman stop with a
@@ -492,7 +516,9 @@ template_drift() {
 #       removed with -Rdd. The replacement provides the same name, so anything
 #       depending on foo is satisfied again as soon as the install below runs;
 #       plain -R would refuse because of those very dependents.
-#   other providers   an installed package whose name the wanted one provides:
+#   other providers   an installed package whose name the wanted one provides,
+#       or that it names under "Conflicts With" (zathura-pdf-mupdf over
+#       zathura-pdf-poppler: the two plugins cannot both be installed):
 #       removed with plain -R, so pacman refuses (and says why) if something
 #       still depends on it - nothing is force-removed on a guess.
 resolve_conflicts() {
@@ -524,7 +550,8 @@ resolve_conflicts() {
         prov_pairs="$(yay -Si "${missing[@]}" 2>/dev/null | awk '
             /^Name[[:space:]]*:/     { name=$3; field=""; next }
             /^Provides[[:space:]]*:/ { field="p"; sub(/^Provides[[:space:]]*:[[:space:]]*/, ""); }
-            /^[A-Z][^:]*:/ && !/^Provides/ { field=""; next }
+            /^Conflicts With[[:space:]]*:/ { field="p"; sub(/^Conflicts With[[:space:]]*:[[:space:]]*/, ""); }
+            /^[A-Z][^:]*:/ && !/^Provides/ && !/^Conflicts With/ { field=""; next }
             field=="p" { for (i=1; i<=NF; i++) if ($i != "None") { v=$i; sub(/[<>=].*/, "", v); print name, v } }')"
         while read -r name prov; do
             [[ -z "$prov" || "$prov" == "$name" ]] && continue
@@ -544,7 +571,7 @@ resolve_conflicts() {
     warn "Installed packages that conflict with what is about to be installed:"
     local p
     for p in $pairs;  do echo -e "    ${DIM}$p${NC}  (replaced by its -git/-bin/stable variant)"; done
-    for p in $others; do echo -e "    ${DIM}$p${NC}  (provided by a package in the lists)"; done
+    for p in $others; do echo -e "    ${DIM}$p${NC}  (provided by, or in conflict with, a package in the lists)"; done
     local answer=y
     if [[ "$DRY_RUN" != "1" && "$ASSUME_YES" != "1" ]]; then
         answer="$(ask_yn "Remove them?" n)"
@@ -626,6 +653,7 @@ mod_packages() {
             missing="$missing $pkg"
         fi
     done
+    pdf_viewer_default
     if [[ -n "$missing" ]]; then
         error "The following packages failed to install:"
         for pkg in $missing; do

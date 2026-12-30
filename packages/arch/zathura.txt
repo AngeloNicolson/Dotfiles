@@ -1,3 +1,4 @@
-# PDF viewer
+# PDF and EPUB viewer (the mupdf plugin opens both; it replaces zathura-pdf-poppler,
+# which install.sh offers to remove: the two cannot both be installed)
 zathura
-zathura-pdf-poppler
+zathura-pdf-mupdf

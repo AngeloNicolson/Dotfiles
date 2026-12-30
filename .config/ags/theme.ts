@@ -2091,6 +2091,10 @@ export async function applyTheme(themeName: string) {
       `set statusbar-fg "${c.fg_dim}"`,
       `set inputbar-bg "${c.bg_light}"`,
       `set inputbar-fg "${c.fg}"`,
+      // What a search finds: a wash of the theme's yellow the words show through. An opaque colour hides
+      // them (zathura takes the colour's own alpha: highlight-transparency is gone).
+      `set highlight-color "rgba(${rgb(c.yellow)},0.3)"`,
+      `set highlight-active-color "rgba(${rgb(c.yellow_bright)},0.45)"`,
     ].join("\n") + "\n")
     print("  Updated zathura")
   } catch (e) {
