@@ -1,0 +1,26 @@
+[Unit]
+Description=Companion's chat model on a llama.cpp server (about 19 GB of GPU memory), run only while it is asked
+# Started by companion-llama-proxy.service (itself started by companion-llama.socket)
+# and stopped when the proxy exits after 7 idle minutes: do not enable this unit.
+# Companion uses it when config.json has "llama_server": "http://127.0.0.1:8190".
+#
+# The model is the file Ollama already holds for qwen3.8:27b (`ollama show qwen3.8:27b
+# --modelfile`, the first FROM line): no second copy on disk. If Ollama fetches a newer
+# build of the model the file's name changes and MODEL below must follow it.
+#
+# What it is started with, and why:
+#   -c 65536                         the window, as "num_ctx" was
+#   -np 2 --kv-unified               two slots sharing that window: the conversation in the
+#                                    first, Companion's side questions (citation checks) in the second
+#   --no-cache-idle-slots            an idle slot stays where it is; without it the conversation is
+#                                    read again after every answer's checks (20,011 tokens, 15 s; with it 4 tokens)
+#   --cache-type-k/v q8_0, -fa on    as Ollama was set on this machine (OLLAMA_KV_CACHE_TYPE, OLLAMA_FLASH_ATTENTION)
+#   --spec-type draft-mtp, n-max 4   the model's own draft head, as Ollama uses it
+StopWhenUnneeded=yes
+
+[Service]
+Environment=MODEL=/var/lib/ollama/.ollama/models/blobs/sha256-f5f1dd8920d417aac2718b0bda3403da274301efdd6760b4f0f4b864ff2ad57d
+ExecStart=%h/.local/bin/llama-server -m ${MODEL} --host 127.0.0.1 --port 8191 -ngl 99 -c 65536 -np 2 --kv-unified --no-cache-idle-slots --cache-type-k q8_0 --cache-type-v q8_0 -fa on --spec-type draft-mtp --spec-draft-n-max 4 --no-webui
+# ready only once the model is loaded, so the first request waits for it instead of failing
+ExecStartPost=/bin/sh -c 'for i in $(seq 1 480); do curl -sf http://127.0.0.1:8191/health >/dev/null && exit 0; sleep 0.25; done; exit 1'
+TimeoutStartSec=130

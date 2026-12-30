@@ -1,0 +1,8 @@
+[Unit]
+Description=Forwards Companion's chat port to its llama.cpp server; exits when idle
+Requires=companion-llama.service
+After=companion-llama.service
+
+[Service]
+# 7 minutes, as "keep_alive" was with Ollama. A reply being written counts as use.
+ExecStart=/usr/lib/systemd/systemd-socket-proxyd --exit-idle-time=7min 127.0.0.1:8191

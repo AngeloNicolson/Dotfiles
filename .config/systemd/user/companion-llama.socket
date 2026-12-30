@@ -1,0 +1,15 @@
+[Unit]
+Description=Companion's chat model on a llama.cpp server, started on demand (port 8190)
+# Only this socket is enabled: it costs no GPU memory. The first request to the port
+# starts companion-llama-proxy.service, which starts the server itself
+# (companion-llama.service, about 19 GB of GPU memory, ready in some 10 to 20 s);
+# after 7 minutes without a request the proxy exits and the server stops with it,
+# which gives the memory back.
+
+[Socket]
+ListenStream=127.0.0.1:8190
+# the proxy, not companion-llama.service (a socket starts its namesake by default)
+Service=companion-llama-proxy.service
+
+[Install]
+WantedBy=sockets.target
