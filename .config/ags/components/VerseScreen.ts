@@ -6,6 +6,8 @@ import { Astal, Gdk, Gtk } from "ags/gtk3"
 import GLib from "gi://GLib"
 import { px } from "../scale"
 import { rgbOf } from "../colors"
+import { glassSigil } from "../glassTone"
+import * as levi from "../leviArt"
 
 const VERSES = GLib.get_user_config_dir() + "/ags/verses.txt"
 const ANSWER = GLib.get_user_state_dir() + "/ags/christian"
@@ -35,7 +37,67 @@ let closeOpen: (() => void) | null = null
 // Size of the card against the first design (1.0 = 73% of the screen wide).
 const CARD_SCALE = 0.72
 
+// Leviathan (a theme with the sigil look): the same card as a black panel
+// between gold bands of teeth, the cross in gold at the heart of a seal, the
+// reference in wide gold capitals.
+function drawSigil(da: Gtk.DrawingArea, cr: any, verse: { ref: string; text: string }) {
+  const W = da.get_allocated_width(), H = da.get_allocated_height()
+  cr.setSourceRGB(0, 0, 0); cr.paint()
+  const k = (n: number) => px(n) * CARD_SCALE
+  const { GOLD, GOLD_LIGHT, GOLD_DIM, GOLD_MID, PARCHMENT, INK } = levi
+  const pw = Math.min(W * 0.73 * CARD_SCALE, k(1400)), ph = Math.min(H * 0.67 * CARD_SCALE, k(720))
+  const x = Math.round((W - pw) / 2), y = Math.round((H - ph) / 2), cx = W / 2, bandH = k(16)
+  cr.rectangle(x, y, pw, ph); levi.src(cr, INK); cr.fill()
+  levi.band(cr, x, y, pw, bandH, k(150)); levi.band(cr, x, y + ph - bandH, pw, bandH, k(150))
+  levi.src(cr, GOLD)
+  cr.rectangle(x, y + bandH + k(6), pw, Math.max(1, k(1.5))); cr.rectangle(x, y + ph - bandH - k(7.5), pw, Math.max(1, k(1.5))); cr.fill()
+  levi.src(cr, GOLD_DIM)
+  cr.rectangle(x, y + bandH, 1, ph - 2 * bandH); cr.rectangle(x + pw - 1, y + bandH, 1, ph - 2 * bandH); cr.fill()
+  // a column of small marks down each side, a row of glyphs under the top band
+  for (const sx of [x + k(34), x + pw - k(34)]) {
+    levi.markRun(cr, sx, y + bandH + k(40), sx, y + ph - bandH - k(40), k(11), k(2.6))
+    levi.teeth(cr, sx - k(14), y + bandH + k(40), sx - k(14), y + ph - bandH - k(40), k(9), k(6), sx < cx ? 1 : -1, 0, GOLD_DIM)
+  }
+
+  // wrap the verse first, so the whole block can be centred in the card
+  const size = k(36), lead = k(56)
+  cr.selectFontFace(levi.FACE, 0, 0); cr.setFontSize(size)
+  const lines: string[] = []
+  let cur = ""
+  for (const w of verse.text.split(/\s+/)) {
+    const next = cur ? cur + " " + w : w
+    if (cur && cr.textExtents(next).xAdvance > pw - k(300)) { lines.push(cur); cur = w } else cur = next
+  }
+  if (cur) lines.push(cur)
+  const head = k(345), block = head + k(85) + (lines.length - 1) * lead
+  const top = y + Math.max(k(46), (ph - k(60) - block) / 2)
+
+  // the seal, the cross at its heart, a hairline through it
+  const sy = top + k(64), R = k(58)
+  levi.src(cr, GOLD_DIM); cr.rectangle(cx - k(330), Math.round(sy) - 0.5, k(660), 1); cr.fill()
+  levi.disc(cr, cx, sy, R, INK)
+  levi.seal(cr, cx, sy, R)
+  levi.src(cr, GOLD)   // cross pattée (never the emperor's sigil here)
+  for (let i = 0; i < 4; i++) {
+    cr.save(); cr.translate(cx, sy); cr.rotate(i * Math.PI / 2)
+    cr.moveTo(0, 0); cr.lineTo(-R * 0.2, -R * 0.5); cr.lineTo(R * 0.2, -R * 0.5); cr.closePath(); cr.fill()
+    cr.restore()
+  }
+  levi.tracked(cr, "VERSE OF THE DAY", cx, top + k(160), k(17), k(9), GOLD)
+  let refSize = k(64)
+  while (refSize > k(30) && levi.trackedWidth(cr, verse.ref.toUpperCase(), refSize, refSize * 0.22) > pw - k(240)) refSize *= 0.92
+  levi.tracked(cr, verse.ref.toUpperCase(), cx, top + k(232), refSize, refSize * 0.22, GOLD_LIGHT)
+  levi.glyphRow(cr, cx - k(250), top + k(292), cx + k(250), top + k(292), k(17), k(4.6), GOLD)
+  cr.selectFontFace(levi.FACE, 0, 0); cr.setFontSize(size)
+  lines.forEach((l, i) => {
+    const e = cr.textExtents(l)
+    levi.src(cr, PARCHMENT); cr.moveTo(cx - e.xAdvance / 2, top + k(370) + i * lead); cr.showText(l)
+  })
+  levi.tracked(cr, "KING JAMES VERSION", cx, y + ph - bandH - k(40), k(14), k(6), GOLD_MID)
+}
+
 function draw(da: Gtk.DrawingArea, cr: any, verse: { ref: string; text: string }) {
+  if (glassSigil()) return drawSigil(da, cr, verse)
   const W = da.get_allocated_width(), H = da.get_allocated_height()
   cr.setSourceRGB(0, 0, 0); cr.paint()
   const k = (n: number) => px(n) * CARD_SCALE

@@ -57,6 +57,10 @@ Each theme is defined in a JSON file with:
 - **K.I.T** - monochrome (from 43PR); keyboard: Dr Pepper red, Knight Rider
   scanner lock animation
 - **Indy** - Indiana Jones palette
+- **Leviathan** - black, gold foil and violet, for the Destiny wallpaper; the rail,
+  notification cards, Settings, verse screen, key display, periodic table and
+  galaxy map are drawn as the emperor's sigil and trim (`look.tracery: "sigil"`,
+  ags/leviArt.ts); keyboard: violet with gold highlights
 - **Halloween** - orange / slime green / purple; keyboard: bruise violet with
   sickly green highlights, blood-on-black lock animation
 

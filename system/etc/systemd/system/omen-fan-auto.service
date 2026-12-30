@@ -1,0 +1,7 @@
+[Unit]
+Description=Omen Max 16: fans back to the firmware's curve (AGS Settings → Performance)
+Documentation=file:///home/Angel/projects/personal/dotfiles/system/README.md
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/omen-fan auto

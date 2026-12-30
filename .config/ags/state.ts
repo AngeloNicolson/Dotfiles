@@ -120,14 +120,13 @@ export const [syncDialogVisible, setSyncDialogVisible] = createState(false)
 // ── Bar style (Settings → Bar Studio) ───────────────────────────────────────
 // frame:   Sumi-style band round the desktop + left rail
 // shield:  Halo-themed top bar: three pills, workspace compass in the centre
-// nanosuit: suit-HUD strip (mode tiles, suit energy, honeycomb workspaces)
-export type BarStyle = "frame" | "shield" | "nanosuit"
-export const BAR_STYLES: BarStyle[] = ["frame", "shield", "nanosuit"]
+export type BarStyle = "frame" | "shield"
+export const BAR_STYLES: BarStyle[] = ["frame", "shield"]
 
 // look: how the rail is drawn (railArt.ts). "theme" follows the colour theme's
 // own choice (look.bar in its JSON, glass when it names none); "compass" is
 // the plain rail of small widgets with the workspace compass.
-export const BAR_LOOKS = ["theme", "glass", "lancet", "dash", "compass"] as const
+export const BAR_LOOKS = ["theme", "glass", "lancet", "dash", "sigil", "compass"] as const
 export type BarLook = typeof BAR_LOOKS[number]
 export interface FrameConfig { thickness: number, radius: number, opacity: number, rail: number, look: BarLook }
 export interface ShieldConfig { color: "theme" | "reach" }
@@ -147,7 +146,7 @@ export { barStyle, frameConfig, shieldConfig, FRAME_DEFAULTS, SHIELD_DEFAULTS }
 // Notifications (components/Notifications.tsx; Settings → Notifications).
 // look "theme" follows the colour theme's own choice (look.notifications in
 // its JSON); the others draw every card that way whatever the theme.
-export const NOTIFY_LOOKS = ["theme", "stained", "kitt"] as const
+export const NOTIFY_LOOKS = ["theme", "stained", "kitt", "sigil"] as const
 export type NotifyLook = typeof NOTIFY_LOOKS[number]
 // chant: the clip the stained glass look sings for each level, a file name in
 // assets/sounds/ or "system" for the system's own sound (Settings → Herald).

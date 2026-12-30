@@ -36,15 +36,16 @@ Shared modules at the top level, windows in `components/`.
 
 | Component | Window / part |
 |-----------|---------------|
-| `FrameBar`, `ShieldBar`, `NanosuitBar`, `BarWidgets` | The three bar styles and their shared widgets (Settings → Bar Studio picks one) |
-| `Rail`, `railArt.ts` | The FRAME rail as one drawing, in the look the theme names (`look.bar`: glass, lancet, dash) or Bar Studio picks |
+| `FrameBar`, `ShieldBar`, `BarWidgets` | The two bar styles and their shared widgets (Settings → Bar Studio picks one) |
+| `Rail`, `railArt.ts` | The FRAME rail as one drawing, in the look the theme names (`look.bar`: glass, lancet, dash, sigil) or Bar Studio picks |
+| `../leviArt.ts` | The Leviathan theme's shapes (`look.tracery: "sigil"`): the gold sigil, fine rings, glyph rows, bands of teeth. The rail, the cards, Settings, the verse screen, the key display, the periodic table and the galaxy map all draw their Leviathan look with these |
 | `PlannerWindow`, `Planner`, `Pomodoro`, `SyncIndicator` | Planner + pomodoro popup (`Super+P`) |
 | `SettingsWindow`, `glass`, `BarStudio`, `ThemeSelector` | Settings (`Super+,`) and its glass cards / switch cards |
 | `DisplayLayout`, `DisplayEQ` | Display arranger + Settings → Display (Screens, Tiling, Colour) |
 | `BluetoothWindow`, `BluetoothActions` | Bluetooth manager popup + Settings → Bluetooth |
 | `AudioEQ` | EQ filter chain, hardware sink volume / mute / selection |
 | `WallpaperCarousel`, `WallpaperLibrary` | Wallpaper carousel (`Super+W`): scan, favourites, apply |
-| `Notifications`, `NotificationCenter`, `../notifyArt.ts` | Herald: AGS is the notification daemon and draws the cards (stained glass or K.I.T.T., per theme or Settings → Herald; levels by `notify-send -c reminder` / `-c deadline` / urgency; pause). Cards are one fixed size, scaled with the screen and by the size picked in Settings; a new one slides down into the top place and the oldest slides off to the right. Each look has a sound per level, picked in Settings from `assets/sounds/` (sung phrases for stained glass), played at the volume set by the slider there (kept in `ui-state.json`). Clerestory (`Super+U`) is its centre. dunst answers only when AGS is down. Tests: `scripts/notify-test.py` |
+| `Notifications`, `NotificationCenter`, `../notifyArt.ts` | Herald: AGS is the notification daemon and draws the cards (stained glass, K.I.T.T. or Leviathan's sigil, per theme or Settings → Herald; levels by `notify-send -c reminder` / `-c deadline` / urgency; pause). Cards are one fixed size, scaled with the screen and by the size picked in Settings; a new one slides down into the top place and the oldest slides off to the right. Each look has a sound per level, picked in Settings from `assets/sounds/` (sung phrases for stained glass), played at the volume set by the slider there (kept in `ui-state.json`). Clerestory (`Super+U`) is its centre. dunst answers only when AGS is down. Tests: `scripts/notify-test.py` |
 | `CommandBar` | `Super+:` command bar |
 | `DestinationMenu`, `GalaxyOverlay` (+ `*Window`) | Director launcher and galaxy overlay |
 | `PeriodicTable` (+ `Window`), `BreakPopupWindow`, `WorkspaceOsd` | Periodic table, pomodoro break popup, workspace readout |

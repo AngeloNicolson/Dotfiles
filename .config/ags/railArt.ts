@@ -12,15 +12,20 @@
 //   dash     the K.I.T.T. panel: workspaces are the scanner stood on end,
 //            brightest where you are; the voice box shows the volume; lit
 //            dashboard buttons for the rest and a red readout for the time.
+//   sigil    Leviathan: the emperor's sigil at the head in gold foil, a column
+//            of small glyphs between bands of teeth, the workspaces fine gold
+//            rings (where you are: a gold disc in a scalloped ring and a ring
+//            of violet dots), status in the same rings. It shows no time.
 //
 // Sharp edges and solid colour only. A look is drawn `design` px wide and
 // scaled to the rail's real width, so Bar Studio's rail width resizes it whole.
 import Gtk from "gi://Gtk?version=3.0"
 import { stain, glassGrey, glassGothic, foil, BLACKLETTER_BOLD } from "./glassTone"
 import { rgbOf, LIGHT_FALLBACK, type RGB } from "./colors"
+import * as levi from "./leviArt"
 
-export type RailLookName = "glass" | "lancet" | "dash"
-export const RAIL_LOOKS: RailLookName[] = ["glass", "lancet", "dash"]
+export type RailLookName = "glass" | "lancet" | "dash" | "sigil"
+export const RAIL_LOOKS: RailLookName[] = ["glass", "lancet", "dash", "sigil"]
 
 export interface Zone { id: string, x: number, y: number, w: number, h: number }
 
@@ -459,7 +464,86 @@ const dash: RailLook = {
   },
 }
 
-export const LOOKS: Record<RailLookName, RailLook> = { glass, lancet, dash }
+// ── sigil: Leviathan ────────────────────────────────────────────────────────
+// Its own gold, violet and black (leviArt.ts), never the theme's colours.
+const sigilLook: RailLook = {
+  design: 48, top: 8, mark: 116, cell: 40, cellGap: 0, stat: 38, statGap: 0, volExtra: 0, between: 0, clock: 0, bottom: 12,   // no clock in this look
+  paint(cr, _da, k, w, h, zones, st) {
+    const { GOLD, GOLD_LIGHT, GOLD_MID, GOLD_DIM, VIOLET, VIOLET_DEEP, INK } = levi
+    const cx = w / 2, x0 = Math.round(2 * k), ww = w - 2 * x0
+    roundRect(cr, x0, Math.round(4 * k), ww, h - Math.round(8 * k), 6 * k)   // the ground
+    levi.src(cr, INK, 0.94); cr.fill()
+
+    const m = zone(zones, "mark")!, ws = wsZones(zones)
+    const cells = zones.filter((z) => ["vol", "bt", "net", "bat"].includes(z.id))
+    const hot = (id: string) => st.hover === id
+
+    // the head: the sigil under a double arch
+    const sy = m.y + 66 * k
+    cr.newPath(); cr.arc(cx, m.y + 30 * k, 17 * k, Math.PI, 2 * Math.PI)
+    levi.src(cr, GOLD); cr.setLineWidth(Math.max(1, 1.2 * k)); cr.stroke()
+    cr.newPath(); cr.arc(cx, m.y + 30 * k, 12 * k, Math.PI, 2 * Math.PI)
+    levi.src(cr, GOLD_DIM); cr.setLineWidth(1); cr.stroke()
+    levi.disc(cr, cx, m.y + 7 * k, 1.8 * k, GOLD)
+    levi.sigil(cr, cx, sy, 27 * k, hot("mark") ? GOLD_LIGHT : GOLD)
+
+    // a length of the hanging: teeth down both edges, a violet hairline inside
+    // each, a column of glyphs in the middle and one of small marks either side
+    const run = (top: number, bottom: number, start: number) => {
+      if (bottom - top < 30 * k) return
+      levi.notchLine(cr, x0 + 3 * k, w - x0 - 3 * k, top, 9 * k, false)
+      levi.notchLine(cr, x0 + 3 * k, w - x0 - 3 * k, bottom, 9 * k, true)
+      const a = top + 13 * k, b = bottom - 13 * k
+      levi.teeth(cr, x0 + 2 * k, a, x0 + 2 * k, b, 5.2 * k, 3.6 * k, 1, 0)
+      levi.teeth(cr, w - x0 - 2 * k, a, w - x0 - 2 * k, b, 5.2 * k, 3.6 * k, -1, 0)
+      levi.src(cr, VIOLET_DEEP)
+      for (const vx of [x0 + 8.5 * k, w - x0 - 8.5 * k]) { cr.rectangle(Math.round(vx) - 0.5, a, 1, b - a); cr.fill() }
+      levi.glyphRow(cr, cx, a, cx, b, 10.5 * k, 2.9 * k, GOLD, 1, start)
+      levi.markRun(cr, cx - 9.5 * k, a, cx - 9.5 * k, b, 6.2 * k, 1.5 * k)
+      levi.markRun(cr, cx + 9.5 * k, a, cx + 9.5 * k, b, 6.2 * k, 1.5 * k)
+    }
+    const headBottom = m.y + m.h
+    const wsTop = ws.length ? ws[0].y : h / 2, wsBottom = ws.length ? ws[ws.length - 1].y + ws[ws.length - 1].h : h / 2
+    const statTop = cells.length ? cells[0].y : h - 12 * k
+    run(headBottom - 6 * k, wsTop - 8 * k, 0)
+    run(wsBottom + 8 * k, statTop - 8 * k, 7)
+
+    // workspaces: a fine ring each, lit where a window lives. Where you are is
+    // a gold disc in a scalloped ring; it slides to the next while you switch.
+    for (const z of ws) {
+      const id = idOf(z), [zx, zy] = mid(z), used = st.used.has(id), here = id === st.focused
+      if (here) continue
+      const lit = used || hot(z.id)
+      levi.ring(cr, zx, zy, 15 * k, lit ? GOLD : GOLD_DIM, Math.max(1, (hot(z.id) ? 1.8 : 1.2) * k))
+      levi.dotRing(cr, zx, zy, 11.6 * k, 20, Math.max(0.5, 0.55 * k), GOLD_DIM)
+      text(cr, String(id), zx, zy, 15 * k, lit ? GOLD_LIGHT : GOLD_MID, 1, false, levi.FACE)
+    }
+    if (ws.length) {
+      const zy = slideY(ws, st.pos) + ws[0].h / 2
+      levi.disc(cr, cx, zy, 19.5 * k, INK)
+      levi.ring(cr, cx, zy, 19 * k, GOLD, Math.max(1, 1.2 * k))
+      levi.petals(cr, cx, zy, 15.8 * k, 16, 5 * k, 2.8 * k, GOLD, Math.max(0.8, 0.9 * k))
+      levi.dotRing(cr, cx, zy, 13.4 * k, 22, Math.max(0.6, 0.75 * k), VIOLET)
+      levi.disc(cr, cx, zy, 10.8 * k, GOLD)
+      text(cr, String(st.focused), cx, zy, 16 * k, INK, 1, true, levi.FACE)
+    }
+
+    // the foot: the same ring round each status symbol, gold while the thing
+    // is on (sound not muted, Bluetooth connected, Wi-Fi up)
+    const s = status(st)
+    if (cells.length) { levi.src(cr, GOLD); cr.rectangle(x0 + 3 * k, Math.round(statTop - 2 * k), ww - 6 * k, Math.max(1, Math.round(1.2 * k))); cr.fill() }
+    for (const z of cells) {
+      const [zx, zy] = mid(z), it = (s as any)[z.id]
+      const on = z.id === "bat" ? !!s.bat && !s.bat.low : z.id === "vol" ? s.vol.on : !!it?.lit
+      levi.ring(cr, zx, zy, 15.5 * k, on || hot(z.id) ? GOLD : GOLD_DIM, Math.max(1, (hot(z.id) ? 1.8 : 1.2) * k))
+      levi.dotRing(cr, zx, zy, 12.4 * k, 24, Math.max(0.5, 0.5 * k), on ? GOLD_MID : GOLD_DIM)
+      if (z.id === "bat" && s.bat) text(cr, s.bat.pct, zx, zy, 10.5 * k, s.bat.low ? [1, 0.3, 0.25] : GOLD_LIGHT, 1, false, levi.FACE)
+      else if (it) text(cr, it.glyph, zx, zy, 15 * k, GOLD_LIGHT, it.on ? 1 : 0.45, false)
+    }
+  },
+}
+
+export const LOOKS: Record<RailLookName, RailLook> = { glass, lancet, dash, sigil: sigilLook }
 // The look as this theme draws it: the lancet in Gothic tracery if the theme asks (look.tracery).
 export const railLookFor = (name: RailLookName): RailLook => name === "lancet" && glassGothic() ? lancetGothic : LOOKS[name]
 

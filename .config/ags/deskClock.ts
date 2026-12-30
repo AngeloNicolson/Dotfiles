@@ -25,6 +25,7 @@ const hasAnurati = (() => {
 const SCENES: Record<string, [number, number, number]> = {
   "templar": [0.03, 0.03, 0.04],
   "templar-blood": [0.36, 0.02, 0.04],
+  "templar-destiny": [0.03, 0.03, 0.04],
 }
 // The day's lettering is the Anurati typeface when it is installed (free for
 // personal use; put Anurati-Regular.otf in ~/.local/share/fonts and restart

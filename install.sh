@@ -876,16 +876,18 @@ restart_shell() {
     fi
 }
 
-# Fonts the Templar theme draws with, fetched into ~/.local/share/fonts when
+# Fonts the Templar and Leviathan themes draw with, fetched into ~/.local/share/fonts when
 # missing (none is kept in this repo). Without them AGS still runs: the
 # wallpaper clock draws its own letters and the cards use the default face.
 #   UnifrakturMaguntia, UnifrakturCook  blackletter, SIL Open Font Licence (google/fonts)
+#   Jost                                the Leviathan theme's geometric capitals, SIL Open Font Licence (google/fonts)
 #   Anurati                             the wallpaper clock's day name; free for
 #                                       personal use only (Emmeran Richard), from a mirror
 FONTS=(
     # family | file kept | where from | the page it is linked from, if the site asks for one
     "UnifrakturMaguntia|UnifrakturMaguntia.ttf|https://github.com/google/fonts/raw/main/ofl/unifrakturmaguntia/UnifrakturMaguntia-Book.ttf"
     "UnifrakturCook|UnifrakturCook-Bold.ttf|https://github.com/google/fonts/raw/main/ofl/unifrakturcook/UnifrakturCook-Bold.ttf"
+    "Jost|Jost.ttf|https://github.com/google/fonts/raw/main/ofl/jost/Jost%5Bwght%5D.ttf"
     "Anurati|Anurati-Regular.otf|https://font.download/dl/font/anurati.zip|https://font.download/font/anurati"
 )
 mod_fonts() {
@@ -1288,6 +1290,10 @@ mod_omen() {
     #                                   front light bar: off at boot and after resume unless
     #                                   switched on in Settings → Power (polkit: start the
     #                                   on/off oneshots without a password)
+    #   omen-fan + units + 50-omen-fan.rules
+    #                                   fans at full speed or back to the firmware's curve
+    #                                   from Settings → Performance (polkit: start the
+    #                                   max/auto oneshots without a password)
     #   50-nvidia-powerd.rules          polkit: Settings → Power can start/stop
     #                                   nvidia-powerd (GPU Dynamic Boost) without a password
     #   50-omen-kbd-backlight.rules     polkit: lid-switch.sh can start the backlight
@@ -1305,6 +1311,8 @@ mod_omen() {
              usr/local/bin/omen-lightbar etc/systemd/system-sleep/omen-lightbar \
              etc/systemd/system/omen-lightbar.service etc/systemd/system/omen-lightbar-on.service \
              etc/systemd/system/omen-lightbar-off.service etc/polkit-1/rules.d/50-omen-lightbar.rules \
+             usr/local/bin/omen-fan etc/systemd/system/omen-fan-max.service \
+             etc/systemd/system/omen-fan-auto.service etc/polkit-1/rules.d/50-omen-fan.rules \
              usr/local/bin/wifi-resume-fix etc/systemd/system/wifi-resume-fix.service; do
         case "$f" in usr/local/bin/*|etc/systemd/system-sleep/*) mode=755 ;; *) mode=644 ;; esac
         if cmp -s "$DOTFILES_DIR/system/$f" "/$f"; then
@@ -1671,6 +1679,7 @@ mod_doctor() {
         [[ "$(cat /sys/bus/pci/devices/*/class 2>/dev/null | grep -c '^0x028000')" == 0 || "$(for d in /sys/bus/pci/devices/*; do [[ "$(cat "$d/class")" == 0x028000 ]] && cat "$d/d3cold_allowed"; done | sort -u)" == 0 ]] && d_ok "Wi-Fi card kept out of D3cold (survives suspend)" || d_bad "Wi-Fi card may be powered off in suspend (dead until reboot) - run: ./install.sh omen"
         [[ -x /usr/local/bin/wifi-resume-fix && "$(systemctl is-enabled wifi-resume-fix.service 2>/dev/null)" == enabled ]] && d_ok "wifi-resume-fix (Wi-Fi recovery after wake)" || d_bad "wifi-resume-fix not installed/enabled (Wi-Fi can stay dead after suspend) - run: ./install.sh omen"
         [[ -x /usr/local/bin/omen-lightbar && "$(systemctl is-enabled omen-lightbar.service 2>/dev/null)" == enabled ]] && d_ok "omen-lightbar (front light bar: $(/usr/local/bin/omen-lightbar status))" || d_bad "omen-lightbar not installed/enabled (front light bar stays lit) - run: ./install.sh omen"
+        [[ -x /usr/local/bin/omen-fan && -e /etc/polkit-1/rules.d/50-omen-fan.rules ]] && d_ok "omen-fan (fans: $(/usr/local/bin/omen-fan status 2>/dev/null))" || d_bad "omen-fan not installed (no Fans switch in Settings → Performance) - run: ./install.sh omen"
         [[ -e /proc/acpi/call ]] && d_ok "acpi_call loaded" || d_bad "acpi_call not loaded (package missing, or reboot pending after a kernel upgrade)"
         [[ "$(systemctl --user is-enabled keyboard-reactive.service 2>/dev/null)" == enabled ]] && d_ok "keyboard-reactive.service enabled" || d_bad "keyboard-reactive.service not enabled - run: ./install.sh services"
         [[ "$(systemctl --user is-active keyboard-reactive.service 2>/dev/null)" == active ]] && d_ok "keyboard-reactive.service active" || d_warn "keyboard-reactive.service not active (starts with the graphical session)"

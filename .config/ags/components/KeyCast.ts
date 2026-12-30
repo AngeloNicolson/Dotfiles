@@ -22,8 +22,10 @@
 // wrongly.)
 //
 // A theme with Gothic tracery (Templar) gets the cut-corner frame with red
-// lozenges and leaded caps, modifiers in red glass; other themes get the same
-// box in their own colours.
+// lozenges and leaded caps, modifiers in red glass; Leviathan (the sigil look)
+// a black box edged in gold with a row of teeth along the top and bottom,
+// modifiers as solid gold caps; other themes get the same box in their own
+// colours.
 import app from "ags/gtk3/app"
 import { Astal } from "ags/gtk3"
 import Gtk from "gi://Gtk?version=3.0"
@@ -33,7 +35,8 @@ import { keyCast } from "../state"
 import { px } from "../scale"
 import { passThrough } from "../layer"
 import { rgbOf } from "../colors"
-import { glassGothic } from "../glassTone"
+import { glassGothic, glassSigil } from "../glassTone"
+import * as levi from "../leviArt"
 import { onCompositorEvent, hyprEval } from "../compositor"
 
 type RGB = [number, number, number]
@@ -124,14 +127,15 @@ export default function KeyCastWindow(gdkMonitor: number | any) {
   }
 
   // ── drawing ──
-  const SANS = "Adwaita Sans"
+  const PLAIN = "Adwaita Sans"
   da.connect("draw", (_w: any, cr: any) => {
     if (!chips.length) return false
-    const gothic = glassGothic()
-    const bg: RGB = gothic ? [0.035, 0.035, 0.04] : rgbOf(da, "bg_dark")
-    const fg: RGB = gothic ? [1, 1, 1] : rgbOf(da, "fg_bright")
-    const hot: RGB = gothic ? [0.90, 0.07, 0.125] : rgbOf(da, "accent")
-    const cap: RGB = gothic ? [0.20, 0.20, 0.21] : rgbOf(da, "bg_lighter")
+    const gothic = glassGothic(), sig = glassSigil()
+    const SANS = sig ? levi.FACE : PLAIN
+    const bg: RGB = sig ? levi.INK : gothic ? [0.035, 0.035, 0.04] : rgbOf(da, "bg_dark")
+    const fg: RGB = sig ? levi.GOLD_LIGHT : gothic ? [1, 1, 1] : rgbOf(da, "fg_bright")
+    const hot: RGB = sig ? levi.GOLD : gothic ? [0.90, 0.07, 0.125] : rgbOf(da, "accent")
+    const cap: RGB = sig ? levi.INK : gothic ? [0.20, 0.20, 0.21] : rgbOf(da, "bg_lighter")
     const rgb = (c: RGB, a = 1) => cr.setSourceRGBA(c[0], c[1], c[2], a)
     const capH = 40 * k, padX = 13 * k, gap = 16 * k, join = 4 * k, inset = 20 * k
     const width = (s: string, size: number, bold: boolean) => { cr.selectFontFace(SANS, 0, bold ? 1 : 0); cr.setFontSize(size); return cr.textExtents(s).xAdvance }
@@ -156,7 +160,11 @@ export default function KeyCastWindow(gdkMonitor: number | any) {
     cr.lineTo(bx + bw - cut, by + bh); cr.lineTo(bx + cut, by + bh); cr.lineTo(bx, by + bh - cut); cr.lineTo(bx, by + cut); cr.closePath()
     rgb(bg); cr.fillPreserve()
     if (gothic) { cr.setSourceRGB(0, 0, 0); cr.setLineWidth(6 * k); cr.strokePreserve() }
-    rgb(fg, 0.46); cr.setLineWidth(gothic ? 2 : 1); cr.stroke()
+    if (sig) {
+      rgb(hot); cr.setLineWidth(Math.max(1, 1.5 * k)); cr.stroke()
+      levi.teeth(cr, bx + 7 * k, by + 3 * k, bx + bw - 7 * k, by + 3 * k, 5.2 * k, 3.6 * k, 0, 1)
+      levi.teeth(cr, bx + 7 * k, by + bh - 3 * k, bx + bw - 7 * k, by + bh - 3 * k, 5.2 * k, 3.6 * k, 0, -1)
+    } else { rgb(fg, 0.46); cr.setLineWidth(gothic ? 2 : 1); cr.stroke() }
     if (gothic) {
       const d = 4.5 * k, o = cut / 2
       for (const [x, y] of [[bx + o, by + o], [bx + bw - o, by + o], [bx + o, by + bh - o], [bx + bw - o, by + bh - o]]) {
@@ -175,11 +183,11 @@ export default function KeyCastWindow(gdkMonitor: number | any) {
           const mod = i < p.c.mods.length
           cr.newPath(); cr.rectangle(cx, cy - capH / 2, w, capH); rgb(mod ? hot : cap); cr.fillPreserve()
           if (gothic) { cr.setSourceRGB(0.02, 0.02, 0.03); cr.setLineWidth(4 * k); cr.strokePreserve() }
-          rgb(fg, gothic ? 0.3 : 0.45); cr.setLineWidth(1); cr.stroke()
+          rgb(sig ? hot : fg, sig ? 1 : gothic ? 0.3 : 0.45); cr.setLineWidth(1); cr.stroke()
           put(labels[i], cx + (w - width(labels[i], 14 * k, true)) / 2, cy, 14 * k, gothic || !mod ? fg : bg, true)
           cx += w + join
         })
-        if (p.c.count > 1) put(`×${p.c.count}`, cx + 4 * k, cy, 13 * k, hot, true)
+        if (p.c.count > 1) put(`×${p.c.count}`, cx + 4 * k, cy, 13 * k, sig ? levi.VIOLET : hot, true)
       }
       x += p.w + gap
     }

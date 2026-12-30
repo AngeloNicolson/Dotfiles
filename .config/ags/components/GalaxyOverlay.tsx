@@ -9,7 +9,11 @@ import {
   type PlanetState, type MoonState, type CraftState, type Vec3,
 } from "../ephemeris"
 import { STARS } from "../stars"
-import { glassGothic, BLACKLETTER } from "../glassTone"
+import { glassGothic, glassSigil, BLACKLETTER } from "../glassTone"
+import {
+  GOLD, GOLD_LIGHT, GOLD_MID, GOLD_DIM, VIOLET, VIOLET_DEEP, INK, PARCHMENT, FACE,
+  sigil, seal, ring as ringLine, disc, dotRing, teeth, band as trimBand, notchLine, tracked, trackedWidth,
+} from "../leviArt"
 
 // The Galaxy overlay: a live 3D map of the solar system.
 //
@@ -30,8 +34,17 @@ import { glassGothic, BLACKLETTER } from "../glassTone"
 // planets numbered I-VIII, probes as small crosses, and round the system a
 // calendar ring: the twelve months in Latin, each where Earth is in that month,
 // so Earth's place reads the date. (No zodiac and no astrological signs: the
-// user's call.) Everything underneath - positions, camera, hit testing - is
-// the same for both looks.
+// user's call.)
+//
+// A theme with the sigil (Leviathan) draws the same map in gold foil on black
+// (leviArt.ts): orbits as gold hairlines, every body a flat gold-toned disc (its
+// own colour's lightness) edged in gold, the Sun the emperor's sigil in a seal,
+// Earth ringed in violet, probes as small sigils, names in wide-tracked
+// capitals, the calendar a fine double ring with a row of teeth, and the screen
+// trimmed with the toothed band at head and foot.
+//
+// Everything underneath - positions, camera, hit testing - is the same for
+// all three looks.
 //
 // Keys: h/l (or k/j) step inward/outward through the bodies, Enter focuses
 // the one picked, +/- zoom, Home = now, r = reset the view, Escape steps back.
@@ -46,6 +59,7 @@ const DEG = Math.PI / 180
 const FONT = "JetBrainsMono Nerd Font"
 const SANS = "Adwaita Sans"
 const RED: RGB = [0.90, 0.07, 0.125], LEAD: RGB = [0.02, 0.02, 0.03], WHITE: RGB = [1, 1, 1]
+const UMBER: RGB = [0.30, 0.235, 0.11]   // Leviathan: the darkest a body's gold goes
 const MONTHS_LATIN = ["IAN", "FEB", "MAR", "APR", "MAI", "IVN", "IVL", "AVG", "SEP", "OCT", "NOV", "DEC"]
 const ROMAN_PARTS: [number, string][] = [[1000, "M"], [900, "CM"], [500, "D"], [400, "CD"], [100, "C"], [90, "XC"], [50, "L"], [40, "XL"], [10, "X"], [9, "IX"], [5, "V"], [4, "IV"], [1, "I"]]
 function roman(n: number): string {
@@ -216,8 +230,9 @@ interface Hit {
   hitR: number
 }
 
-/** fancy = a body's name in the Gothic look (blackletter); num = its Roman number, drawn before it. */
-interface Label { x: number, y: number, text: string, fancy?: boolean, num?: string, lead?: number }
+/** fancy = a body's name in the Gothic look (blackletter) or the Leviathan one (tracked capitals, of
+ *  this size and tracking); num = its Roman number, drawn before it. */
+interface Label { x: number, y: number, text: string, fancy?: boolean, num?: string, lead?: number, size?: number, track?: number }
 
 interface Scene {
   width: number
@@ -232,8 +247,13 @@ interface Scene {
   bodies: { p: PlanetState, d: Disc, path: Pt[], light: Vec3 }[]
   probes: { c: CraftState, d: Disc, from: Pt }[]
   equinox: Pt
-  /** Gothic look: the calendar ring round the system. */
-  ring: { inner: Pt[], outer: Pt[], ticks: [Pt, Pt][], months: { x: number, y: number, text: string, now: boolean }[] } | null
+  /** Gothic and Leviathan looks: the calendar ring round the system. The last four are the
+   *  Leviathan ring's: its second hairlines, its row of teeth, the equinox and solstice lines
+   *  across the system, and Earth's place on the ring. */
+  ring: {
+    inner: Pt[], outer: Pt[], ticks: [Pt, Pt][], months: { x: number, y: number, text: string, now: boolean }[],
+    fine?: Pt[][], teeth?: Pt[][], axes?: [Pt, Pt][], here?: Pt,
+  } | null
   nameSize: number
   focus: { p: PlanetState, d: Disc, light: Vec3 } | null
   moonRings: { m: MoonState, d: Disc, back: Pt[], front: Pt[] }[]
@@ -338,6 +358,7 @@ export default function GalaxyOverlay() {
   let cacheValid = false
   let A = 1   // alpha multiplier for the layer being drawn (fades during zoom)
   let gothic = glassGothic()
+  let sigilLook = glassSigil()             // the Leviathan look; never true together with gothic
   let kbSel: string | null = null          // body picked with the keys (shown as a hover)
   let monthLons: number[] = []             // Earth's longitude on the 1st of each month
   let monthYear = NaN
@@ -375,14 +396,19 @@ export default function GalaxyOverlay() {
   function bodyColor(id: string): RGB {
     let c = colorCache.get(id)
     if (!c) {
-      c = id === "sun" && gothic ? RED : tone(hexRGB(BODY_COLOR[id] ?? DEFAULT_COLOR))
+      c = id === "sun" && gothic ? RED : id === "sun" && sigilLook ? GOLD : tone(hexRGB(BODY_COLOR[id] ?? DEFAULT_COLOR))
       colorCache.set(id, c)
     }
     return c
   }
   // A body's colour as drawn: muted toward the theme, or in the Gothic look
-  // the grey of its lightness.
+  // the grey of its lightness, or in the Leviathan look the gold of it (dark
+  // gold through foil to parchment).
   function tone(c: RGB): RGB {
+    if (sigilLook) {
+      const l = clamp((0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2] - 0.3) / 0.6, 0, 1)
+      return l < 0.5 ? mix(UMBER, GOLD, l * 2) : mix(GOLD, PARCHMENT, l * 2 - 1)
+    }
     if (!gothic) return mix(c, P.bg_lighter, 0.12)
     const g = 0.22 + 0.56 * (0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2])
     return [g, g, g + 0.012]
@@ -414,7 +440,7 @@ export default function GalaxyOverlay() {
     moons = focusId ? moonsOf(focusId, shownAt) : []
     orbitPaths = new Map(planets.map(p => [p.id, orbitPath(p.id, shownAt, p.kind === "dwarf" ? 256 : 160)]))
     maxAphelion = Math.max(...planets.map(p => aphelion(p.id, shownAt)))
-    if (gothic && shownAt.getFullYear() !== monthYear) {
+    if ((gothic || sigilLook) && shownAt.getFullYear() !== monthYear) {
       monthYear = shownAt.getFullYear()
       monthLons = MONTHS_LATIN.map((_, m) => solarSystem(new Date(monthYear, m, 1)).find(p => p.id === "earth")?.lon ?? m * 30)
     }
@@ -549,8 +575,10 @@ export default function GalaxyOverlay() {
     const e = easeInOut(zoom)
     const labelSize = Math.max(10, minDim * 0.012)
     const infoSize = Math.max(11, minDim * 0.014)
-    const nameSize = gothic ? labelSize * 1.6 : labelSize
-    const nameFace = gothic ? BLACKLETTER : FONT
+    const themed = gothic || sigilLook
+    const nameSize = gothic ? labelSize * 1.6 : sigilLook ? labelSize * 1.1 : labelSize
+    const nameFace = gothic ? BLACKLETTER : sigilLook ? FACE : FONT
+    const nameTrack = sigilLook ? nameSize * 0.24 : 0
     const nameOf = (n: string) => gothic ? titleCase(n) : n.toUpperCase()
 
     // Distance compression: the Sun's surroundings get a fixed margin, then
@@ -599,10 +627,12 @@ export default function GalaxyOverlay() {
     })
     const eq = proj([sysR * 1.06, 0, 0])
 
-    // Gothic look: the calendar ring, in the plane of the planets, beyond the probes.
+    // Gothic and Leviathan looks: the calendar ring, in the plane of the planets, beyond the probes.
     let ring: Scene["ring"] = null
-    if (gothic && e < 1 && monthLons.length === 12) {
+    if (themed && e < 1 && monthLons.length === 12) {
       const Ri = sysR * 1.17, Ro = sysR * 1.28
+      const gap = sysR * 0.012, tooth = sysR * 0.014   // Leviathan: between the paired lines; how deep a tooth is
+      const Rm = sigilLook ? (Ri + Ro - tooth) / 2 : (Ri + Ro) / 2
       const at = (R: number, deg: number): Pt => { const d = proj([R * Math.cos(deg * DEG), R * Math.sin(deg * DEG), 0]); return { x: d.x, y: d.y } }
       const circle = (R: number) => Array.from({ length: 120 }, (_, i) => at(R, i * 3))
       const month = shownAt.getMonth()
@@ -612,8 +642,16 @@ export default function GalaxyOverlay() {
         months: monthLons.map((lon, m) => {
           const next = monthLons[(m + 1) % 12]
           const mid = lon + ((next - lon + 360) % 360) / 2
-          return { ...at((Ri + Ro) / 2, mid), text: MONTHS_LATIN[m], now: m === month }
+          return { ...at(Rm, mid), text: MONTHS_LATIN[m], now: m === month }
         }),
+      }
+      if (sigilLook) {
+        // A second hairline inside each edge; teeth hanging inward from the outer pair, one every two degrees.
+        ring.fine = [circle(Ri + gap), circle(Ro - gap)]
+        ring.teeth = Array.from({ length: 180 }, (_, i) => [at(Ro - gap, i * 2 - 0.55), at(Ro - gap, i * 2 + 0.55), at(Ro - gap - tooth, i * 2)])
+        ring.axes = [[at(Ri, 0), at(Ri, 180)], [at(Ri, 90), at(Ri, 270)]]
+        const earth = planets.find(p => p.id === "earth")
+        if (earth) ring.here = at(Ri, earth.lon)
       }
     }
 
@@ -675,22 +713,24 @@ export default function GalaxyOverlay() {
     const sysLabels = new Map<string, Label>()
     if (e < 1) {
       const taken: Rect[] = [
-        discRect(sun.x, sun.y, sun.r),
+        discRect(sun.x, sun.y, sun.r * (sigilLook ? 1.7 : 1)),   // Leviathan: the seal round the Sun
         ...bodies.map(b => discRect(b.d.x, b.d.y, b.d.r)),
         ...probes.map(b => discRect(b.d.x, b.d.y, b.d.r * 1.4)),
       ]
       let order = 0
       bodies.forEach(b => {
-        const num = gothic && b.p.kind === "planet" ? roman(++order) : undefined
-        sysLabels.set(b.p.id, placeLabel(nameOf(b.p.name), b.d, cx, nameSize, taken, nameFace, gothic, num))
+        const num = themed && b.p.kind === "planet" ? roman(++order) : undefined
+        sysLabels.set(b.p.id, placeLabel(nameOf(b.p.name), b.d, cx, nameSize, taken, nameFace, themed, num, nameTrack))
       })
-      probes.forEach(b => sysLabels.set(b.c.id, placeLabel(b.c.name.toUpperCase(), { ...b.d, r: b.d.r * 1.4 }, cx, labelSize, taken)))
+      probes.forEach(b => sysLabels.set(b.c.id, sigilLook
+        ? placeLabel(b.c.name.toUpperCase(), { ...b.d, r: b.d.r * 1.6 }, cx, labelSize * 0.95, taken, FACE, true, undefined, labelSize * 0.2)
+        : placeLabel(b.c.name.toUpperCase(), { ...b.d, r: b.d.r * 1.4 }, cx, labelSize, taken)))
     }
     const moonLabels = new Map<string, Label>()
     if (focus) {
       const fx = focus.d.x
       const taken: Rect[] = [discRect(focus.d.x, focus.d.y, focus.d.r), ...moonRings.map(b => discRect(b.d.x, b.d.y, b.d.r))]
-      moonRings.forEach(b => moonLabels.set(b.m.id, placeLabel(nameOf(b.m.name), b.d, fx, nameSize, taken, nameFace, gothic)))
+      moonRings.forEach(b => moonLabels.set(b.m.id, placeLabel(nameOf(b.m.name), b.d, fx, nameSize, taken, nameFace, themed, undefined, nameTrack)))
     }
 
     return {
@@ -702,9 +742,9 @@ export default function GalaxyOverlay() {
   // Name beside a body. Tries the side away from the centre, then toward it,
   // then below and above, taking the first spot that overlaps nothing in
   // `taken`, and records where it went.
-  function placeLabel(text: string, d: Disc, cx: number, size: number, taken: Rect[], face = FONT, fancy = false, num?: string): Label {
-    const lead = num ? textW(num, size * 0.6, true, SANS) + size * 0.4 : 0
-    const w = textW(text, size, false, face) + lead
+  function placeLabel(text: string, d: Disc, cx: number, size: number, taken: Rect[], face = FONT, fancy = false, num?: string, track = 0): Label {
+    const lead = !num ? 0 : sigilLook ? trackedWidth(measureCr, num, size * 0.7, size * 0.05) + size * 0.7 : textW(num, size * 0.6, true, SANS) + size * 0.4
+    const w = (track ? trackedWidth(measureCr, text, size, track) : textW(text, size, false, face)) + lead
     const gap = d.r + size * 0.6
     const right = d.x + gap, left = d.x - gap - w
     const mid = d.y + size * 0.35
@@ -717,7 +757,7 @@ export default function GalaxyOverlay() {
     const box = ([lx, ly]: [number, number]): Rect => ({ x0: lx - 2, y0: ly - size * 0.85, x1: lx + w + 2, y1: ly + size * 0.3 })
     const free = spots.find(sp => !taken.some(t => overlaps(t, box(sp)))) ?? spots[0]
     taken.push(box(free))
-    return { x: free[0], y: free[1], text, fancy, num, lead }
+    return { x: free[0], y: free[1], text, fancy, num, lead, size, track }
   }
 
   function hitAt(S: Scene, x: number, y: number): Hit | null {
@@ -747,9 +787,29 @@ export default function GalaxyOverlay() {
     cr.showText(s)
   }
 
-  // A body's name: plain, or in the Gothic look its number in red and the name in blackletter.
+  // Leviathan: wide-tracked capitals from x, on the baseline y (leviArt's own src knows nothing of A).
+  function caps(cr: any, s: string, x: number, y: number, size: number, track: number, c: RGB, a = 1) {
+    tracked(cr, s, x, y - size * 0.35, size, track, c, a * A, false, "left")
+  }
+  // Leviathan: a piece drawn with leviArt that takes no alpha (the seal), faded with the layer.
+  function faded(cr: any, x: number, y: number, r: number, draw: () => void) {
+    if (A >= 1) { draw(); return }
+    cr.save()
+    cr.rectangle(x - r, y - r, 2 * r, 2 * r); cr.clip()
+    cr.pushGroup(); draw(); cr.popGroupToSource(); cr.paintWithAlpha(A)
+    cr.restore()
+  }
+
+  // A body's name: plain, or in the Gothic look its number in red and the name in blackletter,
+  // or in the Leviathan look its number in gold and the name in tracked capitals.
   function drawLabel(cr: any, S: Scene, l: Label, lit: boolean) {
     if (!l.fancy) { text(cr, l.text, l.x, l.y, S.labelSize, lit, lit ? P.fg_bright : P.fg_dim); return }
+    if (sigilLook) {
+      const size = l.size ?? S.nameSize
+      if (l.num) caps(cr, l.num, l.x, l.y, size * 0.7, size * 0.05, lit ? GOLD : GOLD_MID)
+      caps(cr, l.text, l.x + (l.lead ?? 0), l.y, size, l.track ?? 0, lit ? PARCHMENT : GOLD_LIGHT)
+      return
+    }
     if (l.num) text(cr, l.num, l.x, l.y - S.nameSize * 0.1, S.nameSize * 0.6, true, RED, 1, SANS)
     text(cr, l.text, l.x + (l.lead ?? 0), l.y, S.nameSize, false, WHITE, lit ? 1 : 0.86, BLACKLETTER)
   }
@@ -808,6 +868,7 @@ export default function GalaxyOverlay() {
     cr.newPath()
     cr.arc(d.x, d.y, d.r, 0, 2 * Math.PI)
     if (gothic) { leadLine(cr, Math.max(1.5, Math.min(4, d.r * 0.3)), 0.4); return }
+    if (sigilLook) { src(cr, GOLD); cr.setLineWidth(Math.max(1, Math.min(2, d.r * 0.08))); cr.stroke(); return }   // foil edge
     src(cr, mix(base, NIGHT, 0.45))
     cr.setLineWidth(1)
     cr.stroke()
@@ -890,6 +951,11 @@ export default function GalaxyOverlay() {
 
   function drawDiamond(cr: any, d: Disc, hovered: boolean) {
     if (gothic) { crossPattee(cr, d.x, d.y, d.r * 1.5, hovered ? RED : [0.85, 0.85, 0.86]); return }
+    if (sigilLook) {   // the sigil, small, on a black disc (so the line out to it stops short)
+      disc(cr, d.x, d.y, d.r * 1.6, INK, A)
+      sigil(cr, d.x, d.y, d.r * 1.5, hovered ? GOLD_LIGHT : GOLD, A)
+      return
+    }
     const s = d.r * 1.4
     cr.newPath()
     cr.moveTo(d.x, d.y - s)
@@ -905,6 +971,18 @@ export default function GalaxyOverlay() {
   }
 
   function drawHoverSquares(cr: any, x: number, y: number, distance: number, size: number) {
+    if (sigilLook) {   // four wedges pointing in, as at the sigil's sides
+      src(cr, GOLD_LIGHT)
+      for (const [ux, uy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+        const px = x + ux * distance, py = y + uy * distance, h = size * 0.5, w = size * 0.62
+        cr.newPath()
+        cr.moveTo(px - ux * h, py - uy * h)
+        cr.lineTo(px + ux * h - uy * w, py + uy * h + ux * w)
+        cr.lineTo(px + ux * h + uy * w, py + uy * h - ux * w)
+        cr.closePath(); cr.fill()
+      }
+      return
+    }
     src(cr, P.fg_bright, 0.9)
     for (const [px, py] of [[x - distance, y], [x + distance, y], [x, y - distance], [x, y + distance]]) {
       cr.rectangle(px - size / 2, py - size / 2, size, size)
@@ -922,6 +1000,17 @@ export default function GalaxyOverlay() {
       const x = S.cx + q[0] / q[2] * F
       const y = S.cy + q[1] / q[2] * F
       if (x < -4 || y < -4 || x > S.width + 4 || y > S.height + 4) continue
+      if (sigilLook) {
+        // pale gold only; the brighter ones small diamonds
+        src(cr, GOLD_LIGHT, st.a * 0.8)
+        cr.newPath()
+        if (st.r > 1.3) {
+          const r = st.r * 1.5
+          cr.moveTo(x, y - r); cr.lineTo(x + r, y); cr.lineTo(x, y + r); cr.lineTo(x - r, y); cr.closePath()
+        } else cr.arc(x, y, st.r * 0.9, 0, 2 * Math.PI)
+        cr.fill()
+        continue
+      }
       if (gothic) {
         // white only; the brighter ones four-pointed
         src(cr, WHITE, st.a)
@@ -941,8 +1030,23 @@ export default function GalaxyOverlay() {
   }
 
   function drawSystem(cr: any, S: Scene) {
+    // Leviathan look: the equinox and solstice lines in violet, then the calendar
+    // ring: paired gold hairlines, teeth under the outer pair, a beaded mark at
+    // each month's first day, Earth's place a violet bead on the inner line.
+    if (S.ring && sigilLook) {
+      const R = S.ring, u = Math.max(2, S.minDim * 0.0018), size = S.labelSize
+      const stroke = (pts: Pt[], close: boolean, c: RGB, w: number) => { poly(cr, pts, close); src(cr, c); cr.setLineWidth(w); cr.stroke() }
+      for (const ax of R.axes ?? []) stroke(ax, false, VIOLET_DEEP, 1)
+      for (const line of R.fine ?? []) stroke(line, true, GOLD_DIM, 1)
+      for (const line of [R.inner, R.outer]) stroke(line, true, GOLD, 1.2)
+      src(cr, GOLD_MID)
+      for (const t of R.teeth ?? []) { poly(cr, t, true); cr.fill() }
+      for (const [a, b] of R.ticks) { stroke([a, b], false, GOLD, 1); disc(cr, b.x, b.y, u * 1.3, GOLD, A) }
+      for (const m of R.months) tracked(cr, m.text, m.x, m.y, size, size * 0.3, m.now ? GOLD_LIGHT : GOLD_MID, A)
+      if (R.here) { disc(cr, R.here.x, R.here.y, u * 3.2, INK, A); disc(cr, R.here.x, R.here.y, u * 1.5, VIOLET, A); ringLine(cr, R.here.x, R.here.y, u * 3.2, GOLD, 1, A) }
+    }
     // Gothic look: the calendar ring, then the orbits as lead came.
-    if (S.ring) {
+    else if (S.ring) {
       for (const line of [S.ring.inner, S.ring.outer]) { poly(cr, line, true); leadLine(cr, 5, 0.38) }
       for (const [a, b] of S.ring.ticks) { poly(cr, [a, b], false); leadLine(cr, 4, 0.38) }
       const size = S.labelSize * 1.05
@@ -952,8 +1056,9 @@ export default function GalaxyOverlay() {
     cr.setLineWidth(1.2)
     for (const b of S.bodies) {
       if (gothic && b.p.kind !== "dwarf") { poly(cr, b.path, true); leadLine(cr, 3.5); continue }
-      src(cr, gothic ? WHITE : P.accent, 0.28)
-      cr.setLineWidth(1.2)
+      if (sigilLook) src(cr, b.p.kind === "dwarf" ? GOLD_DIM : GOLD_MID, 0.75)   // gold hairlines
+      else src(cr, gothic ? WHITE : P.accent, 0.28)
+      cr.setLineWidth(sigilLook ? 1 : 1.2)
       if (b.p.kind === "dwarf") cr.setDash([4, 5], 0)
       poly(cr, b.path, true)
       cr.stroke()
@@ -961,7 +1066,16 @@ export default function GalaxyOverlay() {
     }
 
     // Sun: solid disc. Gothic look: a red rose with rays, the cross on it.
+    // Leviathan look: the sigil in its seal, on black.
     const sunColor = bodyColor("sun")
+    if (sigilLook) {
+      const { x, y } = S.sun, R = S.sun.r * 1.7
+      faded(cr, x, y, R + 3, () => {
+        disc(cr, x, y, R, INK)
+        if (R >= 18) { seal(cr, x, y, R); sigil(cr, x, y, R * 0.5, GOLD) }
+        else { ringLine(cr, x, y, R, GOLD, 1); disc(cr, x, y, R * 0.5, GOLD) }   // too small for the seal to read
+      })
+    }
     if (gothic) {
       const { x, y, r } = S.sun
       cr.newPath()
@@ -974,12 +1088,15 @@ export default function GalaxyOverlay() {
       }
       src(cr, RED); cr.fill()
     }
-    src(cr, sunColor)
-    cr.arc(S.sun.x, S.sun.y, S.sun.r, 0, 2 * Math.PI)
-    cr.fill()
+    if (!sigilLook) {
+      src(cr, sunColor)
+      cr.arc(S.sun.x, S.sun.y, S.sun.r, 0, 2 * Math.PI)
+      cr.fill()
+    }
     cr.newPath()
     cr.arc(S.sun.x, S.sun.y, S.sun.r, 0, 2 * Math.PI)
-    if (gothic) {
+    if (sigilLook) cr.newPath()
+    else if (gothic) {
       leadLine(cr, Math.max(2, S.sun.r * 0.18), 0.45)
       if (S.sun.r >= 7) crossPattee(cr, S.sun.x, S.sun.y, S.sun.r * 0.55, WHITE)
     } else {
@@ -996,12 +1113,13 @@ export default function GalaxyOverlay() {
       if (gothic && b.p.id === "earth") {   // home, ringed in red
         src(cr, RED); cr.setLineWidth(2); cr.newPath(); cr.arc(b.d.x, b.d.y, b.d.r + 5, 0, 2 * Math.PI); cr.stroke()
       }
+      if (sigilLook && b.p.id === "earth") ringLine(cr, b.d.x, b.d.y, b.d.r + 5, VIOLET, 1.5, A)   // home, ringed in violet
     }
 
     // Probes: a dashed line out from the system's edge to a diamond.
     for (const b of S.probes) {
-      src(cr, P.fg_dim, 0.5)
-      cr.setLineWidth(1.2)
+      if (sigilLook) src(cr, GOLD_DIM); else src(cr, P.fg_dim, 0.5)
+      cr.setLineWidth(sigilLook ? 1 : 1.2)
       cr.setDash([3, 4], 0)
       poly(cr, [b.from, { x: b.d.x, y: b.d.y }], false)
       cr.stroke()
@@ -1010,7 +1128,7 @@ export default function GalaxyOverlay() {
     }
 
     // Longitude 0 (the March equinox direction), to read the angles off.
-    if (!gothic) text(cr, "0°", S.equinox.x - textW("0°", S.labelSize, false) / 2, S.equinox.y + S.labelSize * 0.35,
+    if (!gothic && !sigilLook) text(cr, "0°", S.equinox.x - textW("0°", S.labelSize, false) / 2, S.equinox.y + S.labelSize * 0.35,
       S.labelSize, false, P.fg_dim, 0.8)
 
     for (const l of S.sysLabels.values()) drawLabel(cr, S, l, false)
@@ -1018,7 +1136,7 @@ export default function GalaxyOverlay() {
 
   function drawPlanetLayer(cr: any, S: Scene) {
     const F = S.focus!
-    const ringColor = () => src(cr, P.accent, 0.3)
+    const ringColor = () => sigilLook ? src(cr, GOLD_MID, 0.75) : src(cr, P.accent, 0.3)
     cr.setLineWidth(1.2)
     for (const r of S.moonRings) {
       ringColor()
@@ -1047,7 +1165,8 @@ export default function GalaxyOverlay() {
 
     if (S.moonRings.length === 0) {
       const t = MOONS_NOT_TRACKED.has(F.p.id) ? "HAS MOONS, BUT NONE IN JPL'S DATA" : "NO MOONS"
-      text(cr, t, F.d.x - textW(t, S.labelSize, false) / 2, F.d.y + F.d.r + S.labelSize * 2.5, S.labelSize, false, P.fg_dim)
+      if (sigilLook) tracked(cr, t, F.d.x, F.d.y + F.d.r + S.labelSize * 2.2, S.labelSize, S.labelSize * 0.3, GOLD_MID, A)
+      else text(cr, t, F.d.x - textW(t, S.labelSize, false) / 2, F.d.y + F.d.r + S.labelSize * 2.5, S.labelSize, false, P.fg_dim)
     }
   }
 
@@ -1063,6 +1182,18 @@ export default function GalaxyOverlay() {
       ? "CLICK A MOON  ·  H L: NEXT MOON  ·  DRAG TO ROTATE  ·  SCROLL TO ZOOM  ·  SHIFT+SCROLL: TIME (+CTRL FASTER)  ·  HOME: NOW  ·  ESC: BACK"
       : "CLICK A BODY TO FOCUS  ·  H L: NEXT BODY, ENTER: FOCUS  ·  DRAG TO ROTATE  ·  SCROLL TO ZOOM  ·  SHIFT+SCROLL: TIME (+CTRL FASTER)  ·  HOME: NOW  ·  R: RESET VIEW"
     const size = S.labelSize
+    if (sigilLook) {
+      // As the Gothic one: title and date at the head under the trim, the keys at the foot above it.
+      const m = S.minDim * 0.05, big = S.minDim * 0.02, mid = m + S.minDim * 0.012
+      tracked(cr, "MAPPA CAELI", m, mid, big, big * 0.42, GOLD_LIGHT, 1, false, "left")
+      const d = shownAt
+      const head = `${inPlanet ? title : "SYSTEMA SOLARE"}   ·   ${roman(d.getDate())} ${MONTHS_LATIN[d.getMonth()]} ${roman(d.getFullYear())}   ·   ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}   ·   ${when}`
+      tracked(cr, head, S.width - m - trackedWidth(cr, head, size, size * 0.18), mid, size, size * 0.18, GOLD_MID, 1, false, "left")
+      src(cr, GOLD_DIM); cr.setLineWidth(1); cr.newPath(); cr.moveTo(m, m + S.minDim * 0.04); cr.lineTo(S.width - m, m + S.minDim * 0.04); cr.stroke()
+      disc(cr, m, m + S.minDim * 0.04, Math.max(2, S.minDim * 0.002), GOLD); disc(cr, S.width - m, m + S.minDim * 0.04, Math.max(2, S.minDim * 0.002), GOLD)
+      tracked(cr, line2, S.cx, S.height - trimInset(S) - size * 1.3, size * 0.85, size * 0.1, GOLD_DIM)
+      return
+    }
     if (gothic) {
       // Title and date sit in the frame's head; only the keys stay at the foot.
       const m = S.minDim * 0.05
@@ -1093,6 +1224,25 @@ export default function GalaxyOverlay() {
     }
   }
 
+  // Leviathan look: the screen trimmed as the emperor's hangings are. The toothed
+  // band across the head and the foot, a fine line inside each (the head's
+  // notched, a bead in the notch), a double line down either side.
+  // trimInset = how far in from the screen's edge the inner lines sit.
+  const trimBandH = (S: Scene) => Math.max(8, Math.round(S.minDim * 0.009))
+  const trimInset = (S: Scene) => Math.round(S.minDim * 0.018) + trimBandH(S) + 5
+  function drawTrim(cr: any, S: Scene) {
+    const f = Math.round(S.minDim * 0.018), bh = trimBandH(S), W = S.width, H = S.height, r = S.minDim * 0.012
+    const top = f + bh + 5.5, foot = H - f - bh - 5.5
+    trimBand(cr, f, f, W - 2 * f, bh, S.minDim * 0.12)
+    trimBand(cr, f, H - f - bh, W - 2 * f, bh, S.minDim * 0.12)
+    notchLine(cr, f, W - f, top, r)
+    disc(cr, W / 2, top, r * 0.36, GOLD)
+    cr.newPath(); cr.moveTo(f, foot); cr.lineTo(W - f, foot); src(cr, GOLD); cr.setLineWidth(1.2); cr.stroke()
+    for (const [x, c, w] of [[f + 0.5, GOLD, 1.2], [f + 5.5, GOLD_DIM, 1], [W - f - 0.5, GOLD, 1.2], [W - f - 5.5, GOLD_DIM, 1]] as [number, RGB, number][]) {
+      cr.newPath(); cr.moveTo(x, top); cr.lineTo(x, foot); src(cr, c); cr.setLineWidth(w); cr.stroke()
+    }
+  }
+
   // The whole scene except hover effects.
   function renderScene(cr: any, S: Scene) {
     A = 1
@@ -1100,6 +1250,7 @@ export default function GalaxyOverlay() {
     cr.paint()
     drawStars(cr, S)
     if (gothic) drawFrame(cr, S)
+    else if (sigilLook) drawTrim(cr, S)
     if (S.e < 1) {
       A = 1 - S.e
       drawSystem(cr, S)
@@ -1152,8 +1303,9 @@ export default function GalaxyOverlay() {
 
   function measurePanel(lines: string[], size: number) {
     const pad = size * 0.8
-    const w = Math.max(...lines.map((l, i) => i === 0 && gothic ? textW(titleCase(l), size * 1.8, false, BLACKLETTER) : textW(l, size, i === 0)))
-    const head = gothic ? size * 2.4 : size * 1.5
+    const w = Math.max(...lines.map((l, i) => i === 0 && gothic ? textW(titleCase(l), size * 1.8, false, BLACKLETTER)
+      : i === 0 && sigilLook ? trackedWidth(measureCr, l, size * 1.15, size * 0.32) : textW(l, size, i === 0)))
+    const head = gothic ? size * 2.4 : sigilLook ? size * 2.3 : size * 1.5
     return { w: Math.ceil(w + pad * 2), h: Math.ceil(head + size * 1.5 * (lines.length - 1) + pad * 1.4) }
   }
 
@@ -1162,6 +1314,18 @@ export default function GalaxyOverlay() {
     const pad = size * 0.8
     const bx = Math.round(x) + 0.5
     const by = Math.round(y) + 0.5
+    if (sigilLook) {
+      // Black, a thin gold edge with teeth under its top, the title in tracked capitals over a gold rule.
+      const t = size * 0.3, top = by + pad * 0.7
+      src(cr, INK); cr.rectangle(bx, by, box.w, box.h); cr.fill()
+      src(cr, GOLD); cr.setLineWidth(1); cr.rectangle(bx, by, box.w, box.h); cr.stroke()
+      teeth(cr, bx, by, bx + box.w, by, size * 0.5, t, 0, 1, GOLD)
+      tracked(cr, lines[0], bx + pad, top + t + size * 0.65, size * 1.15, size * 0.32, GOLD_LIGHT, 1, false, "left")
+      src(cr, GOLD_MID); cr.setLineWidth(1); cr.newPath()
+      cr.moveTo(bx + pad, Math.round(top + size * 1.75) + 0.5); cr.lineTo(bx + box.w - pad, Math.round(top + size * 1.75) + 0.5); cr.stroke()
+      lines.slice(1).forEach((line, i) => text(cr, line, bx + pad, top + size * 2.3 + size * 1.5 * i + size, size, false, PARCHMENT, 0.92))
+      return
+    }
     src(cr, P.bg_dark)
     cr.rectangle(bx, by, box.w, box.h)
     cr.fill()
@@ -1200,27 +1364,33 @@ export default function GalaxyOverlay() {
 
     if (S.e === 0 && hover) {
       if (hover.kind === "sun") {
-        drawHoverSquares(cr, hover.x, hover.y, hover.r + 15, 8)
+        drawHoverSquares(cr, hover.x, hover.y, sigilLook ? hover.r * 1.7 + 12 : hover.r + 15, 8)
         const earth = planets.find(p => p.id === "earth")
         drawPanelNear(cr, S, ["SUN", ...(earth ? [`Earth   ${earth.sunDist.toFixed(3)} AU  ·  ${formatLightTime(earth.sunDist)}`] : [])], hover)
       } else if (hover.kind === "planet") {
         const b = S.bodies.find(x => x.p.id === hover.id)!
-        src(cr, P.accent, 0.95)
-        cr.setLineWidth(2)
+        if (sigilLook) src(cr, GOLD_LIGHT); else src(cr, P.accent, 0.95)
+        cr.setLineWidth(sigilLook ? 1.6 : 2)
         poly(cr, b.path, true)
         cr.stroke()
         drawBody(cr, S.rot, b.p.id, b.d, b.light)
-        src(cr, P.accent)
-        cr.setLineWidth(2)
-        cr.arc(b.d.x, b.d.y, b.d.r + 1, 0, 2 * Math.PI)
-        cr.stroke()
-        drawHoverSquares(cr, b.d.x, b.d.y, b.d.r + 12, 6)
+        if (sigilLook) {   // a bright gold ring, and a ring of violet dots outside it
+          ringLine(cr, b.d.x, b.d.y, b.d.r + 2.5, GOLD_LIGHT, 1.5)
+          dotRing(cr, b.d.x, b.d.y, b.d.r + 9, Math.max(12, Math.round((b.d.r + 9) * 0.9)), 1, VIOLET)
+        } else {
+          src(cr, P.accent)
+          cr.setLineWidth(2)
+          cr.arc(b.d.x, b.d.y, b.d.r + 1, 0, 2 * Math.PI)
+          cr.stroke()
+        }
+        drawHoverSquares(cr, b.d.x, b.d.y, b.d.r + (sigilLook ? 16 : 12), 6)
         const l = S.sysLabels.get(b.p.id)
         if (l) drawLabel(cr, S, l, true)
         drawPanelNear(cr, S, planetLines(b.p), hover)
       } else if (hover.kind === "craft") {
         const b = S.probes.find(x => x.c.id === hover.id)!
         drawDiamond(cr, b.d, true)
+        if (sigilLook) ringLine(cr, b.d.x, b.d.y, b.d.r * 1.6 + 3, GOLD, 1)
         drawHoverSquares(cr, b.d.x, b.d.y, b.d.r * 1.4 + 12, 6)
         const l = S.sysLabels.get(b.c.id)
         if (l) drawLabel(cr, S, l, true)
@@ -1249,8 +1419,8 @@ export default function GalaxyOverlay() {
   // Moon orbit and disc picked out; back half of the orbit stays hidden behind the planet.
   function highlightMoon(cr: any, S: Scene, r: Scene["moonRings"][number]) {
     const F = S.focus!
-    src(cr, P.accent, 0.95)
-    cr.setLineWidth(2)
+    if (sigilLook) src(cr, GOLD_LIGHT); else src(cr, P.accent, 0.95)
+    cr.setLineWidth(sigilLook ? 1.6 : 2)
     // Back half stays hidden behind the planet; front half crosses it.
     cr.save()
     cr.rectangle(0, 0, S.width, S.height)
@@ -1308,6 +1478,7 @@ export default function GalaxyOverlay() {
     P = paletteOf(canvas)
     colorCache.clear()
     gothic = glassGothic()
+    sigilLook = glassSigil()
     monthYear = NaN
     invalidate()
   })
@@ -1321,7 +1492,7 @@ export default function GalaxyOverlay() {
     offsetDays = 0
     pressed = dragging = false
     kbSel = null
-    if (gothic !== glassGothic()) { gothic = glassGothic(); colorCache.clear(); monthYear = NaN }
+    if (gothic !== glassGothic() || sigilLook !== glassSigil()) { gothic = glassGothic(); sigilLook = glassSigil(); colorCache.clear(); monthYear = NaN }
     refresh()
   })
 

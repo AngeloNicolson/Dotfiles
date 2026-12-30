@@ -9,13 +9,16 @@
 //   kitt      a K.I.T.T. dashboard panel: black, a lit edge, the scanner
 //             sweeping along the bottom and the voice box at the right. Both
 //             move for a few seconds when the notification arrives, then rest.
+//   sigil     Leviathan: a black panel between gold bands of teeth, a fine
+//             seal holding the icon, the title in wide capitals. Still.
 import cairo from "cairo"
 import { stain, glassGrey, glassGothic, foil, BLACKLETTER } from "./glassTone"
+import * as levi from "./leviArt"
 import Gdk from "gi://Gdk?version=3.0"
 import GLib from "gi://GLib"
 
 export type Level = "low" | "normal" | "reminder" | "deadline"
-export type LookName = "stained" | "kitt"
+export type LookName = "stained" | "kitt" | "sigil"
 
 export interface CardArt {
   level: Level
@@ -463,5 +466,50 @@ const kitt: Look = {
   },
 }
 
-export const LOOKS: Record<LookName, Look> = { stained, kitt }
+// ── sigil: Leviathan ────────────────────────────────────────────────────────
+// A black panel between two gold bands of teeth, a fine seal at the left
+// holding the icon (or the emperor's sigil when there is none), a column of
+// small glyphs down the right edge. Its own gold and violet (leviArt.ts). The levels:
+//   low        the gold dull, no violet
+//   normal     a ring of violet dots in the seal
+//   reminder   that ring solid violet, and the bands crossed by violet lines
+//   deadline   the same, the seal's heart solid gold and the bands twice as deep
+const SIGIL_CX = 60, SIGIL_R = 39, SIGIL_ICON = 36
+const sigil: Look = {
+  left: SIGIL_CX + SIGIL_R + 20,
+  right: 30,
+  top: 14,
+  bottom: 12,
+  minHeight: 2 * SIGIL_R + 26,
+  moves: 0,
+  markup: (level, title, body) => {
+    const head = level === "low" ? "#c9b98a" : "#ffffff", text = level === "low" ? "#a89f86" : "#e6dfcb"
+    return `<span font_family="${levi.FACE}" weight="500" letter_spacing="3600" foreground="${head}">${title.toUpperCase()}</span>`
+      + (body ? `\n<span font_family="${levi.FACE}" foreground="${text}">${body}</span>` : "")
+  },
+  paint(cr, w, h, art) {
+    const { GOLD, GOLD_MID, GOLD_DIM, VIOLET, INK } = levi
+    const low = art.level === "low", urgent = art.level === "deadline", marked = urgent || art.level === "reminder"
+    const g = low ? GOLD_MID : GOLD, bandH = urgent ? 11 : 7, cx = SIGIL_CX, cy = h / 2
+    cr.save()
+    cr.rectangle(0, 0, w, h); levi.src(cr, INK, 0.95); cr.fill()
+    if (low) {   // no foil: two rows of teeth only
+      levi.teeth(cr, 0, 1, w, 1, 5.2, 4, 0, 1, GOLD_MID); levi.teeth(cr, 0, h - 1, w, h - 1, 5.2, 4, 0, -1, GOLD_MID)
+    } else {
+      levi.band(cr, 0, 0, w, bandH, marked ? 60 : 0); levi.band(cr, 0, h - bandH, w, bandH, marked ? 60 : 0)
+    }
+    levi.src(cr, g, low ? 0.7 : 1)
+    cr.rectangle(0, bandH + 2.5, w, 1); cr.rectangle(0, h - bandH - 3.5, w, 1); cr.fill()
+    levi.src(cr, GOLD_DIM); cr.rectangle(6, Math.round(cy) - 0.5, cx + SIGIL_R + 6, 1); cr.fill()   // a hairline through the seal
+    levi.disc(cr, cx, cy, SIGIL_R, INK)
+    levi.seal(cr, cx, cy, SIGIL_R, { dots: low ? null : VIOLET, lit: low ? 0.5 : 1, solid: marked })
+    levi.disc(cr, cx, cy, SIGIL_R * 0.6, urgent ? GOLD : INK)
+    if (art.pix) icon(cr, art.pix, cx - SIGIL_ICON / 2, cy - SIGIL_ICON / 2, SIGIL_ICON)
+    else levi.sigil(cr, cx, cy, SIGIL_R * 0.5, urgent ? INK : g)
+    levi.glyphRow(cr, w - 14, bandH + 8, w - 14, h - bandH - 8, 8.4, 2.3, g, low ? 0.7 : 1, art.seed % 15)   // down the right edge, clear of the words
+    cr.restore()
+  },
+}
+
+export const LOOKS: Record<LookName, Look> = { stained, kitt, sigil }
 export const lookFor = (name: string | undefined): Look => LOOKS[name as LookName] ?? stained

@@ -4,7 +4,7 @@
 //
 //   System     wallpaper disc + status, the machine and its load, vitals/links/disks
 //   Audio      output devices, master volume, per-app volume, microphones
-//   Bar Studio bar style (frame / shield / nanosuit) and its options
+//   Bar Studio bar style (frame / shield) and its options
 //   Display    the display arranger (DisplayLayout, embedded), tiling layout, colour controls
 //   Network    Wi-Fi on/off, networks (connect / password / forget), wired state
 //   Bluetooth  the Bluetooth manager (embedded)
@@ -40,7 +40,8 @@ import { settingsVisible, setSettingsVisible, settingsPage, setSettingsPage, not
 import { notifyPaused, setNotifyPaused, setCenterVisible, chantChoices, levelSound, playSound, cardScale, themeLook } from "./Notifications"
 import { lookFor, CARD_WIDTH, CARD_HEIGHT } from "../notifyArt"
 import { px } from "../scale"
-import { glassGothic, glassGrey } from "../glassTone"
+import { glassGothic, glassGrey, glassSigil } from "../glassTone"
+import * as levi from "../leviArt"
 import { switchCard, trackFocusCards, markFocusCard, switchRow } from "./glass"
 import { spatialNav, isTyping, ARROWS } from "./vimNav"
 import caps, { powerSource } from "../capabilities"
@@ -153,6 +154,35 @@ function pill(label: string, active: boolean, onClick: () => void, sensitive = t
   ) as Gtk.Widget
 }
 
+// Segmented choice: one outlined track of equal cells, the chosen one filled.
+// The track is a rebuilt box (rebuilder) that takes segCell children.
+function segTrack(): Gtk.Box {
+  return (<box name="st-seg" homogeneous halign={Gtk.Align.END} valign={Gtk.Align.CENTER} />) as Gtk.Box
+}
+function segCell(label: string, active: boolean, onClick: () => void, sensitive = true): Gtk.Widget {
+  return (
+    <button name="st-seg-cell" class={active ? "active" : ""} sensitive={sensitive} onClicked={onClick}>
+      <label label={label} />
+    </button>
+  ) as Gtk.Widget
+}
+// A line under a choice's name: what the current choice does, or what went wrong.
+function choiceNote(): Gtk.Label {
+  return (<label name="st-choice-note" xalign={0} wrap label="" />) as Gtk.Label
+}
+// Choice row: name and its note on the left, the track on the right.
+function choiceRow(key: string, track: Gtk.Widget, note: Gtk.Label): Gtk.Widget {
+  return (
+    <box name="st-choice">
+      <box vertical hexpand valign={Gtk.Align.CENTER}>
+        <label name="st-kv-key" label={key} xalign={0} />
+        {note}
+      </box>
+      {track}
+    </box>
+  ) as Gtk.Widget
+}
+
 // Rolling history graph: filled area + bright line, 0–100 scale.
 function Sparkline(samples: number[]) {
   const da = new Gtk.DrawingArea()
@@ -200,16 +230,30 @@ function Sparkline(samples: number[]) {
 // Sysfs is sampled every 2 s for the power graph; nvidia-smi only runs while
 // the page is open and the dGPU is already awake (it would wake a sleeping GPU).
 
+// `note`: what the choice does, shown under the row's name while it is the one chosen.
 const PROFILES = [
-  { id: "power-saver", label: "POWER SAVER", level: 1 },
-  { id: "balanced", label: "BALANCED", level: 2 },
-  { id: "performance", label: "PERFORMANCE", level: 3 },
+  { id: "power-saver", label: "Power Saver", note: "Lowest draw: the CPU is held back." },
+  { id: "balanced", label: "Balanced", note: "The CPU speeds up when there is work and rests otherwise." },
+  { id: "performance", label: "Performance", note: "Full CPU power: hotter and louder under load." },
 ]
 
 const GPU_MODES = [
-  { id: "eco", label: "ECO", level: 1 },
-  { id: "boost", label: "BOOST", level: 3 },
+  { id: "eco", label: "Eco", note: "The GPU keeps to its base power." },
+  { id: "boost", label: "Boost", note: "Dynamic Boost: the GPU takes up power the CPU is not using." },
 ]
+
+// hp-wmi's pwm1_enable: 0 = both fans flat out, 2 = the firmware's curve.
+const FAN_MODES = [
+  { id: "auto", label: "Auto", note: "The firmware sets the speed from temperature." },
+  { id: "max", label: "Turbo", note: "Both fans at full speed until switched back. Every restart begins in Auto." },
+]
+
+const POINTER_NOTES: Record<string, string> = {
+  auto: "Hyprland's own choice: Software on NVIDIA screens.",
+  hardware: "The display chip draws it, so moving the mouse redraws nothing. Go back to Software if the pointer flickers or vanishes.",
+  software: "Hyprland paints it into the picture: always works.",
+}
+const titled = (s: string) => s.replace(/(^|\s)\S/g, (c) => c.toUpperCase())
 
 // Rough draw of what RAPL and nvidia-smi can't see (screen, RAM, SSD, fans, board).
 const REST_W = 8
@@ -223,6 +267,7 @@ const THEMES_DIR = HOME + "/.config/themes"
 // Read by keyboard_theme() in ~/.config/themes/keyboard-lights.py.
 const KEYBOARD_THEME_FILE = HOME + "/.local/state/themes/keyboard"
 const POLKIT_HINT = "Needs a one-time permission: ./install.sh omen"
+const SETUP_ERR = /authenticat|access denied|not authorized|not found|not loaded/i
 
 // Full paths of a directory's entries whose name passes `test`, sorted.
 const firstMatch = (dir: string, test: (name: string) => boolean) =>
@@ -246,6 +291,8 @@ const HP_FANS = hwmonByName("hp")[0]
 const FAN_INPUTS = HP_FANS
   ? firstMatch(HP_FANS, (n) => /^fan\d+_input$/.test(n))
   : hwmonByName("acpi_fan").map((d) => `${d}/fan1_input`)
+// Root-only to write (system/usr/local/bin/omen-fan), readable by anyone.
+const FAN_MODE_FILE = HP_FANS && GLib.file_test(`${HP_FANS}/pwm1_enable`, GLib.FileTest.EXISTS) ? `${HP_FANS}/pwm1_enable` : ""
 const NVME_TEMP = hwmonByName("nvme").map((d) => `${d}/temp1_input`)
 const RAM_TEMPS = hwmonByName("spd5118").map((d) => `${d}/temp1_input`)
 const CPU_FREQS = firstMatch("/sys/devices/system/cpu", (n) => /^cpu\d+$/.test(n))
@@ -373,15 +420,23 @@ export function PowerPage() {
   const history: number[] = []
   const graph = PowerGraph(history)
 
-  const profileRow = (<box name="st-pills" halign={Gtk.Align.END} />) as Gtk.Box
-  const profileWarn = (<label name="st-layout-hint" xalign={0} label="" />) as Gtk.Label
+  const profileRow = segTrack()
+  const profileWarn = choiceNote()
+  let profileErr = ""
   let profile = ""
   let profiles = PROFILES.map((p) => p.id)
 
-  const gpuRow = (<box name="st-pills" halign={Gtk.Align.END} />) as Gtk.Box
-  const gpuMsg = (<label name="st-layout-hint" xalign={0} label="" />) as Gtk.Label
+  const gpuRow = segTrack()
+  const gpuMsg = choiceNote()
   let gpuMode = ""
   let gpuBusy = false
+  let gpuErr = ""
+
+  const fanRow = segTrack()
+  const fanMsg = choiceNote()
+  let fanMode = ""
+  let fanBusy = false
+  let fanErr = ""
   let gpuWatts = 0
   let gpuTempC = NaN, gpuClock = NaN, gpuUtil = NaN, gpuAwake = false
 
@@ -390,14 +445,21 @@ export function PowerPage() {
   const fanLabel = (<label name="st-power-split" label="-" xalign={1} />) as Gtk.Label
   const otherTemp = (<label name="st-power-split" label="-" xalign={1} />) as Gtk.Label
 
-  const say = (l: Gtk.Label, text: string) => { l.label = text; l.set_visible(!!text) }
+  // A note shows the fault when there is one, else what the current choice does.
+  const say = (l: Gtk.Label, text: string, fault = false) => {
+    l.label = text
+    l.set_visible(!!text)
+    const ctx = l.get_style_context()
+    fault ? ctx.add_class("fault") : ctx.remove_class("fault")
+  }
+  const noteOf = (list: { id: string, note: string }[], id: string) => list.find((m) => m.id === id)?.note ?? ""
 
   // ── Mouse pointer ──
-  const pointerRow = (<box name="st-pills" halign={Gtk.Align.END} />) as Gtk.Box
-  const pointerHint = (<label name="st-layout-hint" xalign={0} wrap
-    label="Hardware: moving the mouse redraws nothing. Go back to Software if the pointer flickers or vanishes." />) as Gtk.Label
+  const pointerRow = segTrack()
+  const pointerHint = choiceNote()
   const buildPointer = rebuilder(pointerRow, () => {
-    for (const m of POINTER_MODES) pointerRow.add(pill(m, m === pointerMode.get(), () => setPointerMode(m)))
+    for (const m of POINTER_MODES) pointerRow.add(segCell(titled(m), m === pointerMode.get(), () => setPointerMode(m)))
+    say(pointerHint, POINTER_NOTES[pointerMode.get()] ?? "")
   })
   buildPointer()
   pointerMode.subscribe(buildPointer)
@@ -412,15 +474,18 @@ export function PowerPage() {
   buildBatteryRules()
   liveOffOnBattery.subscribe(buildBatteryRules)
 
-  const card = (label: string, _level: number, active: boolean, onClick: () => void, sensitive = true) =>
-    pill(label, active, onClick, sensitive)
   const buildProfiles = rebuilder(profileRow, () => {
     for (const p of PROFILES.filter((p) => profiles.includes(p.id))) {
-      profileRow.add(card(p.label, p.level, p.id === profile, () => setProfile(p.id)))
+      profileRow.add(segCell(p.label, p.id === profile, () => setProfile(p.id)))
     }
   })
   const buildGpu = rebuilder(gpuRow, () => {
-    for (const m of GPU_MODES) gpuRow.add(card(m.label, m.level, m.id === gpuMode, () => setGpuMode(m.id), !gpuBusy))
+    for (const m of GPU_MODES) gpuRow.add(segCell(m.label, m.id === gpuMode, () => setGpuMode(m.id), !gpuBusy))
+    say(gpuMsg, gpuErr || noteOf(GPU_MODES, gpuMode), !!gpuErr)
+  })
+  const buildFans = rebuilder(fanRow, () => {
+    for (const m of FAN_MODES) fanRow.add(segCell(m.label, m.id === fanMode, () => setFanMode(m.id), !fanBusy))
+    say(fanMsg, fanErr || noteOf(FAN_MODES, fanMode), !!fanErr)
   })
 
   // ── Battery ──
@@ -511,7 +576,8 @@ export function PowerPage() {
     const rpm = FAN_INPUTS.map(num)
     const names = HP_FANS ? ["CPU", "GPU"] : []
     fanLabel.label = rpm.length
-      ? rpm.map((r, i) => `${names[i] ?? `FAN ${i + 1}`} ${Number.isFinite(r) ? `${r} RPM` : "-"}`).join("  ·  ")
+      ? [...rpm.map((r, i) => `${names[i] ?? `FAN ${i + 1}`} ${Number.isFinite(r) ? `${r} RPM` : "-"}`),
+         fanMode === "max" ? "TURBO" : ""].filter(Boolean).join("  ·  ")
       : "-"
 
     const nvme = maxOf(NVME_TEMP.map(degC)), ram = maxOf(RAM_TEMPS.map(degC))
@@ -521,7 +587,9 @@ export function PowerPage() {
 
   // ── Profile ──
   function showProfileWarn() {
-    say(profileWarn, profile === "power-saver" && battery?.plugged ? "Power Saver while plugged in: video can stutter." : "")
+    if (profileErr) return say(profileWarn, profileErr, true)
+    const stutter = profile === "power-saver" && !!battery?.plugged
+    say(profileWarn, stutter ? "Power Saver while plugged in: video can stutter." : noteOf(PROFILES, profile), stutter)
   }
 
   async function loadProfile() {
@@ -540,12 +608,13 @@ export function PowerPage() {
 
   async function setProfile(id: string) {
     profile = id
+    profileErr = ""
     buildProfiles()
     showProfileWarn()
     try {
       await execAsync(["powerprofilesctl", "set", id])
     } catch (e) {
-      say(profileWarn, `Could not switch: ${e}`)
+      profileErr = `Could not switch: ${e}`
     }
     loadProfile()
   }
@@ -570,13 +639,40 @@ export function PowerPage() {
     try {
       await execAsync(["systemctl", "--no-ask-password", id === "boost" ? "start" : "stop", "nvidia-powerd"])
       writeFile(GPU_MODE_FILE, id)
-      say(gpuMsg, "")
+      gpuErr = ""
     } catch (e) {
-      say(gpuMsg, /authenticat|access denied|not authorized/i.test(String(e)) ? POLKIT_HINT : `Could not switch: ${e}`)
+      gpuErr = SETUP_ERR.test(String(e)) ? POLKIT_HINT : `Could not switch: ${e}`
     }
     gpuBusy = false
     await loadGpuMode()
     pollGpu(true)
+  }
+
+  // ── Fans ── The driver's file is the truth: a change made by hand, or the
+  // firmware's return to auto after a restart, shows here at the next tick.
+  function loadFanMode() {
+    if (!FAN_MODE_FILE) return
+    const now = readText(FAN_MODE_FILE).trim() === "0" ? "max" : "auto"
+    if (now === fanMode) return
+    fanMode = now
+    buildFans()
+  }
+
+  // Same permission model as the GPU switch: a oneshot unit the polkit rule
+  // (50-omen-fan.rules) lets this session start, never a password prompt.
+  async function setFanMode(id: string) {
+    if (fanBusy || id === fanMode) return
+    fanBusy = true
+    buildFans()
+    try {
+      await execAsync(["systemctl", "--no-ask-password", "start", `omen-fan-${id}.service`])
+      fanErr = ""
+    } catch (e) {
+      fanErr = SETUP_ERR.test(String(e)) ? POLKIT_HINT : `Could not switch: ${e}`
+    }
+    fanBusy = false
+    fanMode = ""
+    loadFanMode()
   }
 
   // At login: re-apply a remembered ECO (the service starts enabled at boot).
@@ -593,7 +689,7 @@ export function PowerPage() {
     showBattery()
     pollGpu()
     showPower()
-    if (visible) { showProfileWarn(); showThermals() }
+    if (visible) { showProfileWarn(); loadFanMode(); showThermals() }
     return GLib.SOURCE_CONTINUE
   }
   tick()
@@ -605,8 +701,8 @@ export function PowerPage() {
   function start() {
     visible = true
     unwatch ??= onPowerModeChange(() => { loadProfile(); loadGpuMode() })
-    say(gpuMsg, gpuMsg.label)
     showProfileWarn()
+    loadFanMode()
     pollGpu(true)
     tick()
     loadProfile()
@@ -621,9 +717,10 @@ export function PowerPage() {
   const widget = (
     <box vertical name="st-page">
       {glassCard("PROFILE",
-        caps.powerProfiles ? kvRow("Power profile", profileRow, profileWarn) : <box />,
-        caps.nvidia ? kvRow("GPU mode", gpuRow, gpuMsg) : <box />,
-        kvRow("Mouse pointer", pointerRow, pointerHint))}
+        caps.powerProfiles ? choiceRow("Power profile", profileRow, profileWarn) : <box />,
+        caps.nvidia ? choiceRow("GPU mode", gpuRow, gpuMsg) : <box />,
+        FAN_MODE_FILE ? choiceRow("Fans", fanRow, fanMsg) : <box />,
+        choiceRow("Mouse pointer", pointerRow, pointerHint))}
 
       <box name="st-card-row" homogeneous>
         {glassCard(caps.battery ? "BATTERY" : "NOW",
@@ -752,8 +849,25 @@ function SystemPage() {
     arch(px(4)); cr.setSourceRGBA(...rgbaOf(disc, "fg_bright", 0.5, LIGHT_FALLBACK)); cr.setLineWidth(1.5); cr.stroke()
     arch(px(11)); cr.setSourceRGBA(...rgbaOf(disc, "bg_dark", 0.85)); cr.setLineWidth(px(2)); cr.stroke()
   }
+  // Leviathan: the wallpaper at the heart of a seal, still.
+  function sealPortrait(cr: any) {
+    const W = disc.get_allocated_width(), H = disc.get_allocated_height(), cx = W / 2, cy = H / 2, R = Math.min(W, H) / 2 - px(3)
+    cr.save()
+    cr.arc(cx, cy, R * 0.6, 0, 2 * Math.PI); cr.clip()
+    if (discPb) {
+      const sc = (2 * R * 0.6) / Math.min(discPb.get_width(), discPb.get_height())
+      cr.translate(cx, cy); cr.scale(sc, sc)
+      Gdk.cairo_set_source_pixbuf(cr, discPb, -discPb.get_width() / 2, -discPb.get_height() / 2)
+      cr.paint()
+    } else { levi.src(cr, levi.INK); cr.paint() }
+    cr.restore()
+    levi.seal(cr, cx, cy, R)
+    levi.ring(cr, cx, cy, R * 0.6, levi.GOLD, Math.max(1, px(1.5)))
+    levi.src(cr, levi.GOLD_DIM); cr.rectangle(0, Math.round(cy) - 0.5, cx - R * 0.6, 1); cr.rectangle(cx + R * 0.6, Math.round(cy) - 0.5, cx - R * 0.6, 1); cr.fill()
+  }
   disc.connect("draw", (_w: any, cr: any) => {
     if (glassGothic()) { lancetPortrait(cr); return false }
+    if (glassSigil()) { sealPortrait(cr); return false }
     const S = Math.min(disc.get_allocated_width(), disc.get_allocated_height())
     const r = S / 2 - 4
     cr.translate(S / 2, S / 2)
@@ -794,8 +908,8 @@ function SystemPage() {
   let timer = 0, spin = 0
   function start() {
     shown = true
-    const still = glassGothic()
-    disc.set_size_request(px(still ? 150 : 146), px(still ? 196 : 146))
+    const sealed = glassSigil(), still = glassGothic() || sealed
+    disc.set_size_request(px(sealed ? 186 : still ? 150 : 146), px(sealed ? 186 : still ? 196 : 146))
     loadDisc()
     sampleGpu()
     render()
@@ -836,7 +950,7 @@ function SystemPage() {
   const battVal = val("-"), powerVal = val("-"), volVal = val("-"), wifiVal = val("-"), btVal = val("-")
   const disks = (<box vertical />) as Gtk.Box
   let diskFull: string[] = []
-  const gothic = glassGothic() ? "gothic" : ""
+  const gothic = glassGothic() ? "gothic" : glassSigil() ? "sigil" : ""
   // "OMEN MAX Gaming Laptop 16-ah0xxx" → "Omen Max 16": short enough for a title
   const shortHost = host.replace(/\b(Gaming|Laptop|Notebook|Desktop|PC)\b/gi, "").replace(/-\S*/g, "").replace(/\s+/g, " ").trim()
     .replace(/\b[A-Z]{2,}\b/g, (w) => w[0] + w.slice(1).toLowerCase()) || host
@@ -1643,7 +1757,7 @@ function ConfigsPage() {
 // whatever the theme), sounds, pause, and a sample of each level to try them.
 function NotificationsPage() {
   const body = (<box vertical />) as Gtk.Box
-  const LOOKS: [NotifyLook, string][] = [["theme", "Follow Theme"], ["stained", "Stained Glass"], ["kitt", "K.I.T.T."]]
+  const LOOKS: [NotifyLook, string][] = [["theme", "Follow Theme"], ["stained", "Stained Glass"], ["kitt", "K.I.T.T."], ["sigil", "Leviathan"]]
   const SAMPLES: [string, string[], string, string][] = [
     ["Low", ["-u", "low"], "Low", "A quiet note, like a saved screenshot."],
     ["Normal", [], "Normal", "An ordinary notification."],
@@ -1974,6 +2088,7 @@ function Settings() {
     pageTitle.set_label(gothic ? name : name.toUpperCase())
     const tc = pageTitle.get_style_context()
     if (gothic) tc.add_class("gothic"); else tc.remove_class("gothic")
+    if (glassSigil()) tc.add_class("sigil"); else tc.remove_class("sigil")
     buildNav()
     if (pane === "nav") focusNav()
     pages[id].start()

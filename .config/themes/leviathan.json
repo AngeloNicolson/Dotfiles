@@ -1,0 +1,63 @@
+{
+  "name": "leviathan",
+  "displayName": "Leviathan",
+  "_source": "For the Destiny wallpaper (Leviathan armour): black, the emperor's gold foil and violet. The rail, cards and themed windows are drawn as his sigil and trim (ags/leviArt.ts).",
+  "colors": {
+    "bg": "#000000",
+    "bg_dark": "#000000",
+    "bg_light": "#0e0c08",
+    "bg_lighter": "#2a2518",
+    "fg": "#f4f0e4",
+    "fg_dim": "#a89f86",
+    "fg_bright": "#ffffff",
+    "accent": "#d8b25a",
+    "red": "#ff4d6d",
+    "red_bright": "#ff8098",
+    "green": "#9fc98a",
+    "green_bright": "#c2e6ae",
+    "yellow": "#d8b25a",
+    "yellow_bright": "#f0d898",
+    "blue": "#7b4dff",
+    "blue_bright": "#9c7bff",
+    "magenta": "#b98cd6",
+    "magenta_bright": "#d7b8ee",
+    "cyan": "#c9c2ae",
+    "cyan_bright": "#e6dfcb",
+    "gray": "#5e5642"
+  },
+  "gtk": {
+    "theme": "Adwaita",
+    "iconTheme": "Papirus-Dark",
+    "cursorTheme": "Adwaita",
+    "colorScheme": "prefer-dark"
+  },
+  "hyprland": {
+    "borderRadius": 8,
+    "gapsIn": 4,
+    "gapsOut": 8,
+    "borderSize": 0
+  },
+  "look": {
+    "opacity": 0.72,
+    "terminalAlpha": 0.9,
+    "dimInactive": 0,
+    "blur": {
+      "size": 6,
+      "passes": 2,
+      "vibrancy": 0.2
+    },
+    "shadow": {
+      "range": 8,
+      "renderPower": 3
+    },
+    "keyboardStyle": "translucent",
+    "keyboardSleepAnimation": "kitt",
+    "keyboardColor": "#5B2BE0",
+    "keyboardHighlight": "#D8B25A",
+    "highlight": "#4b2a9c",
+    "highlightFg": "fg_bright",
+    "notifications": "sigil",
+    "bar": "sigil",
+    "tracery": "sigil"
+  }
+}

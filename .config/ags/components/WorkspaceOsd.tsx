@@ -40,8 +40,8 @@ function initListener() {
   onCompositorEvent((event, args) => {
     if (event === "workspacev2") {
       // args: "ID,NAME"
-      // The SHIELD compass and NANOSUIT honeycomb already show regular workspaces.
-      if (barStyle.get() === "shield" || barStyle.get() === "nanosuit") return
+      // The SHIELD compass already shows regular workspaces.
+      if (barStyle.get() === "shield") return
       const name = args.split(",")[1] ?? ""
       if (name) flash(`WS ${name}`)
     } else if (event === "activespecial") {

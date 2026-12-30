@@ -63,9 +63,9 @@ export interface ThemeLook {
   // toggles, command-bar badge, focus ring). A palette key ("red") or a hex.
   highlight?: string
   highlightFg?: string      // text on a solid highlight; palette key or hex (default bg_dark)
-  notifications?: "stained" | "kitt"   // how notification cards are drawn (notifyArt.ts; default stained)
-  bar?: "glass" | "lancet" | "dash" | "compass"   // how the FRAME rail is drawn (railArt.ts; default glass)
-  tracery?: "gothic"        // the glass cut as a Gothic window: tracery, quatrefoils, blackletter (glassTone.ts)
+  notifications?: "stained" | "kitt" | "sigil"   // how notification cards are drawn (notifyArt.ts; default stained)
+  bar?: "glass" | "lancet" | "dash" | "sigil" | "compass"   // how the FRAME rail is drawn (railArt.ts; default glass)
+  tracery?: "gothic" | "sigil"   // gothic: the glass cut as a Gothic window, quatrefoils, blackletter; sigil: gold foil and fine rings (glassTone.ts, leviArt.ts)
   stain?: "grey"            // stained glass (lancet rail, notification cards) without colour, red kept (glassTone.ts)
   glass?: GlassLook
 }
@@ -471,6 +471,14 @@ const STATIC_CSS = `
     }
     #notif-action label { color: #ffffff; font-size: 12px; }
     #notif-action:hover { background: alpha(#ffffff, 0.22); }
+    /* Leviathan (notifyArt.ts sigil): square gold buttons, the first one solid */
+    #notif-text.sigil { font-family: "Jost", "Adwaita Sans", sans-serif; }
+    #notif-action.sigil, #notif-action.sigil-first { background: #050506; border: 1px solid #d8b25a; border-radius: 0; }
+    #notif-action.sigil label, #notif-action.sigil-first label { font-family: "Jost", "Adwaita Sans", sans-serif; font-weight: 600; letter-spacing: 2px; color: #f0d898; }
+    #notif-action.sigil-first { background: #d8b25a; }
+    #notif-action.sigil-first label { color: #050506; }
+    #notif-action.sigil:hover { background: #2a2110; }
+    #notif-action.sigil-first:hover { background: #f0d898; }
 
     /* ============ BREAK POPUP OVERLAY ============ */
     /* ============ DISPLAY ARRANGER (DisplayLayout.tsx) ============ */
@@ -999,6 +1007,33 @@ const STATIC_CSS = `
     #st-pill:hover { border-color: alpha(@fg_bright, 0.7); }
     #st-pill.active { background: @highlight; border-color: @highlight; }
     #st-pill.active label { color: @highlight_fg; }
+    /* Choice rows (Settings → Performance): name and note left, a segmented track right */
+    #st-choice { padding: 14px 0; border-bottom: 1px solid @glass_divider; }
+    #st-choice:last-child { border-bottom: none; }
+    #st-choice-note { font-size: 13px; letter-spacing: 0.5px; color: @fg_dim; margin-top: 4px; }
+    #st-choice-note.fault { color: @red; }
+    #st-seg {
+      border: 1px solid alpha(@fg_bright, 0.35);
+      border-radius: 8px /*@control-radius*/;
+      padding: 3px;
+      margin-left: 32px;
+    }
+    #st-seg-cell {
+      background: transparent;
+      border: none;
+      box-shadow: none;
+      border-radius: 6px;
+      padding: 0 12px;
+      min-width: 116px;
+      min-height: 34px;
+    }
+    #st-seg-cell label { font-size: 14px; letter-spacing: 1px; color: alpha(@fg, 0.8); }
+    #st-seg-cell:hover { background: alpha(@fg_bright, 0.08); }
+    #st-seg-cell:hover label { color: @fg_bright; }
+    #st-seg-cell.active, #st-seg-cell.active:hover { background: @highlight; }
+    #st-seg-cell.active label { color: @highlight_fg; font-weight: 700; }
+    #st-seg-cell:disabled label { color: alpha(@fg, 0.4); }
+    #st-seg-cell.active:disabled label { color: @highlight_fg; }
     #st-power-total, #st-power-split { font-size: 15px; color: alpha(@fg_bright, 0.75); }
     #btw-profiles #btw-action label { font-size: 13px; }
     #st-theme-row > * { margin-right: 14px; }
@@ -1494,30 +1529,6 @@ const STATIC_CSS = `
       color: #ffffff;
       background: alpha(#5cc7ff, 0.15);
     }
-    /* ── NANOSUIT bar (NanosuitBar.tsx): shapes are cairo; this is the text ── */
-    #ns-band { background: rgba(8, 16, 18, 0.62); }
-    #ns-bar.theme #ns-band { background: alpha(@bg_dark, 0.62); }
-    #ns-left { margin-left: 16px; }
-    #ns-right { margin-right: 16px; }
-    #ns-tile { background: transparent; border: none; box-shadow: none; padding: 0; margin-right: 8px; min-height: 0; }
-    #ns-tile-icon { font-size: 16px; color: #cfe8ed; }
-    #ns-tile-label { font-size: 9px; letter-spacing: 2px; color: #6f8a90; }
-    #ns-tile-icon.on, #ns-tile-label.on { color: #081012; font-weight: 700; }
-    #ns-bar.theme #ns-tile-icon { color: @fg_bright; }
-    #ns-bar.theme #ns-tile-label { color: @fg_dim; }
-    #ns-bar.theme #ns-tile-icon.on, #ns-bar.theme #ns-tile-label.on { color: @highlight_fg; }
-    #ns-panel { padding: 6px 14px 6px 18px; min-height: 40px; }
-    #ns-clock { font-size: 22px; font-weight: 700; letter-spacing: 2px; color: #cfe8ed; margin-right: 12px; }
-    #ns-day { font-size: 9px; letter-spacing: 2px; color: #6f8a90; }
-    #ns-date { font-size: 11px; letter-spacing: 2px; color: #cfe8ed; }
-    #ns-bar.theme #ns-clock, #ns-bar.theme #ns-date { color: @fg_bright; }
-    #ns-bar.theme #ns-day { color: @fg_dim; }
-    #ns-sep { min-width: 1px; background: alpha(#cfe8ed, 0.3); margin: 4px 14px; }
-    #ns-panel #bw-glyph { background: transparent; border: none; box-shadow: none; padding: 0 8px; }
-    #ns-panel #bw-glyph label { font-size: 16px; color: #cfe8ed; }
-    #ns-bar.theme #ns-panel #bw-glyph label { color: @fg_bright; }
-    #ns-panel #bw-glyph.dim label { color: #6f8a90; }
-
     #shield-panel-box {
       background: @glass_panel;
       border: 2px solid @glass_border;
@@ -1820,6 +1831,7 @@ const STATIC_CSS = `
     #st-frame #st-header { margin: 0 2px 18px 2px; }
     #st-frame #st-page-title { font-size: 15px; font-weight: 700; letter-spacing: 6px; color: @st_accent; }
     #st-frame #st-page-title.gothic { font-family: "UnifrakturMaguntia"; font-size: 34px; font-weight: 400; letter-spacing: 0; color: @fg_bright; }
+    #st-frame #st-page-title.sigil { font-family: "Jost", "Adwaita Sans", sans-serif; font-size: 26px; font-weight: 400; letter-spacing: 14px; color: #d8b25a; }
     #st-frame #st-title { min-width: 0; font-size: 12px; letter-spacing: 4px; color: @fg_dim; margin: 0 18px 6px 0; }
     #st-frame #st-clock { font-size: 12px; letter-spacing: 3px; color: @fg_dim; margin-bottom: 6px; }
     #st-frame #st-card { background: @st_panel; border: 1px solid alpha(@fg_bright, 0.22); }
@@ -1828,6 +1840,9 @@ const STATIC_CSS = `
     #st-frame #st-pill { border-color: alpha(@fg_bright, 0.42); }
     #st-frame #st-pill.active { background: @fg_bright; border-color: @fg_bright; }
     #st-frame #st-pill.active label { color: @bg_dark; font-weight: 700; }
+    #st-frame #st-seg { border-color: alpha(@fg_bright, 0.42); }
+    #st-frame #st-seg-cell.active, #st-frame #st-seg-cell.active:hover { background: @fg_bright; }
+    #st-frame #st-seg-cell.active label, #st-frame #st-seg-cell.active:disabled label { color: @bg_dark; }
     #st-frame #st-card #st-row-btn.active, #st-frame #st-card #st-net-row.active { background: @st_accent; }
     #st-frame #st-card #st-row-btn.active label, #st-frame #st-card #st-net-row.active label { color: @st_accent_fg; }
     #st-frame #st-theme-tile { background: @st_panel; }
@@ -1841,6 +1856,7 @@ const STATIC_CSS = `
     #st-sys-col > #st-card:last-child { margin-bottom: 0; }
     #st-sys-name { font-size: 22px; color: @fg_bright; margin-top: 14px; }
     #st-sys-name.gothic, #st-sys-host.gothic { font-family: "UnifrakturMaguntia"; font-size: 32px; }
+    #st-sys-name.sigil, #st-sys-host.sigil { font-family: "Jost", "Adwaita Sans", sans-serif; font-size: 24px; font-weight: 400; letter-spacing: 6px; color: #f0d898; }
     #st-sys-host { font-size: 26px; color: @fg_bright; margin-bottom: 8px; }
     #st-sys-up { font-size: 12px; letter-spacing: 3px; color: @fg_dim; }
     #st-sys-row { min-height: 28px; margin-top: 3px; }

@@ -6,7 +6,7 @@
 import { loadTheme } from "./theme"
 import { currentTheme } from "./components/ThemeSelector"
 
-let known = "", grey = false, gothic = false
+let known = "", grey = false, gothic = false, sigilCut = false
 function read() {
   const name = currentTheme.get()
   if (name === known) return
@@ -14,6 +14,7 @@ function read() {
   const look = loadTheme(name)?.look
   grey = look?.stain === "grey"
   gothic = look?.tracery === "gothic"
+  sigilCut = look?.tracery === "sigil"
 }
 export function glassGrey(): boolean { read(); return grey }
 
@@ -23,6 +24,10 @@ export function glassGrey(): boolean { read(); return grey }
 // left end, with a rose window round its medallion, a row of lancets behind the
 // words and its title in blackletter.
 export function glassGothic(): boolean { read(); return gothic }
+// The sigil. A theme with `look.tracery: "sigil"` (Leviathan) is drawn in gold
+// foil and fine rings instead (leviArt.ts): the windows that have a Gothic
+// look for Templar have one of these for it.
+export function glassSigil(): boolean { read(); return sigilCut }
 export const BLACKLETTER = "UnifrakturMaguntia", BLACKLETTER_BOLD = "UnifrakturCook"
 
 // The path of a foil: n round lobes about (cx, cy) reaching out to R, the

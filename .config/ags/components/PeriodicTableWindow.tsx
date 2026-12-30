@@ -3,7 +3,8 @@ import { Astal } from "ags/gtk3"
 import { periodicTableVisible, setPeriodicTableVisible } from "../state"
 import PeriodicTable from "./PeriodicTable"
 import PeriodicCathedral from "./PeriodicCathedral"
-import { glassGothic } from "../glassTone"
+import PeriodicLeviathan from "./PeriodicLeviathan"
+import { glassGothic, glassSigil } from "../glassTone"
 import Gdk from "gi://Gdk?version=3.0"
 import Gtk from "gi://Gtk?version=3.0"
 
@@ -12,10 +13,11 @@ import Gtk from "gi://Gtk?version=3.0"
 // Hyprland frosts everything behind it (rules.lua, namespace "periodic"), the
 // backdrop dims it, and a click outside the table closes it.
 export default function PeriodicTableWindow(gdkMonitor: number | any) {
-  // Two tables: the plain grid, and for a theme with Gothic tracery (Templar)
-  // the cathedral (PeriodicCathedral.ts). Which one shows is settled each time
-  // the window opens, so a theme change is followed. The cathedral is only
-  // built when first wanted.
+  // Three tables: the plain grid, for a theme with Gothic tracery (Templar)
+  // the cathedral (PeriodicCathedral.ts), and for a theme cut with the sigil
+  // (Leviathan) the treasury wall (PeriodicLeviathan.ts). Which one shows is
+  // settled each time the window opens, so a theme change is followed. The
+  // cathedral and the wall are only built when first wanted.
   const stack = new Gtk.Stack({ transition_type: Gtk.StackTransitionType.NONE })
   stack.set_hhomogeneous(false); stack.set_vhomogeneous(false)
   const plainNav: { key?: (key: string) => boolean } = {}
@@ -33,11 +35,16 @@ export default function PeriodicTableWindow(gdkMonitor: number | any) {
   ) as Gtk.Widget
   stack.add_named(plain, "plain")
   let cathedral: ReturnType<typeof PeriodicCathedral> | null = null
+  let leviathan: ReturnType<typeof PeriodicLeviathan> | null = null
   const choose = () => {
     if (glassGothic()) {
       if (!cathedral) { cathedral = PeriodicCathedral(() => setPeriodicTableVisible(false)); stack.add_named(cathedral.widget, "cathedral") }
       stack.show_all()
       stack.set_visible_child_name("cathedral")
+    } else if (glassSigil()) {
+      if (!leviathan) { leviathan = PeriodicLeviathan(() => setPeriodicTableVisible(false)); stack.add_named(leviathan.widget, "leviathan") }
+      stack.show_all()
+      stack.set_visible_child_name("leviathan")
     } else {
       stack.show_all()
       stack.set_visible_child_name("plain")
@@ -62,7 +69,7 @@ export default function PeriodicTableWindow(gdkMonitor: number | any) {
         const name = Gdk.keyval_name(keyval) ?? ""
         const mods = event.get_state()[1] & (Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.MOD1_MASK | Gdk.ModifierType.SUPER_MASK)
         if (!mods && name !== "q") {
-          const nav = glassGothic() ? cathedral?.key : plainNav.key
+          const nav = glassGothic() ? cathedral?.key : glassSigil() ? leviathan?.key : plainNav.key
           if (nav?.(name)) return true
         }
         if (keyval === Gdk.KEY_Escape || (!mods && name === "q")) {

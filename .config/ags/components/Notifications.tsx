@@ -516,9 +516,9 @@ function build(n: any): Card {
   })
   text.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
   text.set_size_request(d.w - s(look.left) - s(look.right), -1)
-  const font = Math.max(8, s(look === lookFor("kitt") ? 14 : 16))
+  const font = Math.max(8, s(look === lookFor("kitt") ? 14 : look === lookFor("sigil") ? 15 : 16))
   sized(text, `font-size: ${font}px;`)
-  text.get_style_context().add_class(look === lookFor("kitt") ? "kitt" : "stained")
+  text.get_style_context().add_class(look === lookFor("kitt") ? "kitt" : look === lookFor("sigil") ? "sigil" : "stained")
   text.set_markup(look.markup(level, titleMarkup(past), bodyMarkup(past)))
   body.add(text)
 
@@ -528,6 +528,7 @@ function build(n: any): Card {
     const row = new Gtk.Box({ visible: true, spacing: s(8), margin_top: s(4) })
     for (const a of actions) {
       const b = new Gtk.Button({ visible: true, label: clean(a.label ?? "", MAX.button) || "?", name: "notif-action" })
+      if (look === lookFor("sigil")) b.get_style_context().add_class(a === actions[0] ? "sigil-first" : "sigil")
       b.connect("clicked", () => { n.invoke(a.id); n.dismiss() })
       sized(b, `min-height: ${s(22)}px; padding: 0 ${s(12)}px; font-size: ${Math.max(7, s(12))}px;`)
       sized(b.get_child(), `font-size: ${Math.max(7, s(12))}px;`)
@@ -635,13 +636,13 @@ export function closeAll(): number {
 }
 // What is up, for scripts/notify-test.py and for looking from a terminal.
 export function listJson(): string {
-  const names = { stained: lookFor("stained"), kitt: lookFor("kitt") }
+  const names = { stained: lookFor("stained"), kitt: lookFor("kitt"), sigil: lookFor("sigil") }
   return JSON.stringify({
     paused: notifyPaused.get(), held: held.length, closed: history.length, ...notifyConfig.get(), limits: limits(),
     cards: cards.map((c) => ({
       id: c.id, app: c.past.app, summary: c.past.summary, body: c.past.body, level: c.art.level, stay: c.stay,
       actions: c.actions, tag: c.tag, sound: c.sound, open: c.past.open, leads: describe(c.past.open),
-      look: c.look === names.kitt ? "kitt" : "stained", height: c.widget.get_allocated_height(),
+      look: c.look === names.kitt ? "kitt" : c.look === names.sigil ? "sigil" : "stained", height: c.widget.get_allocated_height(),
     })),
   })
 }

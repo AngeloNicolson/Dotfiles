@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Omen Max 16 fans: full speed ("turbo") or back to the firmware's own curve.
+#
+#   omen-fan max | auto | status
+#
+#   max     both fans flat out until switched back (hp-wmi: pwm1_enable = 0;
+#           the driver's keep-alive stops the firmware taking it back)
+#   auto    the firmware sets the speed from temperature (pwm1_enable = 2)
+#   status  print max|auto (no root needed)
+#
+# Nothing is saved: the firmware starts every boot in auto, and a boot with the
+# fans roaring is nobody's wish. No fixed speeds either: a fan held too slow
+# cooks the machine, full speed cannot.
+set -u
+hwmon() {
+    local d
+    for d in /sys/class/hwmon/hwmon*; do
+        [ "$(cat "$d/name" 2>/dev/null)" = hp ] && [ -e "$d/pwm1_enable" ] && { echo "$d"; return 0; }
+    done
+    return 1
+}
+H=$(hwmon) || { echo "omen-fan: no hp-wmi fan control on this machine" >&2; exit 3; }
+status() { [ "$(cat "$H/pwm1_enable")" = 0 ] && echo max || echo auto; }
+set_mode() {
+    [ "$(id -u)" = 0 ] || { echo "omen-fan: run as root" >&2; exit 2; }
+    echo "$1" > "$H/pwm1_enable" || { echo "omen-fan: the driver refused the change" >&2; exit 1; }
+}
+case "${1:-}" in
+    status) status ;;
+    max)    set_mode 0 ;;
+    auto)   set_mode 2 ;;
+    *) echo "usage: omen-fan max | auto | status" >&2; exit 64 ;;
+esac

@@ -105,6 +105,17 @@ LIGHT starts `omen-lightbar-on.service` / `omen-lightbar-off.service`, which
 `50-omen-lightbar.rules` (polkit) allows for the local wheel session without a
 password. Change the "on" colour with `sudo omen-lightbar on 4cc810`.
 
+### Fans at full speed (turbo)
+
+`system/usr/local/bin/omen-fan max | auto | status` writes hp-wmi's
+`pwm1_enable` (0 = both fans flat out, 2 = the firmware's own curve); the
+driver's keep-alive stops the firmware taking full speed back. Nothing is
+saved: every boot starts in auto. AGS Settings → Performance → Fans starts
+`omen-fan-max.service` / `omen-fan-auto.service`, which `50-omen-fan.rules`
+(polkit) allows for the local wheel session without a password. The page reads
+the real state from `pwm1_enable`, so a change made by hand shows there too.
+No fixed speeds on purpose: a fan held too slow cooks the machine.
+
 ### The backlight power switch (dark after boot / lid open)
 
 The LEDs' power switch is not in the RGB controller but in the embedded

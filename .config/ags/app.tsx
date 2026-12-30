@@ -19,7 +19,6 @@ import { startDeskClock } from "./deskClock"
 import { currentTheme } from "./components/ThemeSelector"
 import { glassGrey, glassGothic } from "./glassTone"
 import ShieldBar from "./components/ShieldBar"
-import NanosuitBar from "./components/NanosuitBar"
 import PlannerWindow from "./components/PlannerWindow"
 import { startTaskNotifier } from "./components/Planner"
 import DestinationWindow from "./components/DestinationWindow"
@@ -285,7 +284,7 @@ app.start({
         // Built with this monitor's factor (JS px values) and tagged so the
         // stylesheet's per-size copy applies to it.
         const wins = withU(uFor(mon), () =>
-          style === "frame" ? FrameBar(gdkIndex) : style === "nanosuit" ? NanosuitBar(gdkIndex) : ShieldBar(gdkIndex))
+          style === "frame" ? FrameBar(gdkIndex) : ShieldBar(gdkIndex))
         wins.forEach((w) => trackWindowScale(w))
         bars.set(mon.name, wins)
       }) })
